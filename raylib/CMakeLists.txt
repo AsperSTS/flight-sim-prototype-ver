@@ -101,6 +101,7 @@ set_source_files_properties(
 	${CMAKE_CURRENT_SOURCE_DIR}/src/core/atmosphere.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/src/core/logging.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/src/vehicles/su57_aero.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/src/core/world.cpp
 	PROPERTIES COMPILE_OPTIONS "-fno-fast-math"
 )
 
@@ -111,6 +112,7 @@ set(SU57_CORE_SOURCES
 	${CMAKE_CURRENT_SOURCE_DIR}/src/core/atmosphere.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/src/core/logging.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/src/vehicles/su57_aero.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/src/core/world.cpp
 )
 
 add_executable(toolchain_test
