@@ -1,0 +1,1857 @@
+.
+├── ./.DS_Store
+├── ./.git
+│   ├── ./.git/COMMIT_EDITMSG
+│   ├── ./.git/config
+│   ├── ./.git/cursor
+│   │   └── ./.git/cursor/crepe
+│   │       └── ./.git/cursor/crepe/6babdb6f3142bbe0e3c9e28adf2a10ff3ddc6f4e
+│   │           ├── ./.git/cursor/crepe/6babdb6f3142bbe0e3c9e28adf2a10ff3ddc6f4e/index.bin
+│   │           ├── ./.git/cursor/crepe/6babdb6f3142bbe0e3c9e28adf2a10ff3ddc6f4e/metadata.json
+│   │           └── ./.git/cursor/crepe/6babdb6f3142bbe0e3c9e28adf2a10ff3ddc6f4e/postings.bin
+│   ├── ./.git/description
+│   ├── ./.git/FETCH_HEAD
+│   ├── ./.git/HEAD
+│   ├── ./.git/hooks
+│   │   ├── ./.git/hooks/applypatch-msg.sample
+│   │   ├── ./.git/hooks/commit-msg.sample
+│   │   ├── ./.git/hooks/fsmonitor-watchman.sample
+│   │   ├── ./.git/hooks/post-update.sample
+│   │   ├── ./.git/hooks/pre-applypatch.sample
+│   │   ├── ./.git/hooks/pre-commit.sample
+│   │   ├── ./.git/hooks/pre-merge-commit.sample
+│   │   ├── ./.git/hooks/pre-push.sample
+│   │   ├── ./.git/hooks/pre-rebase.sample
+│   │   ├── ./.git/hooks/pre-receive.sample
+│   │   ├── ./.git/hooks/prepare-commit-msg.sample
+│   │   ├── ./.git/hooks/push-to-checkout.sample
+│   │   ├── ./.git/hooks/sendemail-validate.sample
+│   │   └── ./.git/hooks/update.sample
+│   ├── ./.git/index
+│   ├── ./.git/info
+│   │   └── ./.git/info/exclude
+│   ├── ./.git/logs
+│   │   ├── ./.git/logs/HEAD
+│   │   └── ./.git/logs/refs
+│   │       ├── ./.git/logs/refs/heads
+│   │       │   └── ./.git/logs/refs/heads/main
+│   │       └── ./.git/logs/refs/remotes
+│   │           └── ./.git/logs/refs/remotes/origin
+│   │               ├── ./.git/logs/refs/remotes/origin/HEAD
+│   │               └── ./.git/logs/refs/remotes/origin/main
+│   ├── ./.git/objects
+│   │   ├── ./.git/objects/03
+│   │   │   └── ./.git/objects/03/0ccc03efc1608fcdd56430f98525502664f0f9
+│   │   ├── ./.git/objects/0c
+│   │   │   └── ./.git/objects/0c/722541d4a18b566a64773583a3add3d619446d
+│   │   ├── ./.git/objects/0f
+│   │   │   └── ./.git/objects/0f/24e1250bb10c640252480918538388781af1b8
+│   │   ├── ./.git/objects/11
+│   │   │   └── ./.git/objects/11/c19c5572f8052ae3d39e252dae1edcb84acca6
+│   │   ├── ./.git/objects/13
+│   │   │   └── ./.git/objects/13/51f0b9e70184ee817f035427d4db247ec670f4
+│   │   ├── ./.git/objects/16
+│   │   │   └── ./.git/objects/16/81be628af54eb1b2be0d6a9fb7bd2d1981f032
+│   │   ├── ./.git/objects/17
+│   │   │   └── ./.git/objects/17/fc4ed23db2a4a7bb92e7a6370da40b71db8210
+│   │   ├── ./.git/objects/24
+│   │   │   └── ./.git/objects/24/e7c016600a9667f3d3fe6aee3e3ba01d43b9f6
+│   │   ├── ./.git/objects/25
+│   │   │   └── ./.git/objects/25/b1a76dd7847f17b1706f02fea00b13a289c648
+│   │   ├── ./.git/objects/2a
+│   │   │   └── ./.git/objects/2a/aea8a9c677bfff7a69ad43b7ff285af55df9e5
+│   │   ├── ./.git/objects/2f
+│   │   │   └── ./.git/objects/2f/54ce2b12ffefa6f562399e6cea1f97583f6277
+│   │   ├── ./.git/objects/30
+│   │   │   └── ./.git/objects/30/6df5dd07f4ae25cee75a8f1624f7e1ec86d77e
+│   │   ├── ./.git/objects/37
+│   │   │   └── ./.git/objects/37/29f74519d4dcadee24a9db57267d85ec697541
+│   │   ├── ./.git/objects/38
+│   │   │   └── ./.git/objects/38/d58e461d2a79517912f2e7a6194750fa36701b
+│   │   ├── ./.git/objects/3f
+│   │   │   └── ./.git/objects/3f/1e51fada0e4290fbef9f64729ddea7c279557b
+│   │   ├── ./.git/objects/40
+│   │   │   └── ./.git/objects/40/7b6136438ff54214b103b807ed3377dcbb99c0
+│   │   ├── ./.git/objects/47
+│   │   │   ├── ./.git/objects/47/000454cc57aa001dd8a0c554ed38c9b2c86a14
+│   │   │   └── ./.git/objects/47/952c8289f3bb8e8d7b121eda388e0cce4389b2
+│   │   ├── ./.git/objects/52
+│   │   │   └── ./.git/objects/52/5b273d2faac340cfcdbce4a5d01395ed5efabd
+│   │   ├── ./.git/objects/58
+│   │   │   └── ./.git/objects/58/b46513a62a7a83a9a5ca11014758e17fb7920d
+│   │   ├── ./.git/objects/59
+│   │   │   └── ./.git/objects/59/dabc2bf94829e8ba6232dc007abc2401d0ef33
+│   │   ├── ./.git/objects/5b
+│   │   │   └── ./.git/objects/5b/535952a36857b555044ba8d501063344c9c4f9
+│   │   ├── ./.git/objects/5c
+│   │   │   ├── ./.git/objects/5c/5bd074d8462b08ce460d4becd8cc9fea66bd40
+│   │   │   └── ./.git/objects/5c/79ab418b68856f81a2119b668ae544e1d5538c
+│   │   ├── ./.git/objects/5d
+│   │   │   └── ./.git/objects/5d/839b411b084b1cdf09f2bea1545066bf9bf09a
+│   │   ├── ./.git/objects/5e
+│   │   │   └── ./.git/objects/5e/8952f6281f8ce307892272b3a51b3697af43d1
+│   │   ├── ./.git/objects/67
+│   │   │   └── ./.git/objects/67/daa77d9c456b06d0b3f4612697b6d1b737573e
+│   │   ├── ./.git/objects/6a
+│   │   │   └── ./.git/objects/6a/84e702722a8949b779d21405cc2b1708e7944f
+│   │   ├── ./.git/objects/6b
+│   │   │   └── ./.git/objects/6b/abdb6f3142bbe0e3c9e28adf2a10ff3ddc6f4e
+│   │   ├── ./.git/objects/72
+│   │   │   └── ./.git/objects/72/e8e6a1be6b147c87f2c5f5998bf2df61172c12
+│   │   ├── ./.git/objects/76
+│   │   │   ├── ./.git/objects/76/71a029245d71cffca06f8e87320de1867ddfcd
+│   │   │   └── ./.git/objects/76/fe5b0b59b9465b927632a58f8149c3ced74791
+│   │   ├── ./.git/objects/80
+│   │   │   └── ./.git/objects/80/168e5e784633c3b41aa086c4b78a6d7eaf5c7e
+│   │   ├── ./.git/objects/81
+│   │   │   └── ./.git/objects/81/23f8c73726306c74336315b441a671c6b4c376
+│   │   ├── ./.git/objects/86
+│   │   │   └── ./.git/objects/86/7d7141697c6277b0c179a47625bb64c4584cba
+│   │   ├── ./.git/objects/88
+│   │   │   └── ./.git/objects/88/9a3b55c863b539adbb0f29b4ab56289faecbc4
+│   │   ├── ./.git/objects/8b
+│   │   │   └── ./.git/objects/8b/a41488f02b674d046ccb5f6f8ab1e82ebd3a66
+│   │   ├── ./.git/objects/8e
+│   │   │   └── ./.git/objects/8e/956f95a159e207d02be610b396a32d94544404
+│   │   ├── ./.git/objects/94
+│   │   │   └── ./.git/objects/94/a7be0c9880a165490dac5df31b4538b48d8393
+│   │   ├── ./.git/objects/9f
+│   │   │   ├── ./.git/objects/9f/04cbe1dffaefbfd147077c0aec2d4f4b6bbe05
+│   │   │   ├── ./.git/objects/9f/0f1060e6a453fca28994d18feaf8e46aa3b7a1
+│   │   │   └── ./.git/objects/9f/a356b995cebb8323b2d86d24b06b29362dbd4c
+│   │   ├── ./.git/objects/a1
+│   │   │   ├── ./.git/objects/a1/3f0fecd41b0311c2b3d6364c306987ab69eb4c
+│   │   │   └── ./.git/objects/a1/e75557e17791d45f1c512336d266bd7844cc00
+│   │   ├── ./.git/objects/b4
+│   │   │   └── ./.git/objects/b4/a9409e0ff04ae18bd1e223a244c49f9c465b25
+│   │   ├── ./.git/objects/c8
+│   │   │   └── ./.git/objects/c8/8132c626988a32b8a8e02e5e9eca21e63340d7
+│   │   ├── ./.git/objects/cc
+│   │   │   └── ./.git/objects/cc/ab0d0c3b48b0ea2a283825f610361e5e41e3a2
+│   │   ├── ./.git/objects/d0
+│   │   │   └── ./.git/objects/d0/bff997d1e5e4673c547ef545ea36c853f0c86a
+│   │   ├── ./.git/objects/e9
+│   │   │   └── ./.git/objects/e9/b6369417f7a3a42785de5d6dc6b3727065ed5d
+│   │   ├── ./.git/objects/f2
+│   │   │   └── ./.git/objects/f2/18478bf21e780dd6c9f0a509765c7c2b74f118
+│   │   ├── ./.git/objects/fd
+│   │   │   └── ./.git/objects/fd/4462ea367b42298c2adf6429825c7d8098cc08
+│   │   ├── ./.git/objects/info
+│   │   └── ./.git/objects/pack
+│   └── ./.git/refs
+│       ├── ./.git/refs/heads
+│       │   └── ./.git/refs/heads/main
+│       ├── ./.git/refs/remotes
+│       │   └── ./.git/refs/remotes/origin
+│       │       ├── ./.git/refs/remotes/origin/HEAD
+│       │       └── ./.git/refs/remotes/origin/main
+│       └── ./.git/refs/tags
+├── ./.gitignore
+├── ./.vscode
+│   └── ./.vscode/settings.json
+├── ./assets
+│   ├── ./assets/img
+│   ├── ./assets/maps
+│   └── ./assets/sound
+├── ./docs
+│   ├── ./docs/README.md
+│   ├── ./docs/vol-00-matematicas.md
+│   ├── ./docs/vol-01-fundamentos.md
+│   ├── ./docs/vol-02-atmosfera.md
+│   ├── ./docs/vol-03-aerodinamica.md
+│   ├── ./docs/vol-04-momentos-y-estabilidad.md
+│   ├── ./docs/vol-05-cuerpo-rigido-6dof.md
+│   ├── ./docs/vol-06-fuerzas-ficticias.md
+│   ├── ./docs/vol-07-propulsion-y-termica.md
+│   ├── ./docs/vol-08-control-fly-by-wire.md
+│   ├── ./docs/vol-09-entorno.md
+│   ├── ./docs/vol-10-energia-y-maniobra.md
+│   ├── ./docs/vol-11-render-3d.md
+│   ├── ./docs/vol-12-experimentos.md
+│   ├── ./docs/vol-13-arquitectura.md
+│   └── ./docs/vol-14-tierra-luz-y-clima.md
+├── ./pygame
+│   ├── ./pygame/main.py
+│   ├── ./pygame/src
+│   │   ├── ./pygame/src/__init__.py
+│   │   ├── ./pygame/src/__pycache__
+│   │   │   ├── ./pygame/src/__pycache__/__init__.cpython-312.pyc
+│   │   │   └── ./pygame/src/__pycache__/__init__.cpython-314.pyc
+│   │   ├── ./pygame/src/.DS_Store
+│   │   ├── ./pygame/src/app
+│   │   │   ├── ./pygame/src/app/__init__.py
+│   │   │   ├── ./pygame/src/app/__pycache__
+│   │   │   │   ├── ./pygame/src/app/__pycache__/__init__.cpython-312.pyc
+│   │   │   │   ├── ./pygame/src/app/__pycache__/__init__.cpython-314.pyc
+│   │   │   │   ├── ./pygame/src/app/__pycache__/app.cpython-312.pyc
+│   │   │   │   ├── ./pygame/src/app/__pycache__/app.cpython-314.pyc
+│   │   │   │   ├── ./pygame/src/app/__pycache__/sim.cpython-312.pyc
+│   │   │   │   ├── ./pygame/src/app/__pycache__/sim.cpython-314.pyc
+│   │   │   │   ├── ./pygame/src/app/__pycache__/states.cpython-312.pyc
+│   │   │   │   └── ./pygame/src/app/__pycache__/states.cpython-314.pyc
+│   │   │   ├── ./pygame/src/app/app.py
+│   │   │   ├── ./pygame/src/app/sim.py
+│   │   │   └── ./pygame/src/app/states.py
+│   │   ├── ./pygame/src/combat
+│   │   │   ├── ./pygame/src/combat/__init__.py
+│   │   │   ├── ./pygame/src/combat/__pycache__
+│   │   │   │   ├── ./pygame/src/combat/__pycache__/__init__.cpython-312.pyc
+│   │   │   │   ├── ./pygame/src/combat/__pycache__/__init__.cpython-314.pyc
+│   │   │   │   ├── ./pygame/src/combat/__pycache__/render_weapons.cpython-312.pyc
+│   │   │   │   ├── ./pygame/src/combat/__pycache__/render_weapons.cpython-314.pyc
+│   │   │   │   ├── ./pygame/src/combat/__pycache__/weapons.cpython-312.pyc
+│   │   │   │   └── ./pygame/src/combat/__pycache__/weapons.cpython-314.pyc
+│   │   │   ├── ./pygame/src/combat/render_weapons.py
+│   │   │   └── ./pygame/src/combat/weapons.py
+│   │   ├── ./pygame/src/control
+│   │   │   ├── ./pygame/src/control/__init__.py
+│   │   │   ├── ./pygame/src/control/__pycache__
+│   │   │   │   ├── ./pygame/src/control/__pycache__/__init__.cpython-312.pyc
+│   │   │   │   ├── ./pygame/src/control/__pycache__/__init__.cpython-314.pyc
+│   │   │   │   ├── ./pygame/src/control/__pycache__/fbw.cpython-312.pyc
+│   │   │   │   └── ./pygame/src/control/__pycache__/fbw.cpython-314.pyc
+│   │   │   └── ./pygame/src/control/fbw.py
+│   │   ├── ./pygame/src/core
+│   │   │   ├── ./pygame/src/core/__init__.py
+│   │   │   ├── ./pygame/src/core/__pycache__
+│   │   │   │   ├── ./pygame/src/core/__pycache__/__init__.cpython-312.pyc
+│   │   │   │   ├── ./pygame/src/core/__pycache__/__init__.cpython-314.pyc
+│   │   │   │   ├── ./pygame/src/core/__pycache__/atmosphere.cpython-312.pyc
+│   │   │   │   ├── ./pygame/src/core/__pycache__/atmosphere.cpython-314.pyc
+│   │   │   │   ├── ./pygame/src/core/__pycache__/dynamics.cpython-312.pyc
+│   │   │   │   ├── ./pygame/src/core/__pycache__/dynamics.cpython-314.pyc
+│   │   │   │   ├── ./pygame/src/core/__pycache__/environment.cpython-312.pyc
+│   │   │   │   ├── ./pygame/src/core/__pycache__/environment.cpython-314.pyc
+│   │   │   │   ├── ./pygame/src/core/__pycache__/vecmath.cpython-312.pyc
+│   │   │   │   ├── ./pygame/src/core/__pycache__/vecmath.cpython-314.pyc
+│   │   │   │   ├── ./pygame/src/core/__pycache__/world.cpython-312.pyc
+│   │   │   │   └── ./pygame/src/core/__pycache__/world.cpython-314.pyc
+│   │   │   ├── ./pygame/src/core/atmosphere.py
+│   │   │   ├── ./pygame/src/core/dynamics.py
+│   │   │   ├── ./pygame/src/core/environment.py
+│   │   │   ├── ./pygame/src/core/vecmath.py
+│   │   │   └── ./pygame/src/core/world.py
+│   │   ├── ./pygame/src/sound
+│   │   │   ├── ./pygame/src/sound/__init__.py
+│   │   │   ├── ./pygame/src/sound/__pycache__
+│   │   │   │   ├── ./pygame/src/sound/__pycache__/__init__.cpython-312.pyc
+│   │   │   │   ├── ./pygame/src/sound/__pycache__/__init__.cpython-314.pyc
+│   │   │   │   ├── ./pygame/src/sound/__pycache__/sound_manager.cpython-312.pyc
+│   │   │   │   └── ./pygame/src/sound/__pycache__/sound_manager.cpython-314.pyc
+│   │   │   └── ./pygame/src/sound/sound_manager.py
+│   │   ├── ./pygame/src/vehicles
+│   │   │   ├── ./pygame/src/vehicles/__init__.py
+│   │   │   ├── ./pygame/src/vehicles/__pycache__
+│   │   │   │   ├── ./pygame/src/vehicles/__pycache__/__init__.cpython-312.pyc
+│   │   │   │   ├── ./pygame/src/vehicles/__pycache__/__init__.cpython-314.pyc
+│   │   │   │   ├── ./pygame/src/vehicles/__pycache__/su57_mesh.cpython-312.pyc
+│   │   │   │   ├── ./pygame/src/vehicles/__pycache__/su57_mesh.cpython-314.pyc
+│   │   │   │   ├── ./pygame/src/vehicles/__pycache__/su57.cpython-312.pyc
+│   │   │   │   └── ./pygame/src/vehicles/__pycache__/su57.cpython-314.pyc
+│   │   │   ├── ./pygame/src/vehicles/su57_mesh.py
+│   │   │   └── ./pygame/src/vehicles/su57.py
+│   │   └── ./pygame/src/view
+│   │       ├── ./pygame/src/view/__init__.py
+│   │       ├── ./pygame/src/view/__pycache__
+│   │       │   ├── ./pygame/src/view/__pycache__/__init__.cpython-312.pyc
+│   │       │   ├── ./pygame/src/view/__pycache__/__init__.cpython-314.pyc
+│   │       │   ├── ./pygame/src/view/__pycache__/daynight.cpython-312.pyc
+│   │       │   ├── ./pygame/src/view/__pycache__/daynight.cpython-314.pyc
+│   │       │   ├── ./pygame/src/view/__pycache__/geometry.cpython-312.pyc
+│   │       │   ├── ./pygame/src/view/__pycache__/geometry.cpython-314.pyc
+│   │       │   ├── ./pygame/src/view/__pycache__/hud.cpython-312.pyc
+│   │       │   ├── ./pygame/src/view/__pycache__/hud.cpython-314.pyc
+│   │       │   ├── ./pygame/src/view/__pycache__/radar.cpython-312.pyc
+│   │       │   ├── ./pygame/src/view/__pycache__/radar.cpython-314.pyc
+│   │       │   ├── ./pygame/src/view/__pycache__/render.cpython-312.pyc
+│   │       │   ├── ./pygame/src/view/__pycache__/render.cpython-314.pyc
+│   │       │   ├── ./pygame/src/view/__pycache__/scenery.cpython-312.pyc
+│   │       │   ├── ./pygame/src/view/__pycache__/scenery.cpython-314.pyc
+│   │       │   ├── ./pygame/src/view/__pycache__/sky.cpython-312.pyc
+│   │       │   ├── ./pygame/src/view/__pycache__/sky.cpython-314.pyc
+│   │       │   ├── ./pygame/src/view/__pycache__/terrain_mesh.cpython-312.pyc
+│   │       │   ├── ./pygame/src/view/__pycache__/terrain_mesh.cpython-314.pyc
+│   │       │   ├── ./pygame/src/view/__pycache__/theme.cpython-312.pyc
+│   │       │   ├── ./pygame/src/view/__pycache__/theme.cpython-314.pyc
+│   │       │   ├── ./pygame/src/view/__pycache__/units.cpython-312.pyc
+│   │       │   ├── ./pygame/src/view/__pycache__/units.cpython-314.pyc
+│   │       │   ├── ./pygame/src/view/__pycache__/voxel.cpython-312.pyc
+│   │       │   ├── ./pygame/src/view/__pycache__/voxel.cpython-314.pyc
+│   │       │   ├── ./pygame/src/view/__pycache__/weather_fx.cpython-312.pyc
+│   │       │   └── ./pygame/src/view/__pycache__/weather_fx.cpython-314.pyc
+│   │       ├── ./pygame/src/view/daynight.py
+│   │       ├── ./pygame/src/view/geometry.py
+│   │       ├── ./pygame/src/view/hud.py
+│   │       ├── ./pygame/src/view/radar.py
+│   │       ├── ./pygame/src/view/render.py
+│   │       ├── ./pygame/src/view/scenery.py
+│   │       ├── ./pygame/src/view/sky.py
+│   │       ├── ./pygame/src/view/terrain_mesh.py
+│   │       ├── ./pygame/src/view/theme.py
+│   │       ├── ./pygame/src/view/units.py
+│   │       ├── ./pygame/src/view/voxel.py
+│   │       └── ./pygame/src/view/weather_fx.py
+│   └── ./pygame/tests
+│       └── ./pygame/tests/smoke.py
+├── ./raylib
+│   ├── ./raylib/build
+│   │   ├── ./raylib/build/cmake_install.cmake
+│   │   ├── ./raylib/build/CMakeCache.txt
+│   │   ├── ./raylib/build/CMakeFiles
+│   │   │   ├── ./raylib/build/CMakeFiles/4.3.2
+│   │   │   │   ├── ./raylib/build/CMakeFiles/4.3.2/CMakeCCompiler.cmake
+│   │   │   │   ├── ./raylib/build/CMakeFiles/4.3.2/CMakeCXXCompiler.cmake
+│   │   │   │   ├── ./raylib/build/CMakeFiles/4.3.2/CMakeDetermineCompilerABI_C.bin
+│   │   │   │   ├── ./raylib/build/CMakeFiles/4.3.2/CMakeDetermineCompilerABI_CXX.bin
+│   │   │   │   ├── ./raylib/build/CMakeFiles/4.3.2/CMakeSystem.cmake
+│   │   │   │   ├── ./raylib/build/CMakeFiles/4.3.2/CompilerIdC
+│   │   │   │   │   ├── ./raylib/build/CMakeFiles/4.3.2/CompilerIdC/a.out
+│   │   │   │   │   ├── ./raylib/build/CMakeFiles/4.3.2/CompilerIdC/apple-sdk.c
+│   │   │   │   │   ├── ./raylib/build/CMakeFiles/4.3.2/CompilerIdC/CMakeCCompilerId.c
+│   │   │   │   │   └── ./raylib/build/CMakeFiles/4.3.2/CompilerIdC/tmp
+│   │   │   │   └── ./raylib/build/CMakeFiles/4.3.2/CompilerIdCXX
+│   │   │   │       ├── ./raylib/build/CMakeFiles/4.3.2/CompilerIdCXX/a.out
+│   │   │   │       ├── ./raylib/build/CMakeFiles/4.3.2/CompilerIdCXX/apple-sdk.cpp
+│   │   │   │       ├── ./raylib/build/CMakeFiles/4.3.2/CompilerIdCXX/CMakeCXXCompilerId.cpp
+│   │   │   │       └── ./raylib/build/CMakeFiles/4.3.2/CompilerIdCXX/tmp
+│   │   │   ├── ./raylib/build/CMakeFiles/cmake.check_cache
+│   │   │   ├── ./raylib/build/CMakeFiles/cmake.verify_globs
+│   │   │   ├── ./raylib/build/CMakeFiles/CMakeConfigureLog.yaml
+│   │   │   ├── ./raylib/build/CMakeFiles/CMakeDirectoryInformation.cmake
+│   │   │   ├── ./raylib/build/CMakeFiles/CMakeRuleHashes.txt
+│   │   │   ├── ./raylib/build/CMakeFiles/CMakeScratch
+│   │   │   ├── ./raylib/build/CMakeFiles/InstallScripts.json
+│   │   │   ├── ./raylib/build/CMakeFiles/Makefile.cmake
+│   │   │   ├── ./raylib/build/CMakeFiles/Makefile2
+│   │   │   ├── ./raylib/build/CMakeFiles/pkgRedirects
+│   │   │   ├── ./raylib/build/CMakeFiles/progress.marks
+│   │   │   ├── ./raylib/build/CMakeFiles/TargetDirectories.txt
+│   │   │   ├── ./raylib/build/CMakeFiles/VerifyGlobs.cmake
+│   │   │   └── ./raylib/build/CMakeFiles/zyra_game.dir
+│   │   │       ├── ./raylib/build/CMakeFiles/zyra_game.dir/build.make
+│   │   │       ├── ./raylib/build/CMakeFiles/zyra_game.dir/cmake_clean.cmake
+│   │   │       ├── ./raylib/build/CMakeFiles/zyra_game.dir/compiler_depend.internal
+│   │   │       ├── ./raylib/build/CMakeFiles/zyra_game.dir/compiler_depend.make
+│   │   │       ├── ./raylib/build/CMakeFiles/zyra_game.dir/compiler_depend.ts
+│   │   │       ├── ./raylib/build/CMakeFiles/zyra_game.dir/depend.make
+│   │   │       ├── ./raylib/build/CMakeFiles/zyra_game.dir/DependInfo.cmake
+│   │   │       ├── ./raylib/build/CMakeFiles/zyra_game.dir/flags.make
+│   │   │       ├── ./raylib/build/CMakeFiles/zyra_game.dir/link.txt
+│   │   │       ├── ./raylib/build/CMakeFiles/zyra_game.dir/progress.make
+│   │   │       └── ./raylib/build/CMakeFiles/zyra_game.dir/src
+│   │   │           ├── ./raylib/build/CMakeFiles/zyra_game.dir/src/main.cpp.o
+│   │   │           └── ./raylib/build/CMakeFiles/zyra_game.dir/src/main.cpp.o.d
+│   │   ├── ./raylib/build/compile_commands.json
+│   │   ├── ./raylib/build/CPackConfig.cmake
+│   │   ├── ./raylib/build/CPackSourceConfig.cmake
+│   │   ├── ./raylib/build/imgui.ini
+│   │   ├── ./raylib/build/Makefile
+│   │   ├── ./raylib/build/thirdparty
+│   │   │   ├── ./raylib/build/thirdparty/imgui-docking
+│   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/cmake_install.cmake
+│   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles
+│   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/CMakeDirectoryInformation.cmake
+│   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir
+│   │   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/build.make
+│   │   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/cmake_clean_target.cmake
+│   │   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/cmake_clean.cmake
+│   │   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/compiler_depend.internal
+│   │   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/compiler_depend.make
+│   │   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/compiler_depend.ts
+│   │   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/depend.make
+│   │   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/DependInfo.cmake
+│   │   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/flags.make
+│   │   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/imgui
+│   │   │   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/imgui/backends
+│   │   │   │   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/imgui/backends/imgui_impl_glfw.cpp.o
+│   │   │   │   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/imgui/backends/imgui_impl_glfw.cpp.o.d
+│   │   │   │   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/imgui/backends/imgui_impl_opengl3.cpp.o
+│   │   │   │   │   │   │   │   └── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/imgui/backends/imgui_impl_opengl3.cpp.o.d
+│   │   │   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/imgui/imgui_demo.cpp.o
+│   │   │   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/imgui/imgui_demo.cpp.o.d
+│   │   │   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/imgui/imgui_draw.cpp.o
+│   │   │   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/imgui/imgui_draw.cpp.o.d
+│   │   │   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/imgui/imgui_tables.cpp.o
+│   │   │   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/imgui/imgui_tables.cpp.o.d
+│   │   │   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/imgui/imgui_widgets.cpp.o
+│   │   │   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/imgui/imgui_widgets.cpp.o.d
+│   │   │   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/imgui/imgui.cpp.o
+│   │   │   │   │   │   │   └── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/imgui/imgui.cpp.o.d
+│   │   │   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/link.txt
+│   │   │   │   │   │   └── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/imgui.dir/progress.make
+│   │   │   │   │   └── ./raylib/build/thirdparty/imgui-docking/CMakeFiles/progress.marks
+│   │   │   │   ├── ./raylib/build/thirdparty/imgui-docking/libimgui.a
+│   │   │   │   └── ./raylib/build/thirdparty/imgui-docking/Makefile
+│   │   │   ├── ./raylib/build/thirdparty/raylib-5.0
+│   │   │   │   ├── ./raylib/build/thirdparty/raylib-5.0/cmake_install.cmake
+│   │   │   │   ├── ./raylib/build/thirdparty/raylib-5.0/cmake_uninstall.cmake
+│   │   │   │   ├── ./raylib/build/thirdparty/raylib-5.0/CMakeFiles
+│   │   │   │   │   ├── ./raylib/build/thirdparty/raylib-5.0/CMakeFiles/CMakeDirectoryInformation.cmake
+│   │   │   │   │   ├── ./raylib/build/thirdparty/raylib-5.0/CMakeFiles/progress.marks
+│   │   │   │   │   └── ./raylib/build/thirdparty/raylib-5.0/CMakeFiles/uninstall.dir
+│   │   │   │   │       ├── ./raylib/build/thirdparty/raylib-5.0/CMakeFiles/uninstall.dir/build.make
+│   │   │   │   │       ├── ./raylib/build/thirdparty/raylib-5.0/CMakeFiles/uninstall.dir/cmake_clean.cmake
+│   │   │   │   │       ├── ./raylib/build/thirdparty/raylib-5.0/CMakeFiles/uninstall.dir/compiler_depend.make
+│   │   │   │   │       ├── ./raylib/build/thirdparty/raylib-5.0/CMakeFiles/uninstall.dir/compiler_depend.ts
+│   │   │   │   │       ├── ./raylib/build/thirdparty/raylib-5.0/CMakeFiles/uninstall.dir/DependInfo.cmake
+│   │   │   │   │       └── ./raylib/build/thirdparty/raylib-5.0/CMakeFiles/uninstall.dir/progress.make
+│   │   │   │   ├── ./raylib/build/thirdparty/raylib-5.0/CTestTestfile.cmake
+│   │   │   │   ├── ./raylib/build/thirdparty/raylib-5.0/Makefile
+│   │   │   │   └── ./raylib/build/thirdparty/raylib-5.0/raylib
+│   │   │   │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/cmake_install.cmake
+│   │   │   │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles
+│   │   │   │       │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/CMakeDirectoryInformation.cmake
+│   │   │   │       │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/progress.marks
+│   │   │   │       │   └── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/build.make
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/cmake_clean_target.cmake
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/cmake_clean.cmake
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/compiler_depend.internal
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/compiler_depend.make
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/compiler_depend.ts
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/depend.make
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/DependInfo.cmake
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/flags.make
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/link.txt
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/progress.make
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/raudio.c.o
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/raudio.c.o.d
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/rcore.c.o
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/rcore.c.o.d
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/rmodels.c.o
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/rmodels.c.o.d
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/rshapes.c.o
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/rshapes.c.o.d
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/rtext.c.o
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/rtext.c.o.d
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/rtextures.c.o
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/rtextures.c.o.d
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/utils.c.o
+│   │   │   │       │       └── ./raylib/build/thirdparty/raylib-5.0/raylib/CMakeFiles/raylib.dir/utils.c.o.d
+│   │   │   │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/CTestTestfile.cmake
+│   │   │   │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external
+│   │   │   │       │   └── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/cmake_install.cmake
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/CMakeFiles
+│   │   │   │       │       │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/CMakeFiles/CMakeDirectoryInformation.cmake
+│   │   │   │       │       │   └── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/CMakeFiles/progress.marks
+│   │   │   │       │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/Makefile
+│   │   │   │       │       └── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src
+│   │   │   │       │           ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/cmake_install.cmake
+│   │   │   │       │           ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles
+│   │   │   │       │           │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/CMakeDirectoryInformation.cmake
+│   │   │   │       │           │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/build.make
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/cmake_clean_target.cmake
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/cmake_clean.cmake
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/cocoa_init.m.o
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/cocoa_init.m.o.d
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/cocoa_joystick.m.o
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/cocoa_joystick.m.o.d
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/cocoa_monitor.m.o
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/cocoa_monitor.m.o.d
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/cocoa_time.c.o
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/cocoa_time.c.o.d
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/cocoa_window.m.o
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/cocoa_window.m.o.d
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/compiler_depend.internal
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/compiler_depend.make
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/compiler_depend.ts
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/context.c.o
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/context.c.o.d
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/depend.make
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/DependInfo.cmake
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/egl_context.c.o
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/egl_context.c.o.d
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/flags.make
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/init.c.o
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/init.c.o.d
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/input.c.o
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/input.c.o.d
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/link.txt
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/monitor.c.o
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/monitor.c.o.d
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/nsgl_context.m.o
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/nsgl_context.m.o.d
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/null_init.c.o
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/null_init.c.o.d
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/null_joystick.c.o
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/null_joystick.c.o.d
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/null_monitor.c.o
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/null_monitor.c.o.d
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/null_window.c.o
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/null_window.c.o.d
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/osmesa_context.c.o
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/osmesa_context.c.o.d
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/platform.c.o
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/platform.c.o.d
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/posix_module.c.o
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/posix_module.c.o.d
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/posix_thread.c.o
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/posix_thread.c.o.d
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/progress.make
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/vulkan.c.o
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/vulkan.c.o.d
+│   │   │   │       │           │   │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/window.c.o
+│   │   │   │       │           │   │   └── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/glfw.dir/window.c.o.d
+│   │   │   │       │           │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/progress.marks
+│   │   │   │       │           │   └── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/update_mappings.dir
+│   │   │   │       │           │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/update_mappings.dir/build.make
+│   │   │   │       │           │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/update_mappings.dir/cmake_clean.cmake
+│   │   │   │       │           │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/update_mappings.dir/compiler_depend.make
+│   │   │   │       │           │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/update_mappings.dir/compiler_depend.ts
+│   │   │   │       │           │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/update_mappings.dir/DependInfo.cmake
+│   │   │   │       │           │       └── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/CMakeFiles/update_mappings.dir/progress.make
+│   │   │   │       │           ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/glfw3.pc
+│   │   │   │       │           ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/glfw3Config.cmake
+│   │   │   │       │           ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/glfw3ConfigVersion.cmake
+│   │   │   │       │           ├── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/libglfw3.a
+│   │   │   │       │           └── ./raylib/build/thirdparty/raylib-5.0/raylib/external/glfw/src/Makefile
+│   │   │   │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/include
+│   │   │   │       │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/include/raylib.h
+│   │   │   │       │   ├── ./raylib/build/thirdparty/raylib-5.0/raylib/include/raymath.h
+│   │   │   │       │   └── ./raylib/build/thirdparty/raylib-5.0/raylib/include/rlgl.h
+│   │   │   │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/libraylib.a
+│   │   │   │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/Makefile
+│   │   │   │       ├── ./raylib/build/thirdparty/raylib-5.0/raylib/raylib-config-version.cmake
+│   │   │   │       └── ./raylib/build/thirdparty/raylib-5.0/raylib/raylib.pc
+│   │   │   └── ./raylib/build/thirdparty/rlImGui
+│   │   │       ├── ./raylib/build/thirdparty/rlImGui/cmake_install.cmake
+│   │   │       ├── ./raylib/build/thirdparty/rlImGui/CMakeFiles
+│   │   │       │   ├── ./raylib/build/thirdparty/rlImGui/CMakeFiles/CMakeDirectoryInformation.cmake
+│   │   │       │   ├── ./raylib/build/thirdparty/rlImGui/CMakeFiles/progress.marks
+│   │   │       │   └── ./raylib/build/thirdparty/rlImGui/CMakeFiles/rlimgui.dir
+│   │   │       │       ├── ./raylib/build/thirdparty/rlImGui/CMakeFiles/rlimgui.dir/build.make
+│   │   │       │       ├── ./raylib/build/thirdparty/rlImGui/CMakeFiles/rlimgui.dir/cmake_clean_target.cmake
+│   │   │       │       ├── ./raylib/build/thirdparty/rlImGui/CMakeFiles/rlimgui.dir/cmake_clean.cmake
+│   │   │       │       ├── ./raylib/build/thirdparty/rlImGui/CMakeFiles/rlimgui.dir/compiler_depend.internal
+│   │   │       │       ├── ./raylib/build/thirdparty/rlImGui/CMakeFiles/rlimgui.dir/compiler_depend.make
+│   │   │       │       ├── ./raylib/build/thirdparty/rlImGui/CMakeFiles/rlimgui.dir/compiler_depend.ts
+│   │   │       │       ├── ./raylib/build/thirdparty/rlImGui/CMakeFiles/rlimgui.dir/depend.make
+│   │   │       │       ├── ./raylib/build/thirdparty/rlImGui/CMakeFiles/rlimgui.dir/DependInfo.cmake
+│   │   │       │       ├── ./raylib/build/thirdparty/rlImGui/CMakeFiles/rlimgui.dir/flags.make
+│   │   │       │       ├── ./raylib/build/thirdparty/rlImGui/CMakeFiles/rlimgui.dir/link.txt
+│   │   │       │       ├── ./raylib/build/thirdparty/rlImGui/CMakeFiles/rlimgui.dir/progress.make
+│   │   │       │       ├── ./raylib/build/thirdparty/rlImGui/CMakeFiles/rlimgui.dir/rlImGui.cpp.o
+│   │   │       │       └── ./raylib/build/thirdparty/rlImGui/CMakeFiles/rlimgui.dir/rlImGui.cpp.o.d
+│   │   │       ├── ./raylib/build/thirdparty/rlImGui/librlimgui.a
+│   │   │       └── ./raylib/build/thirdparty/rlImGui/Makefile
+│   │   └── ./raylib/build/zyra_game
+│   ├── ./raylib/CMakeLists.txt
+│   ├── ./raylib/include
+│   │   └── ./raylib/include/test.h
+│   ├── ./raylib/README.md
+│   ├── ./raylib/resources
+│   │   ├── ./raylib/resources/License.txt
+│   │   └── ./raylib/resources/rabbit.png
+│   ├── ./raylib/src
+│   │   └── ./raylib/src/main.cpp
+│   └── ./raylib/thirdparty
+│       ├── ./raylib/thirdparty/imgui-docking
+│       │   ├── ./raylib/thirdparty/imgui-docking/CMakeLists.txt
+│       │   └── ./raylib/thirdparty/imgui-docking/imgui
+│       │       ├── ./raylib/thirdparty/imgui-docking/imgui/.editorconfig
+│       │       ├── ./raylib/thirdparty/imgui-docking/imgui/.gitattributes
+│       │       ├── ./raylib/thirdparty/imgui-docking/imgui/.gitignore
+│       │       ├── ./raylib/thirdparty/imgui-docking/imgui/backends
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_allegro5.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_allegro5.h
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_android.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_android.h
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_dx10.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_dx10.h
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_dx11.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_dx11.h
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_dx12.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_dx12.h
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_dx9.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_dx9.h
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_glfw.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_glfw.h
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_glut.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_glut.h
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_metal.h
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_metal.mm
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_opengl2.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_opengl2.h
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_opengl3_loader.h
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_opengl3.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_opengl3.h
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_osx.h
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_osx.mm
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_sdl2.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_sdl2.h
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_sdl3.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_sdl3.h
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_sdlrenderer.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_sdlrenderer.h
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_vulkan.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_vulkan.h
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_wgpu.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_wgpu.h
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_win32.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/backends/imgui_impl_win32.h
+│       │       │   └── ./raylib/thirdparty/imgui-docking/imgui/backends/vulkan
+│       │       │       ├── ./raylib/thirdparty/imgui-docking/imgui/backends/vulkan/generate_spv.sh
+│       │       │       ├── ./raylib/thirdparty/imgui-docking/imgui/backends/vulkan/glsl_shader.frag
+│       │       │       └── ./raylib/thirdparty/imgui-docking/imgui/backends/vulkan/glsl_shader.vert
+│       │       ├── ./raylib/thirdparty/imgui-docking/imgui/docs
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/docs/BACKENDS.md
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/docs/CHANGELOG.txt
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/docs/CONTRIBUTING.md
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/docs/EXAMPLES.md
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/docs/FAQ.md
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/docs/FONTS.md
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/docs/README.md
+│       │       │   └── ./raylib/thirdparty/imgui-docking/imgui/docs/TODO.txt
+│       │       ├── ./raylib/thirdparty/imgui-docking/imgui/examples
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_allegro5
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_allegro5/example_allegro5.vcxproj
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_allegro5/example_allegro5.vcxproj.filters
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_allegro5/imconfig_allegro5.h
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_allegro5/main.cpp
+│       │       │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_allegro5/README.md
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_android_opengl3
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_android_opengl3/android
+│       │       │   │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_android_opengl3/android/.gitignore
+│       │       │   │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_android_opengl3/android/app
+│       │       │   │   │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_android_opengl3/android/app/build.gradle
+│       │       │   │   │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_android_opengl3/android/app/src
+│       │       │   │   │   │       └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_android_opengl3/android/app/src/main
+│       │       │   │   │   │           ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_android_opengl3/android/app/src/main/AndroidManifest.xml
+│       │       │   │   │   │           └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_android_opengl3/android/app/src/main/java
+│       │       │   │   │   │               └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_android_opengl3/android/app/src/main/java/MainActivity.kt
+│       │       │   │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_android_opengl3/android/build.gradle
+│       │       │   │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_android_opengl3/android/settings.gradle
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_android_opengl3/CMakeLists.txt
+│       │       │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_android_opengl3/main.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_apple_metal
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_apple_metal/example_apple_metal.xcodeproj
+│       │       │   │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_apple_metal/example_apple_metal.xcodeproj/project.pbxproj
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_apple_metal/iOS
+│       │       │   │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_apple_metal/iOS/Info-iOS.plist
+│       │       │   │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_apple_metal/iOS/LaunchScreen.storyboard
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_apple_metal/macOS
+│       │       │   │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_apple_metal/macOS/Info-macOS.plist
+│       │       │   │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_apple_metal/macOS/MainMenu.storyboard
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_apple_metal/main.mm
+│       │       │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_apple_metal/README.md
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_apple_opengl2
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_apple_opengl2/example_apple_opengl2.xcodeproj
+│       │       │   │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_apple_opengl2/example_apple_opengl2.xcodeproj/project.pbxproj
+│       │       │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_apple_opengl2/main.mm
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_emscripten_wgpu
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_emscripten_wgpu/main.cpp
+│       │       │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_emscripten_wgpu/README.md
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_glfw_metal
+│       │       │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_glfw_metal/main.mm
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_glfw_opengl2
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_glfw_opengl2/build_win32.bat
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_glfw_opengl2/example_glfw_opengl2.vcxproj
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_glfw_opengl2/example_glfw_opengl2.vcxproj.filters
+│       │       │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_glfw_opengl2/main.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_glfw_opengl3
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_glfw_opengl3/build_win32.bat
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_glfw_opengl3/example_glfw_opengl3.vcxproj
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_glfw_opengl3/example_glfw_opengl3.vcxproj.filters
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_glfw_opengl3/main.cpp
+│       │       │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_glfw_opengl3/Makefile.emscripten
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_glfw_vulkan
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_glfw_vulkan/build_win32.bat
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_glfw_vulkan/build_win64.bat
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_glfw_vulkan/CMakeLists.txt
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_glfw_vulkan/example_glfw_vulkan.vcxproj
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_glfw_vulkan/example_glfw_vulkan.vcxproj.filters
+│       │       │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_glfw_vulkan/main.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_glut_opengl2
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_glut_opengl2/example_glut_opengl2.vcxproj
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_glut_opengl2/example_glut_opengl2.vcxproj.filters
+│       │       │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_glut_opengl2/main.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_null
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_null/build_win32.bat
+│       │       │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_null/main.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_directx11
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_directx11/build_win32.bat
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_directx11/example_sdl2_directx11.vcxproj
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_directx11/example_sdl2_directx11.vcxproj.filters
+│       │       │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_directx11/main.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_metal
+│       │       │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_metal/main.mm
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_opengl2
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_opengl2/build_win32.bat
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_opengl2/example_sdl2_opengl2.vcxproj
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_opengl2/example_sdl2_opengl2.vcxproj.filters
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_opengl2/main.cpp
+│       │       │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_opengl2/README.md
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_opengl3
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_opengl3/build_win32.bat
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_opengl3/example_sdl2_opengl3.vcxproj
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_opengl3/example_sdl2_opengl3.vcxproj.filters
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_opengl3/main.cpp
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_opengl3/Makefile.emscripten
+│       │       │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_opengl3/README.md
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_sdlrenderer
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_sdlrenderer/build_win32.bat
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_sdlrenderer/example_sdl2_sdlrenderer.vcxproj
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_sdlrenderer/example_sdl2_sdlrenderer.vcxproj.filters
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_sdlrenderer/main.cpp
+│       │       │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_sdlrenderer/README.md
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_vulkan
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_vulkan/build_win32.bat
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_vulkan/example_sdl2_vulkan.vcxproj
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_vulkan/example_sdl2_vulkan.vcxproj.filters
+│       │       │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl2_vulkan/main.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl3_opengl3
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl3_opengl3/build_win32.bat
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl3_opengl3/example_sdl3_opengl3.vcxproj
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl3_opengl3/example_sdl3_opengl3.vcxproj.filters
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl3_opengl3/main.cpp
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl3_opengl3/Makefile.emscripten
+│       │       │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_sdl3_opengl3/README.md
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_win32_directx10
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_win32_directx10/build_win32.bat
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_win32_directx10/example_win32_directx10.vcxproj
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_win32_directx10/example_win32_directx10.vcxproj.filters
+│       │       │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_win32_directx10/main.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_win32_directx11
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_win32_directx11/build_win32.bat
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_win32_directx11/example_win32_directx11.vcxproj
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_win32_directx11/example_win32_directx11.vcxproj.filters
+│       │       │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_win32_directx11/main.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_win32_directx12
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_win32_directx12/build_win32.bat
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_win32_directx12/example_win32_directx12.vcxproj
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_win32_directx12/example_win32_directx12.vcxproj.filters
+│       │       │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_win32_directx12/main.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_win32_directx9
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_win32_directx9/build_win32.bat
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_win32_directx9/example_win32_directx9.vcxproj
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/example_win32_directx9/example_win32_directx9.vcxproj.filters
+│       │       │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/example_win32_directx9/main.cpp
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/imgui_examples.sln
+│       │       │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/libs
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/libs/emscripten
+│       │       │   │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/libs/emscripten/emscripten_mainloop_stub.h
+│       │       │   │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/libs/emscripten/shell_minimal.html
+│       │       │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/libs/glfw
+│       │       │   │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/libs/glfw/COPYING.txt
+│       │       │   │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/libs/glfw/include
+│       │       │   │   │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/libs/glfw/include/GLFW
+│       │       │   │   │   │       ├── ./raylib/thirdparty/imgui-docking/imgui/examples/libs/glfw/include/GLFW/glfw3.h
+│       │       │   │   │   │       └── ./raylib/thirdparty/imgui-docking/imgui/examples/libs/glfw/include/GLFW/glfw3native.h
+│       │       │   │   │   ├── ./raylib/thirdparty/imgui-docking/imgui/examples/libs/glfw/lib-vc2010-32
+│       │       │   │   │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/libs/glfw/lib-vc2010-32/glfw3.lib
+│       │       │   │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/libs/glfw/lib-vc2010-64
+│       │       │   │   │       └── ./raylib/thirdparty/imgui-docking/imgui/examples/libs/glfw/lib-vc2010-64/glfw3.lib
+│       │       │   │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/libs/usynergy
+│       │       │   │       ├── ./raylib/thirdparty/imgui-docking/imgui/examples/libs/usynergy/README.txt
+│       │       │   │       ├── ./raylib/thirdparty/imgui-docking/imgui/examples/libs/usynergy/uSynergy.c
+│       │       │   │       └── ./raylib/thirdparty/imgui-docking/imgui/examples/libs/usynergy/uSynergy.h
+│       │       │   └── ./raylib/thirdparty/imgui-docking/imgui/examples/README.txt
+│       │       ├── ./raylib/thirdparty/imgui-docking/imgui/imconfig.h
+│       │       ├── ./raylib/thirdparty/imgui-docking/imgui/imfilebrowser.h
+│       │       ├── ./raylib/thirdparty/imgui-docking/imgui/imgui_demo.cpp
+│       │       ├── ./raylib/thirdparty/imgui-docking/imgui/imgui_draw.cpp
+│       │       ├── ./raylib/thirdparty/imgui-docking/imgui/imgui_internal.h
+│       │       ├── ./raylib/thirdparty/imgui-docking/imgui/imgui_tables.cpp
+│       │       ├── ./raylib/thirdparty/imgui-docking/imgui/imgui_widgets.cpp
+│       │       ├── ./raylib/thirdparty/imgui-docking/imgui/imgui.cpp
+│       │       ├── ./raylib/thirdparty/imgui-docking/imgui/imgui.h
+│       │       ├── ./raylib/thirdparty/imgui-docking/imgui/imguiComboSearch.h
+│       │       ├── ./raylib/thirdparty/imgui-docking/imgui/imguiRowsBackground.h
+│       │       ├── ./raylib/thirdparty/imgui-docking/imgui/imguiThemes.h
+│       │       ├── ./raylib/thirdparty/imgui-docking/imgui/imstb_rectpack.h
+│       │       ├── ./raylib/thirdparty/imgui-docking/imgui/imstb_textedit.h
+│       │       ├── ./raylib/thirdparty/imgui-docking/imgui/imstb_truetype.h
+│       │       ├── ./raylib/thirdparty/imgui-docking/imgui/LICENSE.txt
+│       │       └── ./raylib/thirdparty/imgui-docking/imgui/misc
+│       │           ├── ./raylib/thirdparty/imgui-docking/imgui/misc/cpp
+│       │           │   ├── ./raylib/thirdparty/imgui-docking/imgui/misc/cpp/imgui_stdlib.cpp
+│       │           │   ├── ./raylib/thirdparty/imgui-docking/imgui/misc/cpp/imgui_stdlib.h
+│       │           │   └── ./raylib/thirdparty/imgui-docking/imgui/misc/cpp/README.txt
+│       │           ├── ./raylib/thirdparty/imgui-docking/imgui/misc/debuggers
+│       │           │   ├── ./raylib/thirdparty/imgui-docking/imgui/misc/debuggers/imgui.gdb
+│       │           │   ├── ./raylib/thirdparty/imgui-docking/imgui/misc/debuggers/imgui.natstepfilter
+│       │           │   ├── ./raylib/thirdparty/imgui-docking/imgui/misc/debuggers/imgui.natvis
+│       │           │   └── ./raylib/thirdparty/imgui-docking/imgui/misc/debuggers/README.txt
+│       │           ├── ./raylib/thirdparty/imgui-docking/imgui/misc/fonts
+│       │           │   ├── ./raylib/thirdparty/imgui-docking/imgui/misc/fonts/binary_to_compressed_c.cpp
+│       │           │   ├── ./raylib/thirdparty/imgui-docking/imgui/misc/fonts/Cousine-Regular.ttf
+│       │           │   ├── ./raylib/thirdparty/imgui-docking/imgui/misc/fonts/DroidSans.ttf
+│       │           │   ├── ./raylib/thirdparty/imgui-docking/imgui/misc/fonts/Karla-Regular.ttf
+│       │           │   ├── ./raylib/thirdparty/imgui-docking/imgui/misc/fonts/ProggyClean.ttf
+│       │           │   ├── ./raylib/thirdparty/imgui-docking/imgui/misc/fonts/ProggyTiny.ttf
+│       │           │   └── ./raylib/thirdparty/imgui-docking/imgui/misc/fonts/Roboto-Medium.ttf
+│       │           ├── ./raylib/thirdparty/imgui-docking/imgui/misc/freetype
+│       │           │   ├── ./raylib/thirdparty/imgui-docking/imgui/misc/freetype/imgui_freetype.cpp
+│       │           │   ├── ./raylib/thirdparty/imgui-docking/imgui/misc/freetype/imgui_freetype.h
+│       │           │   └── ./raylib/thirdparty/imgui-docking/imgui/misc/freetype/README.md
+│       │           ├── ./raylib/thirdparty/imgui-docking/imgui/misc/README.txt
+│       │           └── ./raylib/thirdparty/imgui-docking/imgui/misc/single_file
+│       │               └── ./raylib/thirdparty/imgui-docking/imgui/misc/single_file/imgui_single_file.h
+│       ├── ./raylib/thirdparty/raylib-5.0
+│       │   ├── ./raylib/thirdparty/raylib-5.0/.github
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/.github/FUNDING.yml
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/.github/ISSUE_TEMPLATE
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/.github/ISSUE_TEMPLATE/config.yml
+│       │   │   │   └── ./raylib/thirdparty/raylib-5.0/.github/ISSUE_TEMPLATE/new-issue-template.md
+│       │   │   └── ./raylib/thirdparty/raylib-5.0/.github/workflows
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/.github/workflows/android.yml
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/.github/workflows/cmake.yml
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/.github/workflows/codeql.yml
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/.github/workflows/linux_examples.yml
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/.github/workflows/linux.yml
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/.github/workflows/macos.yml
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/.github/workflows/webassembly.yml
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/.github/workflows/windows_examples.yml
+│       │   │       └── ./raylib/thirdparty/raylib-5.0/.github/workflows/windows.yml
+│       │   ├── ./raylib/thirdparty/raylib-5.0/.gitignore
+│       │   ├── ./raylib/thirdparty/raylib-5.0/BINDINGS.md
+│       │   ├── ./raylib/thirdparty/raylib-5.0/build.zig
+│       │   ├── ./raylib/thirdparty/raylib-5.0/CHANGELOG
+│       │   ├── ./raylib/thirdparty/raylib-5.0/cmake
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/cmake/AddIfFlagCompiles.cmake
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/cmake/BuildOptions.cmake
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/cmake/CompileDefinitions.cmake
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/cmake/CompilerFlags.cmake
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/cmake/EnumOption.cmake
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/cmake/GlfwImport.cmake
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/cmake/InstallConfigurations.cmake
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/cmake/JoinPaths.cmake
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/cmake/LibraryConfigurations.cmake
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/cmake/LibraryPathToLinkerFlags.cmake
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/cmake/PackConfigurations.cmake
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/cmake/PopulateConfigVariablesLocally.cmake
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/cmake/raylib-config-version.cmake
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/cmake/raylib-config.cmake
+│       │   │   └── ./raylib/thirdparty/raylib-5.0/cmake/Uninstall.cmake
+│       │   ├── ./raylib/thirdparty/raylib-5.0/CMakeLists.txt
+│       │   ├── ./raylib/thirdparty/raylib-5.0/CMakeOptions.txt
+│       │   ├── ./raylib/thirdparty/raylib-5.0/CONTRIBUTING.md
+│       │   ├── ./raylib/thirdparty/raylib-5.0/CONVENTIONS.md
+│       │   ├── ./raylib/thirdparty/raylib-5.0/examples
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/audio
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/audio/audio_mixed_processor.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/audio/audio_mixed_processor.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/audio/audio_module_playing.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/audio/audio_module_playing.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/audio/audio_music_stream.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/audio/audio_music_stream.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/audio/audio_raw_stream.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/audio/audio_raw_stream.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/audio/audio_sound_loading.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/audio/audio_sound_loading.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/audio/audio_sound_multi.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/audio/audio_sound_multi.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/audio/audio_stream_effects.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/audio/audio_stream_effects.png
+│       │   │   │   └── ./raylib/thirdparty/raylib-5.0/examples/audio/resources
+│       │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/audio/resources/coin.wav
+│       │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/audio/resources/country.mp3
+│       │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/audio/resources/LICENSE.md
+│       │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/audio/resources/mini1111.xm
+│       │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/audio/resources/sound.wav
+│       │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/audio/resources/spring.wav
+│       │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/audio/resources/target.flac
+│       │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/audio/resources/target.ogg
+│       │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/audio/resources/target.qoa
+│       │   │   │       └── ./raylib/thirdparty/raylib-5.0/examples/audio/resources/weird.wav
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/build.zig
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/CMakeLists.txt
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_2d_camera_mouse_zoom.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_2d_camera_mouse_zoom.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_2d_camera_platformer.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_2d_camera_platformer.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_2d_camera_split_screen.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_2d_camera_split_screen.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_2d_camera.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_2d_camera.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_3d_camera_first_person.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_3d_camera_first_person.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_3d_camera_free.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_3d_camera_free.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_3d_camera_mode.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_3d_camera_mode.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_3d_camera_split_screen.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_3d_camera_split_screen.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_3d_picking.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_3d_picking.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_automation_events.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_automation_events.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_basic_screen_manager.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_basic_screen_manager.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_basic_window_web.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_basic_window.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_basic_window.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_custom_frame_control.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_custom_frame_control.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_custom_logging.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_custom_logging.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_drop_files.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_drop_files.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_input_gamepad_info.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_input_gamepad.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_input_gamepad.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_input_gestures_web.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_input_gestures_web.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_input_gestures.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_input_gestures.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_input_keys.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_input_keys.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_input_mouse_wheel.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_input_mouse_wheel.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_input_mouse.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_input_mouse.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_input_multitouch.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_input_multitouch.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_loading_thread.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_loading_thread.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_random_values.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_random_values.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_scissor_test.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_scissor_test.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_smooth_pixelperfect.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_smooth_pixelperfect.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_storage_values.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_storage_values.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_vr_simulator.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_vr_simulator.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_window_flags.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_window_flags.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_window_letterbox.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_window_letterbox.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_window_should_close.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_window_should_close.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_world_screen.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/core/core_world_screen.png
+│       │   │   │   └── ./raylib/thirdparty/raylib-5.0/examples/core/resources
+│       │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/core/resources/distortion100.fs
+│       │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/core/resources/distortion330.fs
+│       │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/core/resources/LICENSE.md
+│       │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/core/resources/ps3.png
+│       │   │   │       └── ./raylib/thirdparty/raylib-5.0/examples/core/resources/xbox.png
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/examples_template.c
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/Makefile.Android
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/Makefile.Web
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_animation.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_animation.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_billboard.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_billboard.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_box_collisions.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_box_collisions.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_cubicmap.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_cubicmap.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_draw_cube_texture.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_draw_cube_texture.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_first_person_maze.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_first_person_maze.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_geometric_shapes.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_geometric_shapes.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_heightmap.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_heightmap.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_loading_gltf.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_loading_gltf.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_loading_m3d.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_loading_m3d.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_loading_vox.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_loading_vox.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_loading.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_loading.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_mesh_generation.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_mesh_generation.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_mesh_picking.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_mesh_picking.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_orthographic_projection.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_orthographic_projection.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_rlgl_solar_system.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_rlgl_solar_system.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_skybox.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_skybox.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_waving_cubes.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_waving_cubes.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_yaw_pitch_roll.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/models_yaw_pitch_roll.png
+│       │   │   │   └── ./raylib/thirdparty/raylib-5.0/examples/models/resources
+│       │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/billboard.png
+│       │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/cubicmap_atlas.png
+│       │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/cubicmap.png
+│       │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/dresden_square_1k.hdr
+│       │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/dresden_square_2k.hdr
+│       │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/heightmap.png
+│       │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/LICENSE.md
+│       │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models
+│       │   │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/gltf
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/gltf/LICENSE
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/gltf/raylib_logo_3d.glb
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/gltf/robot.blend
+│       │   │   │       │   │   └── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/gltf/robot.glb
+│       │   │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/iqm
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/iqm/guy.blend
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/iqm/guy.iqm
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/iqm/guyanim.iqm
+│       │   │   │       │   │   └── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/iqm/guytex.png
+│       │   │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/m3d
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/m3d/cesium_man.m3d
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/m3d/seagull.m3d
+│       │   │   │       │   │   └── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/m3d/suzanne.m3d
+│       │   │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/obj
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/obj/bridge_diffuse.png
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/obj/bridge.obj
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/obj/castle_diffuse.png
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/obj/castle.obj
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/obj/cube_diffuse.png
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/obj/cube.obj
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/obj/house_diffuse.png
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/obj/house.obj
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/obj/market_diffuse.png
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/obj/market.obj
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/obj/plane_diffuse.png
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/obj/plane.obj
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/obj/turret_diffuse.png
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/obj/turret.obj
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/obj/well_diffuse.png
+│       │   │   │       │   │   └── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/obj/well.obj
+│       │   │   │       │   └── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/vox
+│       │   │   │       │       ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/vox/chr_knight.vox
+│       │   │   │       │       ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/vox/chr_sword.vox
+│       │   │   │       │       ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/vox/LICENSE
+│       │   │   │       │       └── ./raylib/thirdparty/raylib-5.0/examples/models/resources/models/vox/monu9.vox
+│       │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/shaders
+│       │   │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/shaders/glsl100
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/shaders/glsl100/cubemap.fs
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/shaders/glsl100/cubemap.vs
+│       │   │   │       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/shaders/glsl100/skybox.fs
+│       │   │   │       │   │   └── ./raylib/thirdparty/raylib-5.0/examples/models/resources/shaders/glsl100/skybox.vs
+│       │   │   │       │   └── ./raylib/thirdparty/raylib-5.0/examples/models/resources/shaders/glsl330
+│       │   │   │       │       ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/shaders/glsl330/cubemap.fs
+│       │   │   │       │       ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/shaders/glsl330/cubemap.vs
+│       │   │   │       │       ├── ./raylib/thirdparty/raylib-5.0/examples/models/resources/shaders/glsl330/skybox.fs
+│       │   │   │       │       └── ./raylib/thirdparty/raylib-5.0/examples/models/resources/shaders/glsl330/skybox.vs
+│       │   │   │       └── ./raylib/thirdparty/raylib-5.0/examples/models/resources/skybox.png
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/others
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/others/easings_testbed.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/others/easings_testbed.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/others/embedded_files_loading.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/others/embedded_files_loading.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/others/external
+│       │   │   │   │   └── ./raylib/thirdparty/raylib-5.0/examples/others/external/include
+│       │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/others/external/include/glad_gles2.h
+│       │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/others/external/include/glad.h
+│       │   │   │   │       └── ./raylib/thirdparty/raylib-5.0/examples/others/external/include/GLFW
+│       │   │   │   │           ├── ./raylib/thirdparty/raylib-5.0/examples/others/external/include/GLFW/glfw3.h
+│       │   │   │   │           └── ./raylib/thirdparty/raylib-5.0/examples/others/external/include/GLFW/glfw3native.h
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/others/raylib_opengl_interop.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/others/raylib_opengl_interop.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/others/raymath_vector_angle.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/others/raymath_vector_angle.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/others/reasings.h
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/others/resources
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/others/resources/audio_data.h
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/others/resources/image_data.h
+│       │   │   │   │   └── ./raylib/thirdparty/raylib-5.0/examples/others/resources/shaders
+│       │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/others/resources/shaders/glsl100
+│       │   │   │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/others/resources/shaders/glsl100/point_particle.fs
+│       │   │   │   │       │   └── ./raylib/thirdparty/raylib-5.0/examples/others/resources/shaders/glsl100/point_particle.vs
+│       │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/others/resources/shaders/glsl330
+│       │   │   │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/others/resources/shaders/glsl330/point_particle.fs
+│       │   │   │   │       │   └── ./raylib/thirdparty/raylib-5.0/examples/others/resources/shaders/glsl330/point_particle.vs
+│       │   │   │   │       └── ./raylib/thirdparty/raylib-5.0/examples/others/resources/shaders/glsl430
+│       │   │   │   │           ├── ./raylib/thirdparty/raylib-5.0/examples/others/resources/shaders/glsl430/gol_render.glsl
+│       │   │   │   │           ├── ./raylib/thirdparty/raylib-5.0/examples/others/resources/shaders/glsl430/gol_transfert.glsl
+│       │   │   │   │           └── ./raylib/thirdparty/raylib-5.0/examples/others/resources/shaders/glsl430/gol.glsl
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/others/rlgl_compute_shader.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/others/rlgl_compute_shader.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/others/rlgl_standalone.c
+│       │   │   │   └── ./raylib/thirdparty/raylib-5.0/examples/others/rlgl_standalone.png
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/raylib_compile_execute.bat
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/raylib_makefile_example.bat
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/README.md
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/cubicmap_atlas.png
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/fudesumi.png
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/LICENSE.md
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/mask.png
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/models
+│       │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/models/barracks_diffuse.png
+│       │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/models/barracks.obj
+│       │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/models/church_diffuse.png
+│       │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/models/church.obj
+│       │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/models/watermill_diffuse.png
+│       │   │   │   │   │   └── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/models/watermill.obj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/plasma.png
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/raysan.png
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders
+│       │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/base.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/base.vs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/bloom.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/blur.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/color_mix.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/cross_hatching.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/cross_stitching.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/cubes_panning.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/depth.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/distortion.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/dream_vision.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/eratosthenes.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/fisheye.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/fog.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/grayscale.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/hybrid_raster.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/hybrid_raymarch.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/julia_set.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/lighting_instancing.vs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/lighting.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/lighting.vs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/mask.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/outline.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/palette_switch.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/pixelizer.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/posterization.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/predator.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/raymarching.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/reload.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/scanlines.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/sobel.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/spotlight.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/swirl.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/tiling.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/wave.fs
+│       │   │   │   │   │   │   └── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl100/write_depth.fs
+│       │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl120
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl120/base.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl120/base.vs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl120/bloom.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl120/blur.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl120/cross_hatching.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl120/cross_stitching.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl120/distortion.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl120/dream_vision.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl120/fisheye.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl120/fog.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl120/grayscale.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl120/lighting.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl120/lighting.vs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl120/palette_switch.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl120/pixelizer.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl120/posterization.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl120/predator.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl120/scanlines.fs
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl120/sobel.fs
+│       │   │   │   │   │   │   └── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl120/swirl.fs
+│       │   │   │   │   │   └── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/base.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/base.vs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/bloom.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/blur.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/color_mix.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/cross_hatching.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/cross_stitching.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/cubes_panning.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/deferred_shading.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/deferred_shading.vs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/depth.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/distortion.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/dream_vision.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/eratosthenes.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/fisheye.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/fog.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/gbuffer.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/gbuffer.vs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/grayscale.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/hybrid_raster.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/hybrid_raymarch.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/julia_set.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/lighting_instancing.vs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/lighting.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/lighting.vs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/lightmap.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/lightmap.vs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/mask.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/outline.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/overdraw.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/palette_switch.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/pixelizer.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/posterization.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/predator.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/raymarching.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/reload.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/scanlines.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/sobel.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/spotlight.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/swirl.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/tiling.fs
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/wave.fs
+│       │   │   │   │   │       └── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/shaders/glsl330/write_depth.fs
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/space.png
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/spark_flame.png
+│       │   │   │   │   └── ./raylib/thirdparty/raylib-5.0/examples/shaders/resources/texel_checker.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/rlights.h
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_basic_lighting.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_basic_lighting.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_custom_uniform.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_custom_uniform.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_deferred_render.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_deferred_render.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_eratosthenes.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_eratosthenes.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_fog.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_fog.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_hot_reloading.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_hot_reloading.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_hybrid_render.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_hybrid_render.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_julia_set.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_julia_set.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_lightmap.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_lightmap.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_mesh_instancing.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_mesh_instancing.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_model_shader.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_model_shader.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_multi_sample2d.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_multi_sample2d.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_palette_switch.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_palette_switch.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_postprocessing.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_postprocessing.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_raymarching.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_raymarching.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_shapes_textures.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_shapes_textures.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_simple_mask.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_simple_mask.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_spotlight.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_spotlight.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_texture_drawing.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_texture_drawing.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_texture_outline.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_texture_outline.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_texture_tiling.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_texture_tiling.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_texture_waves.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_texture_waves.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_write_depth.c
+│       │   │   │   └── ./raylib/thirdparty/raylib-5.0/examples/shaders/shaders_write_depth.png
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/raygui.h
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/reasings.h
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/resources
+│       │   │   │   │   └── ./raylib/thirdparty/raylib-5.0/examples/shapes/resources/.gitkeep
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_basic_shapes.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_basic_shapes.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_bouncing_ball.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_bouncing_ball.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_collision_area.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_collision_area.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_colors_palette.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_colors_palette.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_draw_circle_sector.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_draw_circle_sector.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_draw_rectangle_rounded.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_draw_rectangle_rounded.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_draw_ring.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_draw_ring.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_easings_ball_anim.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_easings_ball_anim.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_easings_box_anim.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_easings_box_anim.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_easings_rectangle_array.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_easings_rectangle_array.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_following_eyes.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_following_eyes.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_lines_bezier.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_lines_bezier.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_logo_raylib_anim.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_logo_raylib_anim.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_logo_raylib.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_logo_raylib.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_rectangle_scaling.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_rectangle_scaling.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_splines_drawing.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_splines_drawing.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_top_down_lights.c
+│       │   │   │   └── ./raylib/thirdparty/raylib-5.0/examples/shapes/shapes_top_down_lights.png
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/anonymous_pro_bold.ttf
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/custom_alagard.png
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/custom_jupiter_crash.png
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/custom_mecha.png
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/dejavu.fnt
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/dejavu.png
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/DotGothic16-Regular_OFL.txt
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/DotGothic16-Regular.ttf
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/fonts
+│       │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/fonts/alagard.png
+│       │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/fonts/alpha_beta.png
+│       │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/fonts/jupiter_crash.png
+│       │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/fonts/mecha.png
+│       │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/fonts/pixantiqua.png
+│       │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/fonts/pixelplay.png
+│       │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/fonts/romulus.png
+│       │   │   │   │   │   └── ./raylib/thirdparty/raylib-5.0/examples/text/resources/fonts/setback.png
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/KAISG.ttf
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/LICENSE.md
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/noto_cjk.fnt
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/noto_cjk.png
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/pixantiqua.fnt
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/pixantiqua.png
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/pixantiqua.ttf
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/shaders
+│       │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/shaders/glsl100
+│       │   │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/shaders/glsl100/alpha_discard.fs
+│       │   │   │   │   │   │   └── ./raylib/thirdparty/raylib-5.0/examples/text/resources/shaders/glsl100/sdf.fs
+│       │   │   │   │   │   └── ./raylib/thirdparty/raylib-5.0/examples/text/resources/shaders/glsl330
+│       │   │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/shaders/glsl330/alpha_discard.fs
+│       │   │   │   │   │       └── ./raylib/thirdparty/raylib-5.0/examples/text/resources/shaders/glsl330/sdf.fs
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/resources/symbola.fnt
+│       │   │   │   │   └── ./raylib/thirdparty/raylib-5.0/examples/text/resources/symbola.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/text_codepoints_loading.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/text_codepoints_loading.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/text_draw_3d.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/text_draw_3d.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/text_font_filters.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/text_font_filters.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/text_font_loading.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/text_font_loading.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/text_font_sdf.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/text_font_sdf.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/text_font_spritefont.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/text_font_spritefont.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/text_format_text.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/text_format_text.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/text_input_box.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/text_input_box.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/text_raylib_fonts.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/text_raylib_fonts.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/text_rectangle_bounds.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/text_rectangle_bounds.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/text_unicode.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/text_unicode.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/examples/text/text_writing_anim.c
+│       │   │   │   └── ./raylib/thirdparty/raylib-5.0/examples/text/text_writing_anim.png
+│       │   │   └── ./raylib/thirdparty/raylib-5.0/examples/textures
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/resources
+│       │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/textures/resources/boom.wav
+│       │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/textures/resources/button.png
+│       │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/textures/resources/buttonfx.wav
+│       │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/textures/resources/cat.png
+│       │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/textures/resources/custom_jupiter_crash.png
+│       │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/textures/resources/cyberpunk_street_background.png
+│       │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/textures/resources/cyberpunk_street_foreground.png
+│       │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/textures/resources/cyberpunk_street_midground.png
+│       │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/textures/resources/explosion.png
+│       │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/textures/resources/fudesumi.png
+│       │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/textures/resources/fudesumi.raw
+│       │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/textures/resources/KAISG.ttf
+│       │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/textures/resources/LICENSE.md
+│       │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/textures/resources/ninepatch_button.png
+│       │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/textures/resources/parrots.png
+│       │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/textures/resources/patterns.png
+│       │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/textures/resources/raylib_logo.png
+│       │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/textures/resources/road.png
+│       │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/textures/resources/scarfy_run.gif
+│       │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/textures/resources/scarfy.png
+│       │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/textures/resources/spark_flame.png
+│       │   │       │   ├── ./raylib/thirdparty/raylib-5.0/examples/textures/resources/test.svg
+│       │   │       │   └── ./raylib/thirdparty/raylib-5.0/examples/textures/resources/wabbit_alpha.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_background_scrolling.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_background_scrolling.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_blend_modes.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_blend_modes.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_bunnymark.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_bunnymark.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_draw_tiled.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_draw_tiled.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_fog_of_war.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_fog_of_war.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_gif_player.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_gif_player.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_image_drawing.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_image_drawing.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_image_generation.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_image_generation.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_image_loading.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_image_loading.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_image_processing.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_image_processing.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_image_rotate.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_image_rotate.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_image_text.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_image_text.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_logo_raylib.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_logo_raylib.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_mouse_painting.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_mouse_painting.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_npatch_drawing.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_npatch_drawing.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_particles_blending.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_particles_blending.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_polygon.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_polygon.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_raw_data.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_raw_data.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_sprite_anim.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_sprite_anim.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_sprite_button.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_sprite_button.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_sprite_explosion.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_sprite_explosion.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_srcrec_dstrec.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_srcrec_dstrec.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_svg_loading.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_svg_loading.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_textured_curve.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_textured_curve.png
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_to_image.c
+│       │   │       └── ./raylib/thirdparty/raylib-5.0/examples/textures/textures_to_image.png
+│       │   ├── ./raylib/thirdparty/raylib-5.0/FAQ.md
+│       │   ├── ./raylib/thirdparty/raylib-5.0/HISTORY.md
+│       │   ├── ./raylib/thirdparty/raylib-5.0/LICENSE
+│       │   ├── ./raylib/thirdparty/raylib-5.0/logo
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/logo/raylib_128x128.png
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/logo/raylib_144x144.png
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/logo/raylib_16x16.png
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/logo/raylib_180x180.png
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/logo/raylib_24x24.png
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/logo/raylib_256x256.png
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/logo/raylib_32x32.png
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/logo/raylib_36x36.png
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/logo/raylib_48x48.png
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/logo/raylib_512x512.png
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/logo/raylib_64x64.png
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/logo/raylib_72x72.png
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/logo/raylib_96x96.png
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/logo/raylib_logo_animation.gif
+│       │   │   └── ./raylib/thirdparty/raylib-5.0/logo/raylib.ico
+│       │   ├── ./raylib/thirdparty/raylib-5.0/parser
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/parser/LICENSE
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/parser/output
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/parser/output/raylib_api.json
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/parser/output/raylib_api.lua
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/parser/output/raylib_api.txt
+│       │   │   │   └── ./raylib/thirdparty/raylib-5.0/parser/output/raylib_api.xml
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/parser/raylib_parser.c
+│       │   │   └── ./raylib/thirdparty/raylib-5.0/parser/README.md
+│       │   ├── ./raylib/thirdparty/raylib-5.0/projects
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/4coder
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/4coder/main.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/4coder/Makefile.Android
+│       │   │   │   └── ./raylib/thirdparty/raylib-5.0/projects/4coder/project.4coder
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/Builder
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/Builder/examples
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/Builder/examples/meson.build
+│       │   │   │   │   └── ./raylib/thirdparty/raylib-5.0/projects/Builder/examples/README.md
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/Builder/meson.build
+│       │   │   │   └── ./raylib/thirdparty/raylib-5.0/projects/Builder/README.md
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/CMake
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/CMake/CMakeLists.txt
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/CMake/core_basic_window.c
+│       │   │   │   └── ./raylib/thirdparty/raylib-5.0/projects/CMake/README.md
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/CodeBlocks
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/CodeBlocks/compiler_settings.png
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/CodeBlocks/core_basic_window.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/CodeBlocks/core_basic_window.cbp
+│       │   │   │   └── ./raylib/thirdparty/raylib-5.0/projects/CodeBlocks/README.md
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/Geany
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/Geany/core_basic_window.c
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/Geany/raylib_compile_execute.bat
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/Geany/raylib_compile_sources.bat
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/Geany/raylib_project.geany
+│       │   │   │   └── ./raylib/thirdparty/raylib-5.0/projects/Geany/raylib.c.tags
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/Notepad++
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/Notepad++/npes_saved_mingw.txt
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/Notepad++/npes_saved_tcc.txt
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/Notepad++/npes_saved_w64devkit.txt
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/Notepad++/npes_saved_zig.txt
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/Notepad++/raylib_npp_parser
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/Notepad++/raylib_npp_parser/raylib_npp_parser.c
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/Notepad++/raylib_npp_parser/raylib_npp.xml
+│       │   │   │   │   └── ./raylib/thirdparty/raylib-5.0/projects/Notepad++/raylib_npp_parser/raylib_to_parse.h
+│       │   │   │   └── ./raylib/thirdparty/raylib-5.0/projects/Notepad++/README.md
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/README.md
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/scripts
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/scripts/build-linux.sh
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/scripts/build-osx.sh
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/scripts/build-rpi.sh
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/scripts/build-windows.bat
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/scripts/core_basic_window.c
+│       │   │   │   └── ./raylib/thirdparty/raylib-5.0/projects/scripts/README.md
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/SublimeText
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/SublimeText/raylib.sublime-build
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/SublimeText/raylib.sublime-project
+│       │   │   │   └── ./raylib/thirdparty/raylib-5.0/projects/SublimeText/README.md
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2019-Android
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2019-Android/raylib_android
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2019-Android/raylib_android/raylib_android.NativeActivity
+│       │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2019-Android/raylib_android/raylib_android.NativeActivity/android_native_app_glue.c
+│       │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2019-Android/raylib_android/raylib_android.NativeActivity/android_native_app_glue.h
+│       │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2019-Android/raylib_android/raylib_android.NativeActivity/main.c
+│       │   │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2019-Android/raylib_android/raylib_android.NativeActivity/raylib_android.NativeActivity.vcxproj
+│       │   │   │   │   │   └── ./raylib/thirdparty/raylib-5.0/projects/VS2019-Android/raylib_android/raylib_android.NativeActivity/raylib_android.NativeActivity.vcxproj.filters
+│       │   │   │   │   └── ./raylib/thirdparty/raylib-5.0/projects/VS2019-Android/raylib_android/raylib_android.Packaging
+│       │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/projects/VS2019-Android/raylib_android/raylib_android.Packaging/AndroidManifest.xml
+│       │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/projects/VS2019-Android/raylib_android/raylib_android.Packaging/build.xml
+│       │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/projects/VS2019-Android/raylib_android/raylib_android.Packaging/project.properties
+│       │   │   │   │       ├── ./raylib/thirdparty/raylib-5.0/projects/VS2019-Android/raylib_android/raylib_android.Packaging/raylib_android.Packaging.androidproj
+│       │   │   │   │       └── ./raylib/thirdparty/raylib-5.0/projects/VS2019-Android/raylib_android/raylib_android.Packaging/res
+│       │   │   │   │           └── ./raylib/thirdparty/raylib-5.0/projects/VS2019-Android/raylib_android/raylib_android.Packaging/res/values
+│       │   │   │   │               └── ./raylib/thirdparty/raylib-5.0/projects/VS2019-Android/raylib_android/raylib_android.Packaging/res/values/strings.xml
+│       │   │   │   └── ./raylib/thirdparty/raylib-5.0/projects/VS2019-Android/raylib_android.sln
+│       │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/audio_mixed_processor.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/audio_module_playing.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/audio_music_stream.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/audio_raw_stream.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/audio_sound_loading.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/audio_sound_multi.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/audio_stream_effects.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_2d_camera_mouse_zoom.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_2d_camera_platformer.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_2d_camera_split_screen.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_2d_camera.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_3d_camera_first_person.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_3d_camera_free.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_3d_camera_mode.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_3d_camera_split_screen.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_3d_picking.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_automation_events.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_basic_screen_manager.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_basic_window.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_custom_frame_control.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_custom_logging.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_drop_files.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_input_gamepad_info.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_input_gamepad.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_input_gestures.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_input_keys.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_input_mouse_wheel.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_input_mouse.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_input_multitouch.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_loading_thread.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_random_values.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_scissor_test.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_smooth_pixelperfect.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_storage_values.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_vr_simulator.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_window_flags.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_window_letterbox.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_window_should_close.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/core_world_screen.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/easings_testbed.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/embedded_files_loading.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/models_animation.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/models_billboard.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/models_box_collisions.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/models_cubicmap.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/models_draw_cube_texture.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/models_first_person_maze.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/models_geometric_shapes.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/models_heightmap.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/models_loading_gltf.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/models_loading_m3d.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/models_loading_vox.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/models_loading.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/models_mesh_generation.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/models_mesh_picking.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/models_orthographic_projection.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/models_rlgl_solar_system.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/models_skybox.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/models_waving_cubes.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/models_yaw_pitch_roll.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/rlgl_compute_shaders.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/rlgl_standalone.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shaders_basic_lighting.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shaders_custom_uniform.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shaders_deferred_render.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shaders_eratosthenes.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shaders_fog.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shaders_hot_reloading.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shaders_hybrid_render.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shaders_julia_set.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shaders_mesh_instancing.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shaders_model_shader.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shaders_multi_sample2d.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shaders_palette_switch.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shaders_postprocessing.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shaders_raymarching.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shaders_shapes_textures.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shaders_simple_mask.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shaders_spotlight.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shaders_texture_drawing.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shaders_texture_outline.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shaders_texture_tiling.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shaders_texture_waves.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shaders_write_depth.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shapes_basic_shapes.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shapes_bouncing_ball.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shapes_collision_area.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shapes_colors_palette.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shapes_draw_circle_sector.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shapes_draw_rectangle_rounded.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shapes_draw_ring.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shapes_easings_ball_anim.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shapes_easings_box_anim.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shapes_easings_rectangle_array.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shapes_following_eyes.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shapes_lines_bezier.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shapes_logo_raylib_anim.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shapes_logo_raylib.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shapes_rectangle_scaling.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shapes_splines_drawing.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/shapes_top_down_lights.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/text_codepoints_loading.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/text_draw_3d.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/text_font_filters.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/text_font_loading.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/text_font_sdf.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/text_font_spritefont.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/text_format_text.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/text_input_box.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/text_raylib_fonts.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/text_rectangle_bounds.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/text_unicode.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/text_writing_anim.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/textures_background_scrolling.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/textures_blend_modes.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/textures_bunnymark.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/textures_draw_tiled.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/textures_fog_of_war.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/textures_gif_player.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/textures_image_drawing.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/textures_image_generation.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/textures_image_loading.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/textures_image_processing.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/textures_image_text.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/textures_logo_raylib.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/textures_mouse_painting.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/textures_npatch_drawing.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/textures_particles_blending.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/textures_polygon.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/textures_raw_data.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/textures_sprite_anim.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/textures_sprite_button.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/textures_sprite_explosion.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/textures_srcrec_dstrec.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/textures_svg_loading.vcxproj
+│       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/textures_textured_curve.vcxproj
+│       │   │   │   │   └── ./raylib/thirdparty/raylib-5.0/projects/VS2022/examples/textures_to_image.vcxproj
+│       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/projects/VS2022/raylib
+│       │   │   │   │   └── ./raylib/thirdparty/raylib-5.0/projects/VS2022/raylib/raylib.vcxproj
+│       │   │   │   └── ./raylib/thirdparty/raylib-5.0/projects/VS2022/raylib.sln
+│       │   │   └── ./raylib/thirdparty/raylib-5.0/projects/VSCode
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/projects/VSCode/main.c
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/projects/VSCode/main.code-workspace
+│       │   │       ├── ./raylib/thirdparty/raylib-5.0/projects/VSCode/Makefile.Android
+│       │   │       └── ./raylib/thirdparty/raylib-5.0/projects/VSCode/resources
+│       │   │           └── ./raylib/thirdparty/raylib-5.0/projects/VSCode/resources/LICENSE
+│       │   ├── ./raylib/thirdparty/raylib-5.0/raylib.pc.in
+│       │   ├── ./raylib/thirdparty/raylib-5.0/README.md
+│       │   ├── ./raylib/thirdparty/raylib-5.0/ROADMAP.md
+│       │   └── ./raylib/thirdparty/raylib-5.0/src
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/build.zig
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/CMakeLists.txt
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/config.h
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/external
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/cgltf.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/dirent.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/dr_flac.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/dr_mp3.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/dr_wav.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glad_gles2.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glad.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw
+│       │       │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/.mailmap
+│       │       │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/CMake
+│       │       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/CMake/cmake_uninstall.cmake.in
+│       │       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/CMake/GenerateMappings.cmake
+│       │       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/CMake/glfw3.pc.in
+│       │       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/CMake/glfw3Config.cmake.in
+│       │       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/CMake/i686-w64-mingw32-clang.cmake
+│       │       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/CMake/i686-w64-mingw32.cmake
+│       │       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/CMake/Info.plist.in
+│       │       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/CMake/modules
+│       │       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/CMake/modules/FindEpollShim.cmake
+│       │       │   │   │   │   └── ./raylib/thirdparty/raylib-5.0/src/external/glfw/CMake/modules/FindOSMesa.cmake
+│       │       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/CMake/x86_64-w64-mingw32-clang.cmake
+│       │       │   │   │   └── ./raylib/thirdparty/raylib-5.0/src/external/glfw/CMake/x86_64-w64-mingw32.cmake
+│       │       │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/CMakeLists.txt
+│       │       │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/CONTRIBUTORS.md
+│       │       │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/deps
+│       │       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/deps/getopt.c
+│       │       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/deps/getopt.h
+│       │       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/deps/glad
+│       │       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/deps/glad/gl.h
+│       │       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/deps/glad/gles2.h
+│       │       │   │   │   │   └── ./raylib/thirdparty/raylib-5.0/src/external/glfw/deps/glad/vulkan.h
+│       │       │   │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/deps/mingw
+│       │       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/deps/mingw/_mingw_dxhelper.h
+│       │       │   │   │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/deps/mingw/dinput.h
+│       │       │   │   │   │   └── ./raylib/thirdparty/raylib-5.0/src/external/glfw/deps/mingw/xinput.h
+│       │       │   │   │   └── ./raylib/thirdparty/raylib-5.0/src/external/glfw/deps/vs2008
+│       │       │   │   │       └── ./raylib/thirdparty/raylib-5.0/src/external/glfw/deps/vs2008/stdint.h
+│       │       │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/include
+│       │       │   │   │   └── ./raylib/thirdparty/raylib-5.0/src/external/glfw/include/GLFW
+│       │       │   │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/include/GLFW/glfw3.h
+│       │       │   │   │       └── ./raylib/thirdparty/raylib-5.0/src/external/glfw/include/GLFW/glfw3native.h
+│       │       │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/LICENSE.md
+│       │       │   │   ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/README.md
+│       │       │   │   └── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/CMakeLists.txt
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/cocoa_init.m
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/cocoa_joystick.h
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/cocoa_joystick.m
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/cocoa_monitor.m
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/cocoa_platform.h
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/cocoa_time.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/cocoa_time.h
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/cocoa_window.m
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/context.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/egl_context.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/glfw.rc.in
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/glx_context.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/init.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/input.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/internal.h
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/linux_joystick.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/linux_joystick.h
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/mappings.h
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/mappings.h.in
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/monitor.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/nsgl_context.m
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/null_init.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/null_joystick.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/null_joystick.h
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/null_monitor.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/null_platform.h
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/null_window.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/osmesa_context.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/platform.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/platform.h
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/posix_module.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/posix_poll.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/posix_poll.h
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/posix_thread.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/posix_thread.h
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/posix_time.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/posix_time.h
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/vulkan.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/wgl_context.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/win32_init.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/win32_joystick.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/win32_joystick.h
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/win32_module.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/win32_monitor.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/win32_platform.h
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/win32_thread.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/win32_thread.h
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/win32_time.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/win32_time.h
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/win32_window.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/window.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/wl_init.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/wl_monitor.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/wl_platform.h
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/wl_window.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/x11_init.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/x11_monitor.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/x11_platform.h
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/x11_window.c
+│       │       │   │       ├── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/xkb_unicode.c
+│       │       │   │       └── ./raylib/thirdparty/raylib-5.0/src/external/glfw/src/xkb_unicode.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/jar_mod.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/jar_xm.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/m3d.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/miniaudio.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/msf_gif.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/nanosvg.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/nanosvgrast.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/par_shapes.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/qoa.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/qoaplay.c
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/qoi.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/rl_gputex.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/rprand.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/sdefl.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/sinfl.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/stb_image_resize2.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/stb_image_write.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/stb_image.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/stb_perlin.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/stb_rect_pack.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/stb_truetype.h
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/stb_vorbis.c
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/external/tinyobj_loader_c.h
+│       │       │   └── ./raylib/thirdparty/raylib-5.0/src/external/vox_loader.h
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/minshell.html
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/platforms
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/platforms/rcore_android.c
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/platforms/rcore_desktop_sdl.c
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/platforms/rcore_desktop.c
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/platforms/rcore_drm.c
+│       │       │   ├── ./raylib/thirdparty/raylib-5.0/src/platforms/rcore_template.c
+│       │       │   └── ./raylib/thirdparty/raylib-5.0/src/platforms/rcore_web.c
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/raudio.c
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/raylib.dll.rc
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/raylib.dll.rc.data
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/raylib.h
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/raylib.ico
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/raylib.rc
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/raylib.rc.data
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/raymath.h
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/rcamera.h
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/rcore.c
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/rgestures.h
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/rglfw.c
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/rlgl.h
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/rmodels.c
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/rshapes.c
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/rtext.c
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/rtextures.c
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/shell.html
+│       │       ├── ./raylib/thirdparty/raylib-5.0/src/utils.c
+│       │       └── ./raylib/thirdparty/raylib-5.0/src/utils.h
+│       └── ./raylib/thirdparty/rlImGui
+│           ├── ./raylib/thirdparty/rlImGui/.gitignore
+│           ├── ./raylib/thirdparty/rlImGui/CMakeLists.txt
+│           ├── ./raylib/thirdparty/rlImGui/examples
+│           │   ├── ./raylib/thirdparty/rlImGui/examples/asset_browser
+│           │   │   ├── ./raylib/thirdparty/rlImGui/examples/asset_browser/asset_browser.cpp
+│           │   │   ├── ./raylib/thirdparty/rlImGui/examples/asset_browser/asset_browser.h
+│           │   │   ├── ./raylib/thirdparty/rlImGui/examples/asset_browser/imgui_utils.cpp
+│           │   │   ├── ./raylib/thirdparty/rlImGui/examples/asset_browser/imgui_utils.h
+│           │   │   ├── ./raylib/thirdparty/rlImGui/examples/asset_browser/item_view.h
+│           │   │   ├── ./raylib/thirdparty/rlImGui/examples/asset_browser/item_views.cpp
+│           │   │   └── ./raylib/thirdparty/rlImGui/examples/asset_browser/main.cpp
+│           │   ├── ./raylib/thirdparty/rlImGui/examples/docking_example.cpp
+│           │   ├── ./raylib/thirdparty/rlImGui/examples/editor.cpp
+│           │   ├── ./raylib/thirdparty/rlImGui/examples/imgui_style_example.cpp
+│           │   └── ./raylib/thirdparty/rlImGui/examples/simple.cpp
+│           ├── ./raylib/thirdparty/rlImGui/extras
+│           │   ├── ./raylib/thirdparty/rlImGui/extras/FA6FreeSolidFontData.h
+│           │   ├── ./raylib/thirdparty/rlImGui/extras/FontAwsome_LICENSE.txt
+│           │   └── ./raylib/thirdparty/rlImGui/extras/IconsFontAwesome6.h
+│           ├── ./raylib/thirdparty/rlImGui/imgui_impl_raylib.h
+│           ├── ./raylib/thirdparty/rlImGui/LICENSE
+│           ├── ./raylib/thirdparty/rlImGui/premake-mingw.bat
+│           ├── ./raylib/thirdparty/rlImGui/premake-VisualStudio.bat
+│           ├── ./raylib/thirdparty/rlImGui/premake5
+│           ├── ./raylib/thirdparty/rlImGui/premake5.lua
+│           ├── ./raylib/thirdparty/rlImGui/premake5.osx
+│           ├── ./raylib/thirdparty/rlImGui/raylib_premake5.lua
+│           ├── ./raylib/thirdparty/rlImGui/README.md
+│           ├── ./raylib/thirdparty/rlImGui/resources
+│           │   ├── ./raylib/thirdparty/rlImGui/resources/driusstraight.ttf
+│           │   └── ./raylib/thirdparty/rlImGui/resources/parrots.png
+│           ├── ./raylib/thirdparty/rlImGui/rlImGui.cpp
+│           ├── ./raylib/thirdparty/rlImGui/rlImGui.h
+│           └── ./raylib/thirdparty/rlImGui/rlImGuiColors.h
+├── ./README.md
+└── ./tree.txt
+
+269 directories, 1586 files

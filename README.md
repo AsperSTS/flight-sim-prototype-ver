@@ -55,7 +55,9 @@ avión no puede volar a Mach 3 aunque le sobre empuje.
 | **Control** | Fly-by-wire por inversión dinámica · limitadores de α y de G · compensación de viraje · coordinación automática · empuje vectorial 3D mezclado con presión dinámica |
 | **Tierra** | Coriolis · efecto Eötvös · gravedad variable con la altura |
 | **Entorno** | Perfil logarítmico de viento · espiral de Ekman · turbulencia de Dryden · térmicas · terreno procedural |
-| **Suelo** | Tren de tres puntos muelle-amortiguador · fricción con saturación lateral · aterrizaje de panza |
+| **Luz** | Posición solar astronómica · masa de aire · dispersión de Rayleigh · sombreado difuso del terreno · ciclo día/noche |
+| **Clima visible** | Nubes con paralaje real · lluvia a velocidad terminal · relámpagos · marcas de viento flotando con el aire |
+| **Suelo** | Tren de tres puntos muelle-amortiguador · neumáticos con ángulo de deriva · rueda de morro direccionable con amortiguador · tres modos de freno · ley de control de tierra |
 | **Piloto** | Acumulación de exposición a G · velo gris, visión en túnel y G-LOC |
 
 ---
@@ -67,7 +69,9 @@ avión no puede volar a Mach 3 aunque le sobre empuje.
 | `W` `S` `A` `D` `Q` `E` | Cabeceo · alabeo · guiñada |
 | `Mayús` `Ctrl` `Tab` | Gas · postcombustión |
 | `G` `V` `B` `Espacio` | Tren · flaps · aerofrenos · frenos |
+| `Espacio` | Freno de rueda · **doble pulsación** = freno de estacionamiento |
 | **`F`** | **Desconectar el fly-by-wire** (pruébalo) |
+| **`X`** | **Limitador de α: normal → supermaniobra → desconectado** (cobra) |
 | `X` `T` `K` | Supermaniobra · empuje vectorial · fallo de motor |
 | `C` · trackpad · rueda | Cámara · mirilla · zoom |
 | `H` `J` `M` | Vectores de fuerza · traza · radar |
@@ -114,6 +118,7 @@ El curso completo está en [`docs/`](docs/README.md):
 | [11 · Render](docs/vol-11-render-3d.md) | De un vector a dos píxeles. |
 | [12 · Experimentos](docs/vol-12-experimentos.md) | 18 experimentos guiados. |
 | [13 · Arquitectura](docs/vol-13-arquitectura.md) | Cómo añadir aviones, IA, misiles. |
+| [14 · Tierra, luz y clima](docs/vol-14-tierra-luz-y-clima.md) | Neumáticos, ciclo solar, meteorología y la cobra. |
 
 ---
 

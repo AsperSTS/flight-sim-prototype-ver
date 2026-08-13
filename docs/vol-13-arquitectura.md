@@ -371,4 +371,4 @@ agrupar por color y volcar con `pygame.draw.lines`.
 ---
 
 **Anterior:** [Volumen 12 — Experimentos guiados](vol-12-experimentos.md)
-**Volver al** [índice](README.md)
+**Siguiente:** [Volumen 14 — Tierra, luz y clima](vol-14-tierra-luz-y-clima.md)

@@ -25,6 +25,7 @@ corrido como un curso, o consultar sueltos.
 | [11](vol-11-render-3d.md) | **Cómo se dibuja el mundo** | Proyección perspectiva, recorte y HUD, desde cero. |
 | [12](vol-12-experimentos.md) | **Experimentos guiados** | 18 experimentos para *ver* cada volumen en el simulador. |
 | [13](vol-13-arquitectura.md) | **Arquitectura del proyecto** | Cómo añadir aviones, IA, misiles o sonido sin romper nada. |
+| [14](vol-14-tierra-luz-y-clima.md) | **Tierra, luz y clima** | Neumáticos, ciclo solar, suelo sólido, meteorología y la cobra. |
 
 ## Tres rutas de lectura
 
@@ -69,7 +70,10 @@ su57/
     theme.py         Paleta y primitivas de estilo               → Vol 11
     geometry.py      Contenedor genérico de mallas               → Vol 11
     render.py        Cámara, proyección, recorte                 → Vol 11
-    sky.py           Cielo, estrellas, color del terreno         → Vol 11
+    sky.py           Cielo, estrellas, color del terreno         → Vol 11, 14
+    daynight.py      Ciclo solar e iluminacion procedural         → Vol 14
+    weather_fx.py    Nubes, lluvia, rayos, viento visible         → Vol 14
+    units.py         Sistemas de unidades para la pantalla        → Vol 14
     radar.py         Minimapa circular                           → Vol 11, 13
     hud.py           HUD y leyenda lateral                       → Vol 11
   app/
