@@ -436,23 +436,21 @@ class Simulator:
         clip = s.get_clip()
         s.set_clip(rect)
 
-        # Terreno: cubos (estilo Minecraft) o rejilla alambrica
+        # Terreno. El plano de horizonte lejano va SIEMPRE salvo en modo
+        # rejilla (que lo dibuja por su cuenta): el terreno detallado solo
+        # cubre unos kilometros y mas alla se veria el degradado del cielo
+        # ocupando la mitad inferior de la pantalla, que es lo que hacia
+        # parecer que el suelo no existia.
         if self.terrain_mode == 0:
             self.world.draw(self.r, self.dyn.pos, t.altitude, self.tod)
-            self.carrier.draw(self.r, self.tod)
-            self.forest.draw(self.r, scene_rect, self.dyn.pos, self.tod)
+        elif self.terrain_mode == 1:
+            self.world._draw_horizon(self.r, self.dyn.pos, t.altitude, self.tod)
+            self.mesh.draw(self.r, scene_rect, self.dyn.pos, self.tod)
         else:
-            # El plano de horizonte lejano va SIEMPRE, tambien en modo cubos.
-            # Los cubos solo cubren unos km; mas alla se veia el degradado
-            # gris del cielo ocupando toda la mitad inferior de la pantalla,
-            # que es lo que hacia parecer que el suelo no existia.
             self.world._draw_horizon(self.r, self.dyn.pos, t.altitude, self.tod)
             self.voxel.draw(self.r, scene_rect, self.dyn.pos, self.tod)
-            if self.terrain_mode == 2:
-                self.world.draw(self.r, self.dyn.pos, t.altitude, self.tod,
-                                solid=False)
-            self.carrier.draw(self.r, self.tod)
-            self.forest.draw(self.r, scene_rect, self.dyn.pos, self.tod)
+        self.carrier.draw(self.r, self.tod)
+        self.forest.draw(self.r, scene_rect, self.dyn.pos, self.tod)
 
         if self.show_trail and len(self.trail) > 1:
             # La traza se apaga hacia el pasado: el presente es el mas brillante
