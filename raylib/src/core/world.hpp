@@ -8,14 +8,20 @@
 //
 // DISPOSICION  (x = norte en km, y = este en km, origen = portaaviones)
 //
-//      x=46 |  ####  CORDILLERA  picos hasta 5 820 m
-//      x=23 |    /\  VOLCAN      cono de 3 994 m, 9 km de base
-//      x=14 |  ~~~~  valle del rio, serpentea hacia el mar
-//       x=7 |  ====  LINEA DE COSTA
-//       x=0 |  [  ]  PORTAAVIONES, en mar abierto
+//   x=46 |  ####  CORDILLERA  picos de hasta 5 800 m
+//   x=23 |    /\   VOLCAN     cono de 3 994 m, 9 km de base
+//   x=14 |  ~~~~   valle del rio, serpentea hacia el mar
+//    x=7 |  ====   LINEA DE COSTA
+//    x=0 |  [  ]   PORTAAVIONES, en mar abierto
+//
+// El relieve anterior tenia 480 m de rango en 80 km: una llanura que desde
+// 3 000 m parecia un mar liso. Sin variacion vertical no hay sensacion de
+// altura, y volar alto y volar bajo se ven igual.
 
 #include <array>
-#include <cmath>
+#include <vector>
+
+#include "core/vecmath.hpp"
 
 namespace su57 {
 
@@ -23,19 +29,20 @@ inline constexpr double SEA_LEVEL = 0.0;
 
 class Terrain {
 public:
-    // Portaaviones. Un Nimitz mide 333 x 77 m; la pista angulada, ~230 m.
+    // --- Portaaviones (sustituye a la pista en tierra) -------------------
+    // Un Nimitz mide 333 x 77 m; la pista angulada, unos 230 m utiles.
     static constexpr double CARRIER_LEN = 300.0;
     static constexpr double CARRIER_HALF_W = 38.0;
-    static constexpr double CARRIER_DECK = 20.0;
+    static constexpr double CARRIER_DECK = 20.0;   // cubierta sobre el mar
     static constexpr double RUNWAY_LEN = CARRIER_LEN;
     static constexpr double RUNWAY_HALF_W = CARRIER_HALF_W;
 
-    // Geografia [m]
+    // --- Geografia [m] ----------------------------------------------------
     static constexpr double COAST_X = 7000.0;
     static constexpr double BEACH_W = 900.0;
-    static constexpr double VOLCANO_X = 23000.0;
-    static constexpr double VOLCANO_Y = 1500.0;
-    static constexpr double VOLCANO_PEAK = 3700.0;
+    static constexpr double VOLCANO_N = 23000.0;
+    static constexpr double VOLCANO_E = 1500.0;
+    static constexpr double VOLCANO_PEAK = 3700.0;   // como el Fuji
     static constexpr double VOLCANO_BASE = 9000.0;
     static constexpr double RANGE_X = 46000.0;
     static constexpr double RANGE_PEAK = 7400.0;
@@ -44,6 +51,7 @@ public:
 
     explicit Terrain(unsigned seed = 3);
 
+    // Altura del terreno [m sobre el nivel del mar]
     double height(double north, double east) const;
 
     bool is_sea(double north, double east) const {
@@ -56,17 +64,16 @@ public:
                && north > -60.0 && north < CARRIER_LEN;
     }
 
-    // Altura de la cubierta si se esta sobre ella, si no la del terreno.
-    // El tren y el AGL usan ESTA y no `height`, para que la cubierta sea
-    // solida y el avion no aparezca flotando 100 m sobre el mar.
+    // Altura de la cubierta si se esta sobre ella; si no, la del terreno.
+    // Esto es lo que hace que la cubierta sea SOLIDA para el tren.
     double deck_height(double north, double east) const {
         if (on_runway(north, east)) return CARRIER_DECK;
         return height(north, east);
     }
 
 private:
-    // Octavas de ruido. Cada una gira su rejilla un angulo distinto para que
-    // no se alineen y no aparezcan cuadriculas visibles.
+    // Cada octava gira su rejilla un angulo irracional para que no se
+    // alineen y no aparezcan cuadriculas visibles.
     struct Octave { double amp, freq, ca, sa, px, py; };
     std::array<Octave, 6> octaves_;
 

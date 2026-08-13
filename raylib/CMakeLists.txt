@@ -1,5 +1,7 @@
-#https://github.com/meemknight/raylibCmakeSetup
-#Version 1.0.0
+# su57-sim  ·  Simulador de dinamica de vuelo del Su-57
+#
+# Base de CMake tomada de https://github.com/meemknight/raylibCmakeSetup
+# (raylib 5.0 estatico + Dear ImGui + rlImGui, ya configurados para M1).
 
 cmake_minimum_required(VERSION 3.16...4.3)
 
@@ -26,7 +28,7 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build Raylib as static libraries" FORCE)
 
 
 
-project(zyra_game)
+project(su57-sim)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 

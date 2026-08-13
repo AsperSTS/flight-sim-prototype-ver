@@ -1,0 +1,12 @@
+# Artefactos de compilacion
+build/
+out/
+cmake-build-*/
+*.o
+*.a
+compile_commands.json
+imgui.ini
+
+# Registros de vuelo binarios
+*.bin
+logs/
