@@ -78,7 +78,51 @@ if(MSVC) # If using the VS compiler...
 
 endif()
 
-target_include_directories("${CMAKE_PROJECT_NAME}" PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include/")
+target_include_directories("${CMAKE_PROJECT_NAME}" PUBLIC
+	"${CMAKE_CURRENT_SOURCE_DIR}/include/"
+	"${CMAKE_CURRENT_SOURCE_DIR}/src/")   # rutas de modulo, como los imports del Python
+
+# --- Dependencias de la migracion ------------------------------------------
+# GLM para vectores y cuaterniones, Eigen para resolver I*w_dot = M.
+find_path(GLM_INC glm/glm.hpp PATHS /opt/homebrew/include /usr/local/include REQUIRED)
+find_path(EIGEN_INC Eigen/Dense PATHS /opt/homebrew/include/eigen3 /usr/local/include/eigen3 REQUIRED)
+target_include_directories("${CMAKE_PROJECT_NAME}" PUBLIC ${GLM_INC} ${EIGEN_INC})
+
+# --- Optimizacion -----------------------------------------------------------
+if(APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES "arm64")
+	target_compile_options("${CMAKE_PROJECT_NAME}" PRIVATE -mcpu=apple-m1)
+endif()
+
+# NOTA SOBRE -ffast-math. Se aplica al render pero NUNCA al nucleo de fisica:
+# reordena operaciones de coma flotante y destruye la reproducibilidad bit a
+# bit, que es justo lo que permite validar la migracion contra Python. Los
+# .cpp de core/ y vehicles/ se compilan con -fno-fast-math mas abajo.
+set_source_files_properties(
+	${CMAKE_CURRENT_SOURCE_DIR}/src/core/atmosphere.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/src/core/logging.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/src/vehicles/su57_aero.cpp
+	PROPERTIES COMPILE_OPTIONS "-fno-fast-math"
+)
+
+# --- Pruebas ----------------------------------------------------------------
+# Los tests reutilizan los mismos .cpp que el juego, no una copia: si el
+# codigo probado no fuera EL MISMO, la prueba no probaria nada.
+set(SU57_CORE_SOURCES
+	${CMAKE_CURRENT_SOURCE_DIR}/src/core/atmosphere.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/src/core/logging.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/src/vehicles/su57_aero.cpp
+)
+
+add_executable(toolchain_test
+	${CMAKE_CURRENT_SOURCE_DIR}/tests/toolchain_test.cpp ${SU57_CORE_SOURCES})
+set_property(TARGET toolchain_test PROPERTY CXX_STANDARD 17)
+target_include_directories(toolchain_test PRIVATE
+	"${CMAKE_CURRENT_SOURCE_DIR}/src/" ${GLM_INC} ${EIGEN_INC})
+target_compile_options(toolchain_test PRIVATE -fno-fast-math)
+target_link_libraries(toolchain_test PRIVATE raylib_static)
+
+enable_testing()
+add_test(NAME toolchain COMMAND toolchain_test)
 
 
 
