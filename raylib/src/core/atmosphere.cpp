@@ -1,7 +1,6 @@
 #include "atmosphere.hpp"
 
 #include <array>
-#include <unordered_map>
 
 namespace su57 {
 namespace {
@@ -21,22 +20,23 @@ constexpr std::array<Layer, 7> LAYERS = {{
     {71000.0, 214.65,      3.956420,-0.0020}, // Mesosfera alta
 }};
 
-// Cache en escalones de 25 m, igual que el Python.
+// SIN CACHE, a proposito.
 //
-// El integrador RK4 evalua las derivadas 4 veces por paso a 240 Hz: 960
-// consultas por segundo, casi siempre a la misma altura (el avion no sube un
-// metro entre subpasos). Recalcular exponenciales y potencias mil veces por
-// segundo para el mismo resultado es desperdicio.
+// Una version anterior cacheaba en escalones de 25 m para ahorrar las 960
+// evaluaciones por segundo que hace el RK4. Parecia gratis: el error en
+// densidad era del 0.3 %, muy por debajo de la incertidumbre de los
+// coeficientes aerodinamicos.
 //
-// El error que introduce es ~0.3 % en densidad, muy por debajo de la
-// incertidumbre de los coeficientes aerodinamicos. Es un intercambio
-// deliberado, y esta aqui tambien para que las dos implementaciones cometan
-// EL MISMO error de discretizacion y sigan siendo comparables.
-std::unordered_map<int, AtmoState>& cache() {
-    static std::unordered_map<int, AtmoState> c;
-    return c;
-}
-
+// El problema es otro. El Python NO cachea, asi que la version C++ cometia
+// un error de discretizacion que el original no comete. Peor aun: el valor
+// guardado para cada escalon dependia de QUE altura se consultase primero,
+// asi que dos trayectorias casi identicas podian usar atmosferas distintas
+// y separarse mas. Medido, esa era la mayor fuente de divergencia entre las
+// dos implementaciones (0.18 % en alfa a los 20 s).
+//
+// Calcular la atmosfera son dos pow y una exp: ~40 ns. A 960 llamadas por
+// segundo son 38 microsegundos por segundo simulado. No merece la pena
+// perder reproducibilidad por eso.
 AtmoState compute(double h_geometric) {
     const double h = geopotential(h_geometric > -1000.0 ? h_geometric : -1000.0);
 
@@ -74,13 +74,7 @@ AtmoState compute(double h_geometric) {
 }  // namespace
 
 AtmoState atmosphere(double h_geometric) {
-    const int key = static_cast<int>(h_geometric / 25.0);
-    auto& c = cache();
-    auto it = c.find(key);
-    if (it != c.end()) return it->second;
-    AtmoState s = compute(h_geometric);
-    if (c.size() < 8192) c.emplace(key, s);
-    return s;
+    return compute(h_geometric);
 }
 
 }  // namespace su57
