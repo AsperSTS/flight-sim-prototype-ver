@@ -25,6 +25,7 @@
 #include <string>
 
 #include "app/sim_loop.hpp"
+#include "app/states.hpp"
 #include "view/theme.hpp"
 
 namespace {
@@ -41,6 +42,7 @@ struct Args {
     int camera = -1;           // <0 = la de por defecto (persecucion)
     double alt = -1.0;         // altitud de arranque en el aire [m]
     double north = 1e30;       // posicion norte de arranque [m]
+    std::string screen;        // estado inicial forzado
 };
 
 Args parse(int argc, char** argv) {
@@ -60,6 +62,7 @@ Args parse(int argc, char** argv) {
         else if (!std::strcmp(s, "--hora")) a.hour = std::atof(next(i));
         else if (!std::strcmp(s, "--altitud")) a.alt = std::atof(next(i));
         else if (!std::strcmp(s, "--norte")) a.north = std::atof(next(i));
+        else if (!std::strcmp(s, "--pantalla")) a.screen = next(i);
         else if (!std::strcmp(s, "--camara")) a.camera = std::atoi(next(i));
         else if (!std::strcmp(s, "--ayuda") || !std::strcmp(s, "-h")) {
             std::printf(
@@ -95,27 +98,6 @@ int batch(const Args& a) {
     return 0;
 }
 
-// --------------------------------------------------------------------------
-// Pantalla de carga. No hay nada que cargar que tarde (la malla del avion se
-// construye en microsegundos), pero el primer terreno SI cuesta: se teje y se
-// sube a la GPU dentro del primer draw. Mostrar algo antes evita que el
-// programa parezca colgado.
-void loading_screen(int w, int h) {
-    BeginDrawing();
-    ClearBackground(su57::theme::VOID_);
-    const char* t1 = "SUKHOI SU-57";
-    const char* t2 = "SISTEMA DE ANALISIS DE DINAMICA DE VUELO";
-    const char* t3 = "TEJIENDO EL TERRENO";
-    DrawText(t1, w / 2 - MeasureText(t1, 46) / 2, h / 2 - 70, 46,
-             su57::theme::PHOS);
-    DrawText(t2, w / 2 - MeasureText(t2, 12) / 2, h / 2 - 14, 12,
-             su57::theme::PHOS_MID);
-    DrawRectangle(w / 2 - 180, h / 2 + 20, 360, 1, su57::theme::PHOS_LOW);
-    DrawText(t3, w / 2 - MeasureText(t3, 11) / 2, h / 2 + 34, 11,
-             su57::theme::STEEL);
-    EndDrawing();
-}
-
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -128,10 +110,37 @@ int main(int argc, char** argv) {
     // ESC no cierra la ventana: dentro del simulador vuelve al menu.
     SetExitKey(KEY_NULL);
 
-    loading_screen(GetScreenWidth(), GetScreenHeight());
-
     su57::Simulator sim;
+    su57::LoadingScreen loading;
+    su57::Menu menu;
+    su57::Settings settings(sim);
+    su57::AppState state = su57::AppState::LOADING;
+
+    // La carga hace trabajo de verdad. El terreno y el bosque son lo unico
+    // que cuesta: tejer la malla y subirla a la GPU. Hacerlo aqui, con la
+    // barra a la vista, evita el tiron del primer fotograma de vuelo.
+    loading.add("ATMOSFERA ISA Y MODELO TERMICO",
+                [&sim] { sim.dyn.prime(sim.controls, sim.tvc); });
+    loading.add("RELIEVE PROCEDURAL",
+                [&sim] { sim.env.terrain.height(0.0, 0.0); });
+    loading.add("MALLA DEL AVION Y TREN", [] {});
+    loading.add("LEY DE MANDOS ELECTRICOS", [&sim] { sim.fbw.reset(); });
+    loading.add("CONTACTOS DEL ESCENARIO",
+                [&sim] { sim.contacts = su57::world_contacts(sim.env.terrain); });
+    loading.add("EFEMERIDES SOLARES Y LUNARES",
+                [&sim] { sim.tod.update(0.0); });
+    loading.add("SISTEMA DE ARMAS", [&sim] { sim.weapons.reload(); });
+    loading.add("LISTO PARA VOLAR", [] {});
+
     sim.start(a.on_runway);
+    // Con argumentos de escenario se salta el menu: quien los escribe ya
+    // sabe lo que quiere.
+    if (a.alt > 0.0 || a.north < 1e29 || a.seconds > 0.0 || a.on_runway)
+        state = su57::AppState::FLIGHT;
+    if (a.screen == "carga") state = su57::AppState::LOADING;
+    else if (a.screen == "menu") state = su57::AppState::MENU;
+    else if (a.screen == "ajustes") state = su57::AppState::SETTINGS;
+    else if (a.screen == "vuelo") state = su57::AppState::FLIGHT;
     // Reposicionar DESPUES de start(): `prime` ya dejo la telemetria
     // coherente y mover el avion unos kilometros no la invalida, porque la
     // atmosfera y los mandos se recalculan en el primer paso.
@@ -155,14 +164,75 @@ int main(int argc, char** argv) {
         // se duerme, GetFrameTime devuelve segundos enteros y la fisica
         // intentaria recuperarlos de golpe.
         const double dt = std::min(static_cast<double>(GetFrameTime()), 0.10);
-        sim.update(dt);
-        if (sim.exit_to_menu) {
-            sim.exit_to_menu = false;   // el menu llega en el siguiente paso
+        const int w = GetScreenWidth(), h = GetScreenHeight();
+
+        switch (state) {
+        case su57::AppState::LOADING:
+            loading.update(dt);
+            if (loading.finished() && (GetKeyPressed() != 0
+                                       || IsMouseButtonPressed(MOUSE_BUTTON_LEFT)))
+                state = su57::AppState::MENU;
+            break;
+
+        case su57::AppState::MENU:
+            menu.update(dt);
+            menu.handle_keys();
+            if (menu.action == su57::Menu::OPEN_SETTINGS) {
+                settings.close = false;
+                state = su57::AppState::SETTINGS;
+            } else if (menu.action != su57::Menu::NONE) {
+                sim.start(menu.action == su57::Menu::START_RUNWAY);
+                state = su57::AppState::FLIGHT;
+            }
+            menu.action = su57::Menu::NONE;
+            if (IsKeyPressed(KEY_ESCAPE)) CloseWindow();
+            break;
+
+        case su57::AppState::SETTINGS:
+            settings.handle_keys();
+            if (settings.close) {
+                settings.close = false;
+                // Se vuelve a donde se venia: al menu antes de volar, al
+                // vuelo si se abrio en marcha.
+                state = sim.settings_in_flight ? su57::AppState::FLIGHT
+                                               : su57::AppState::MENU;
+                sim.settings_in_flight = false;
+            }
+            break;
+
+        case su57::AppState::FLIGHT:
+            sim.update(dt);
+            if (sim.exit_to_menu) {
+                sim.exit_to_menu = false;
+                state = su57::AppState::MENU;
+            } else if (sim.open_settings) {
+                sim.open_settings = false;
+                sim.settings_in_flight = true;
+                settings.close = false;
+                state = su57::AppState::SETTINGS;
+            }
+            break;
         }
+
         BeginDrawing();
         ClearBackground(su57::theme::VOID_);
-        sim.draw(GetScreenWidth(), GetScreenHeight());
-        DrawFPS(GetScreenWidth() - 88, 8);
+        switch (state) {
+        case su57::AppState::LOADING: loading.draw(w, h); break;
+        case su57::AppState::MENU:    menu.draw(sim.mesh_air, w, h); break;
+        case su57::AppState::SETTINGS:
+            // Los ajustes abiertos en vuelo se dibujan SOBRE el mundo
+            // congelado: se ve el efecto de cada cambio sin volver atras.
+            if (sim.settings_in_flight) {
+                sim.draw(w, h);
+                DrawRectangle(0, 0, w, h, Color{3, 5, 4, 214});
+            }
+            settings.draw(w, h);
+            break;
+        case su57::AppState::FLIGHT:
+            sim.draw(w, h);
+            DrawFPS(w - 88, 8);
+            break;
+        }
         EndDrawing();
         ++fotogramas;
         // La captura va DESPUES de EndDrawing: antes, el fotograma todavia
@@ -173,6 +243,7 @@ int main(int argc, char** argv) {
 
     sim.logger.close();
     const double transcurrido = GetTime() - t0;
+    menu.unload();               // la textura del jet vive en la GPU
     CloseWindow();
     std::printf("%ld fotogramas en %.2f s · %.1f fps · vuelo de %.1f s\n",
                 fotogramas, transcurrido,

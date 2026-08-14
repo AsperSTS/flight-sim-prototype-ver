@@ -76,18 +76,21 @@ void Hud::seg_bar(int x, int y, int w, double frac, Color col, double warn,
                   int segments, int h) {
     // Barra de segmentos discretos, tipo vumetro de diodos: se lee de un
     // golpe y no finge una precision que el dato no tiene.
-    const double sw = (w - (segments - 1)) / static_cast<double>(segments);
+    // El hueco entre segmentos es lo que hace que la barra se LEA como
+    // diodos y no como una linea de color continua.
+    constexpr int GAP = 2;
+    const double sw = (w - GAP * (segments - 1)) / static_cast<double>(segments);
     const int lit = static_cast<int>(std::round(clampd(frac, 0.0, 1.0) * segments));
     const int warn_seg = static_cast<int>(warn * segments);
     for (int i = 0; i < segments; ++i) {
-        const int px = x + static_cast<int>(i * (sw + 1));
+        const int px = x + static_cast<int>(i * (sw + GAP));
         Color c;
         if (i < lit)
             c = (i >= warn_seg) ? theme::RED_
               : ((i >= warn_seg * 0.8) ? theme::AMBER : col);
         else
             c = (i < warn_seg) ? theme::PHOS_LOW : theme::RED_DIM;
-        DrawRectangle(px, y, static_cast<int>(sw) + 1, h, c);
+        DrawRectangle(px, y, std::max(1, static_cast<int>(sw)), h, c);
     }
 }
 
@@ -892,6 +895,16 @@ void Hud::draw(const Simulator& sim, int screen_w, int screen_h) {
     tapes(sim.dyn.tel, *sim.units, view);
     cockpit_panel(sim, view);
     EndScissorMode();
+
+    // Boton de ajustes, arriba a la derecha. Fuera del recorte: no forma
+    // parte de la simbologia de vuelo, es cristaleria de la aplicacion.
+    const Rectangle b = sim.settings_button();
+    const bool hover = CheckCollisionPointRec(GetMousePosition(), b);
+    DrawRectangleRec(b, hover ? theme::PHOS : theme::INK);
+    DrawRectangleLinesEx(b, 1, hover ? theme::PHOS : theme::PHOS_DIM);
+    txt(static_cast<int>(b.x + b.width * 0.5f) - MeasureText("AJUSTES  O", 11) / 2,
+        static_cast<int>(b.y) + 7, "AJUSTES  O", 11,
+        hover ? theme::VOID_ : theme::PHOS_MID);
 
     if (sim.dyn.tel.gloc > 0.02) gloc_overlay(sim.dyn.tel, view);
     if (sim.show_help) help_overlay(view);

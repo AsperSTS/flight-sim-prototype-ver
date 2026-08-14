@@ -173,10 +173,23 @@ void Simulator::key_events() {
         if (IsKeyDown(KEY_LEFT_CONTROL)) cam.zoom(wheel * 0.5);
         else cam.zoom_fov(-wheel * 0.5);
     }
-    if (IsMouseButtonDown(MOUSE_BUTTON_LEFT) || IsCursorHidden()) {
+    // Ajustes en marcha: tecla O, o el boton de arriba a la derecha.
+    if (IsKeyPressed(KEY_O)) open_settings = true;
+    const Rectangle btn = settings_button();
+    const bool on_btn = CheckCollisionPointRec(GetMousePosition(), btn);
+    if (on_btn && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) open_settings = true;
+
+    // La mirilla no debe girar mientras el raton esta sobre el boton: seria
+    // imposible pulsarlo sin desviar la vista.
+    if (!on_btn && (IsMouseButtonDown(MOUSE_BUTTON_LEFT) || IsCursorHidden())) {
         const Vector2 d = GetMouseDelta();
         cam.mouse_look(d.x, d.y);
     }
+}
+
+Rectangle Simulator::settings_button() const {
+    return Rectangle{static_cast<float>(GetScreenWidth()) - 116.0f, 34.0f,
+                     100.0f, 24.0f};
 }
 
 // --------------------------------------------------------------------------

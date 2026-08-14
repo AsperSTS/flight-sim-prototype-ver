@@ -59,6 +59,10 @@ public:
     bool show_help = false;
     bool show_wind_field = false;
     bool exit_to_menu = false;
+    // Los ajustes se abren en marcha (tecla O, o el boton de arriba a la
+    // derecha) y devuelven al vuelo, no al menu.
+    bool open_settings = false;
+    bool settings_in_flight = false;
     std::string message;
     double message_t = 0.0;
 
@@ -74,6 +78,9 @@ public:
     void step_once(double h);
     void physics(double dt);
     void notify(const std::string& text) { message = text; message_t = 2.6; }
+    // Zona pulsable de los ajustes, arriba a la derecha. La expone el
+    // simulador y la dibuja el HUD: un solo sitio define donde esta.
+    Rectangle settings_button() const;
 
     double fps_physics() const { return SIM_HZ; }
 
