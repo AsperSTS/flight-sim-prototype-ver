@@ -165,6 +165,10 @@ void Simulator::key_events() {
     }
     if (IsKeyPressed(KEY_M)) weapons.launch_missile(dyn);
     if (IsKeyPressed(KEY_L)) { weapons.reload(); notify("ARMAMENTO REPUESTO"); }
+    if (IsKeyPressed(KEY_U)) {
+        fx.clouds.enabled = !fx.clouds.enabled;
+        notify(fx.clouds.enabled ? "NUBES ON" : "NUBES OFF");
+    }
     if (IsKeyPressed(KEY_F8)) {
         terrain_mesh.haze = !terrain_mesh.haze;
         notify(terrain_mesh.haze ? "BRUMA DE DISTANCIA ON"
@@ -268,6 +272,10 @@ void Simulator::update(double frame_dt) {
     tod.update(frame_dt);
     cam.set_shake(dyn.tel.nz, dyn.tel.qbar);
     cam.update(frame_dt, dyn.pos, dyn.quat, dyn.tel.v_ned);
+    // La meteorologia se actualiza con el reloj del DIBUJO, no con el de la
+    // fisica: no influye en el avion, solo se mira. Y la lluvia se ancla al
+    // ojo, que puede estar a 50 m del avion en camara de persecucion.
+    fx.update(frame_dt, env, dyn.pos, from_rl(cam.cam.position), dyn.tel.v_ned);
 }
 
 }  // namespace su57
@@ -278,8 +286,23 @@ namespace su57 {
 // Cielo: degradado del cenit al horizonte. Se dibuja en 2D detras de todo,
 // porque un skybox real no aporta nada cuando el color solo depende de la
 // elevacion de la mirada.
-static void draw_sky(const TimeOfDay& tod, double altitude, int w, int h) {
-    const auto col = sky_column(tod, altitude);
+static void draw_sky(const TimeOfDay& tod, double altitude, double cover,
+                     int w, int h) {
+    auto col = sky_column(tod, altitude);
+    // Un manto de nubes dispersa la luz en TODAS las direcciones. Deja de
+    // dominar la dispersion de Rayleigh, que es la que hace el cielo azul, y
+    // pasa a dominar la dispersion de Mie en las gotas, que es neutra en
+    // color. Por eso un cielo cubierto es gris luminoso y no azul palido: no
+    // es que se "apague" el azul, es que otro mecanismo lo sustituye.
+    if (cover > 0.01) {
+        const double k = clampd(cover, 0.0, 1.0) * 0.88;
+        const double g = 34.0 + 158.0 * tod.daylight();
+        for (SkyColor& c : col) {
+            c.r = c.r * (1.0 - k) + g * k;
+            c.g = c.g * (1.0 - k) + g * 1.01 * k;
+            c.b = c.b * (1.0 - k) + g * 1.05 * k;
+        }
+    }
     const int bands = static_cast<int>(col.size());
     const float bh = static_cast<float>(h) / bands + 1.0f;
     for (int i = 0; i < bands; ++i) {
@@ -455,6 +478,10 @@ void Simulator::draw_scene(Rectangle view) {
     // El plano lejano tiene que cubrir la malla entera y algo mas, o el
     // terreno se recortaria justo donde se disuelve en la bruma.
     cam.far_plane = std::max(12000.0, terrain_mesh.view_distance() * 1.25);
+    // El suelo tiene que saber si hay nubes tapando el sol, o quedaria
+    // iluminado a pleno mediodia bajo un cielo de tormenta.
+    terrain_mesh.overcast = env.cloud_cover;
+    forest.overcast = env.cloud_cover;
     cam.begin_3d();
     draw_horizon();
     terrain_mesh.draw(dyn.pos, tod);
@@ -483,11 +510,14 @@ void Simulator::draw_scene(Rectangle view) {
             draw_wire_mesh(mesh_gear, dyn.pos, dyn.quat, tint);
         if (show_forces) draw_forces();
     }
+    // Lo ultimo del mundo 3D: nubes y lluvia son translucidas y tienen que
+    // componerse sobre todo lo demas ya dibujado.
+    fx.draw_world(env, dyn.pos, dyn.tel.v_ned, tod);
     cam.end_3d();
 }
 
 void Simulator::draw(int screen_w, int screen_h) {
-    draw_sky(tod, dyn.tel.altitude, screen_w, screen_h);
+    draw_sky(tod, dyn.tel.altitude, env.cloud_cover, screen_w, screen_h);
     const Rectangle view{static_cast<float>(Hud::PANEL_W), 0.0f,
                          static_cast<float>(screen_w - Hud::PANEL_W),
                          static_cast<float>(screen_h)};
@@ -496,6 +526,8 @@ void Simulator::draw(int screen_w, int screen_h) {
     // profundidad con nada.
     draw_celestial(tod, cam.cam, dyn.tel.altitude, view);
     draw_scene(view);
+    // El relampago va antes del HUD: ilumina el mundo, no los instrumentos.
+    fx.draw_screen(env, view);
     hud.draw(*this, screen_w, screen_h);
     if (show_radar)
         radar.draw(view, dyn.tel, dyn.pos, env.terrain, contacts,

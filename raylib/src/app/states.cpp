@@ -316,6 +316,12 @@ void Settings::build() {
         "Perspectiva aerea: lo lejano tiende al color del cielo."});
 
     rows_.push_back({
+        "NUBES",
+        [&s] { return std::string(s.fx.clouds.enabled ? "VISIBLES" : "OCULTAS"); },
+        [&s](int) { s.fx.clouds.enabled = !s.fx.clouds.enabled; },
+        "Van con el aire: ensenan hacia donde sopla. Apagadas por defecto."});
+
+    rows_.push_back({
         "UNIDADES",
         [&s] { return std::string(s.units->name); },
         [&s](int d) {

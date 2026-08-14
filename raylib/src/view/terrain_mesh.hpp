@@ -71,6 +71,11 @@ public:
     // antes de llegar al borde. Sin esto el ultimo anillo termina en una
     // linea recta contra el cielo y se ve el truco.
     bool haze = true;
+    // Cobertura de nubes [0,1]. Bajo un manto de nubes la luz DIRECTA del sol
+    // casi desaparece y domina la difusa: por eso un dia cubierto no tiene
+    // sombras y el relieve se aplana. Lo escribe el simulador desde el
+    // entorno; el terreno solo lo obedece.
+    double overcast = 0.0;
 
     double cell_of(int level) const {
         return cell_base * static_cast<double>(1 << level);
@@ -95,6 +100,7 @@ private:
     Terrain& terrain_;
     std::array<Level, LEVELS_MAX> lv_;
     double key_hour_ = -1.0;
+    double key_over_ = -1.0;
     int key_ring_ = -1;
     double key_cell_ = -1.0;
     bool key_tex_ = true, key_shade_ = true, key_haze_ = true;

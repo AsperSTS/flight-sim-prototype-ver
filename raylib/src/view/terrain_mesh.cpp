@@ -158,8 +158,13 @@ void TerrainMesh::rebuild(int level, long ki, long kj, const TimeOfDay& tod,
                                             0.0, 1.0);
                 // Una cara inclinada ve menos cielo que una llana
                 const double sky = 0.62 + 0.38 * std::fabs(nrm.z);
-                const double amb = (0.22 + 0.16 * day) * sky;
-                const double d = amb + 0.78 * day * ndotl;
+                // Con nubes, la luz directa se apaga y la difusa sube: la
+                // energia no desaparece, se reparte en todas direcciones. Por
+                // eso un dia cubierto no es "mas oscuro" sin mas, es un dia
+                // SIN SOMBRAS.
+                const double ov = clampd(overcast, 0.0, 1.0);
+                const double amb = (0.22 + 0.16 * day) * sky * (1.0 + 0.62 * ov);
+                const double d = amb + 0.78 * day * ndotl * (1.0 - 0.88 * ov);
                 sr = d * wr + (1.0 - day) * 0.12 * 0.5;
                 sg = d * wg + (1.0 - day) * 0.12 * 0.7;
                 sb = d * wb + (1.0 - day) * 0.12 * 1.3;
@@ -274,12 +279,15 @@ void TerrainMesh::draw(const Vec3& ac_pos, const TimeOfDay& tod) {
     // El sombreado depende de la hora, pero reconstruir con cada fotograma
     // seria absurdo: se cuantiza a cinco minutos de tiempo simulado.
     const double hour_q = std::floor(tod.hour * 12.0);
+    const double over_q = std::floor(clampd(overcast, 0.0, 1.0) * 8.0);
     const bool params_changed =
-        hour_q != key_hour_ || ring != key_ring_ || cell_base != key_cell_
-        || texture != key_tex_ || shading != key_shade_ || haze != key_haze_;
+        hour_q != key_hour_ || over_q != key_over_ || ring != key_ring_
+        || cell_base != key_cell_ || texture != key_tex_
+        || shading != key_shade_ || haze != key_haze_;
     if (params_changed) {
         unload_all();
-        key_hour_ = hour_q; key_ring_ = ring; key_cell_ = cell_base;
+        key_hour_ = hour_q; key_over_ = over_q; key_ring_ = ring;
+        key_cell_ = cell_base;
         key_tex_ = texture; key_shade_ = shading; key_haze_ = haze;
     }
 

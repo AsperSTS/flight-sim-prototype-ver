@@ -135,7 +135,9 @@ void PineForest::rebuild(long ki, long kj, const TimeOfDay& tod) {
                 // Iluminacion: la misma ley que el terreno, para que el
                 // bosque no parezca pegado encima con otro sol.
                 const double ndotl = clampd(glm::dot(nrm, sun), 0.0, 1.0);
-                const double lit = (0.26 + 0.18 * day) + 0.72 * day * ndotl;
+                const double ov = clampd(overcast, 0.0, 1.0);
+                const double lit = (0.26 + 0.18 * day) * (1.0 + 0.62 * ov)
+                                   + 0.72 * day * ndotl * (1.0 - 0.88 * ov);
                 const double k2 = lit * t.tint;
                 const Color c{
                     static_cast<unsigned char>(clampd(30 * k2, 0, 255)),
@@ -162,7 +164,8 @@ void PineForest::draw(const Vec3& ac_pos, const TimeOfDay& tod) {
 
     const long ki = static_cast<long>(std::floor(ac_pos.x / BLOCK));
     const long kj = static_cast<long>(std::floor(ac_pos.y / BLOCK));
-    const double hour_q = std::floor(tod.hour * 6.0);
+    const double hour_q = std::floor(tod.hour * 6.0)
+                          + 100.0 * std::floor(clampd(overcast, 0, 1) * 8.0);
     if (!has_ || ki != ki_ || kj != kj_ || hour_q != key_hour_) {
         rebuild(ki, kj, tod);
         ki_ = ki; kj_ = kj; key_hour_ = hour_q;

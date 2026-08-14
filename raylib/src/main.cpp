@@ -43,6 +43,8 @@ struct Args {
     double alt = -1.0;         // altitud de arranque en el aire [m]
     double north = 1e30;       // posicion norte de arranque [m]
     std::string screen;        // estado inicial forzado
+    int weather = -1;          // preset meteorologico (0..4)
+    bool clouds = false;
 };
 
 Args parse(int argc, char** argv) {
@@ -63,6 +65,8 @@ Args parse(int argc, char** argv) {
         else if (!std::strcmp(s, "--altitud")) a.alt = std::atof(next(i));
         else if (!std::strcmp(s, "--norte")) a.north = std::atof(next(i));
         else if (!std::strcmp(s, "--pantalla")) a.screen = next(i);
+        else if (!std::strcmp(s, "--clima")) a.weather = std::atoi(next(i));
+        else if (!std::strcmp(s, "--nubes")) a.clouds = true;
         else if (!std::strcmp(s, "--camara")) a.camera = std::atoi(next(i));
         else if (!std::strcmp(s, "--ayuda") || !std::strcmp(s, "-h")) {
             std::printf(
@@ -146,6 +150,8 @@ int main(int argc, char** argv) {
     // atmosfera y los mandos se recalculan en el primer paso.
     if (a.alt > 0.0) sim.dyn.pos.z = -a.alt;
     if (a.north < 1e29) sim.dyn.pos.x = a.north;
+    if (a.weather >= 0) sim.env.set_weather(a.weather);
+    if (a.clouds) sim.fx.clouds.enabled = true;
     if (a.hour >= 0.0) sim.tod.hour = a.hour;
     if (a.camera >= 0)
         sim.cam.mode = static_cast<su57::FlightCamera::Mode>(a.camera % 4);

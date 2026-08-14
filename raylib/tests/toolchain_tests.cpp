@@ -114,8 +114,13 @@ int main() {
     std::printf("\n4. raylib (ventana, 3D y entrada)\n");
     {
         SetTraceLogLevel(LOG_ERROR);   // sin ruido de arranque
-        SetConfigFlags(FLAG_WINDOW_HIDDEN);
-        InitWindow(640, 480, "prueba de cadena de compilacion");
+        // NO se usa FLAG_WINDOW_HIDDEN. En macOS, una ventana oculta no llega
+        // a tener vista de Cocoa, y raylib desreferencia un puntero nulo
+        // dentro de InitWindow: la prueba moria con SIGSEGV antes siquiera de
+        // imprimir su primera comprobacion. Una ventana normal y pequena
+        // ejercita exactamente el mismo camino de codigo y no se cae; el
+        // parpadeo de medio segundo es un precio razonable.
+        InitWindow(320, 240, "prueba de cadena de compilacion");
         check("ventana creada", IsWindowReady());
 
         if (IsWindowReady()) {

@@ -38,6 +38,7 @@ public:
     double spacing = 78.0;      // separacion media entre arboles [m]
     double range = 5200.0;      // alcance del bosque [m]
     double fade_alt = 4200.0;   // por encima, un pino no llega a un pixel
+    double overcast = 0.0;      // igual que el terreno: sin sol, sin sombras
 
     void draw(const Vec3& ac_pos, const TimeOfDay& tod);
     int count() const { return trees_; }
