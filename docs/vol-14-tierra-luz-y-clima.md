@@ -479,4 +479,5 @@ Con una barra bajo la celda que muestra el grado de intervención.
 ---
 
 **Anterior:** [Volumen 13 — Arquitectura](vol-13-arquitectura.md)
+**Siguiente:** [Volumen 15 — Terreno en GPU](vol-15-terreno-gpu-y-muestreo.md)
 **Volver al** [índice](README.md)

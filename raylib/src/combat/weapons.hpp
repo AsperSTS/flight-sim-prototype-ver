@@ -55,7 +55,7 @@ struct Bullet {
 // --------------------------------------------------------------------------
 // R-77 simplificado. Tres fases, como un misil real:
 //   1. EYECCION  cae libre ~0.25 s para separarse del avion.
-//   2. IMPULSO   motor cohete 6 s, acelera hasta ~Mach 3.
+//   2. IMPULSO   motor cohete 6 s, hasta unos 675 m/s (~Mach 2,2).
 //   3. PLANEO    sin motor, decelerando, hasta agotar la energia.
 //
 // El guiado es NAVEGACION PROPORCIONAL, que es lo que se usa de verdad: en

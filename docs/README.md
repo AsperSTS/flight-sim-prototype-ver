@@ -26,6 +26,8 @@ corrido como un curso, o consultar sueltos.
 | [12](vol-12-experimentos.md) | **Experimentos guiados** | 18 experimentos para *ver* cada volumen en el simulador. |
 | [13](vol-13-arquitectura.md) | **Arquitectura del proyecto** | Cómo añadir aviones, IA, misiles o sonido sin romper nada. |
 | [14](vol-14-tierra-luz-y-clima.md) | **Tierra, luz y clima** | Neumáticos, ciclo solar, suelo sólido, meteorología y la cobra. |
+| [15](vol-15-terreno-gpu-y-muestreo.md) | **Terreno en GPU: muestreo y profundidad** | Nyquist, aliasing, z-buffer y perspectiva aérea. Siete bugs, dos ecuaciones. |
+| [16](vol-16-balistica-y-guiado.md) | **Balística y guiado** | Por qué la bala cae y frena, y por qué un misil apunta a donde el blanco *estará*. |
 
 ## Tres rutas de lectura
 
