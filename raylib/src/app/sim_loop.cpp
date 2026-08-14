@@ -155,6 +155,14 @@ void Simulator::key_events() {
         notify(TextFormat("DISTANCIA DE VISION %.0f km",
                           terrain_mesh.view_distance() / 1000.0));
     }
+    if (IsKeyPressed(KEY_TAB)) {
+        radar.cycle_scale(IsKeyDown(KEY_LEFT_SHIFT) ? -1 : 1);
+        notify(TextFormat("RADAR %.1f km", radar.range_m() / 1000.0));
+    }
+    if (IsKeyPressed(KEY_Y)) {
+        show_radar = !show_radar;
+        notify(show_radar ? "RADAR ON" : "RADAR OFF");
+    }
     if (IsKeyPressed(KEY_M)) weapons.launch_missile(dyn);
     if (IsKeyPressed(KEY_L)) { weapons.reload(); notify("ARMAMENTO REPUESTO"); }
     if (IsKeyPressed(KEY_F8)) {
@@ -489,6 +497,9 @@ void Simulator::draw(int screen_w, int screen_h) {
     draw_celestial(tod, cam.cam, dyn.tel.altitude, view);
     draw_scene(view);
     hud.draw(*this, screen_w, screen_h);
+    if (show_radar)
+        radar.draw(view, dyn.tel, dyn.pos, env.terrain, contacts,
+                   weapons.locked, weapons.lock_pos);
     if (message_t > 0.0) {
         const int tw = MeasureText(message.c_str(), 14);
         const int x = static_cast<int>(view.x + view.width / 2) - tw / 2;

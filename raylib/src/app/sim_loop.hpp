@@ -16,6 +16,7 @@
 #include "core/logging.hpp"
 #include "view/daynight.hpp"
 #include "view/hud.hpp"
+#include "view/radar.hpp"
 #include "view/renderer.hpp"
 #include "view/scenery.hpp"
 #include "view/sky.hpp"
@@ -49,6 +50,8 @@ public:
     FlightLogger logger;
     WeaponSystem weapons;
     std::vector<Contact> contacts;
+    Radar radar;
+    bool show_radar = true;
 
     const UnitSystem* units = &METRICO;   // km/h por defecto
 

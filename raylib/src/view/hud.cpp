@@ -547,6 +547,8 @@ void Hud::help_overlay(Rectangle view) {
         "  C  camara     Z  centrar mirilla     H  vectores de fuerza",
         "  J  traza      F7 campo de viento     1-4  paginas del panel",
         "  F5 / F6  distancia de vision    F8  bruma de distancia",
+        "  Y  radar        TAB  alcance del radar (SHIFT+TAB atras)",
+        "  O  ajustes en marcha",
         "  RUEDA  campo de vision      CTRL+RUEDA  acercar",
         "  RATON  mirilla / orbita",
         "",
@@ -839,8 +841,10 @@ void Hud::cockpit_panel(const Simulator& sim, Rectangle view) {
     const std::string arm = f2("CANON %3.0f   R-77 %1.0f",
                                static_cast<double>(w.rounds),
                                static_cast<double>(w.missiles_left));
-    txt(static_cast<int>(view.x) + 20, static_cast<int>(bot) - 112,
-        arm.c_str(), 12,
+    // El radar ocupa la esquina inferior izquierda cuando esta puesto, asi
+    // que la municion se sube por encima de el en vez de quedar debajo.
+    const int arm_y = static_cast<int>(bot) - (sim.show_radar ? 302 : 112);
+    txt(static_cast<int>(view.x) + 20, arm_y, arm.c_str(), 12,
         w.rounds == 0 && w.missiles_left == 0 ? theme::RED_ : theme::PHOS_DIM);
     if (w.firing) {
         // Destello de boca: solo mientras el arma dispara de verdad
