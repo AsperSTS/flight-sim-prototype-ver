@@ -26,6 +26,49 @@ constexpr std::array<Biome, 9> BIOMES = {{
     {10000.0, {240, 244, 250}, {188, 190, 196}},   // nieve / hielo
 }};
 
+// --------------------------------------------------------------------------
+// Ruido de valor con interpolacion suave.
+//
+// El moteado anterior eran productos de senos, y un producto de senos es una
+// REJILLA: se repite con periodo fijo y el ojo la caza enseguida como un
+// patron de tablero. Ademas sus longitudes de onda mas cortas eran de 76 m,
+// mucho mayores que una celda de 24 m, asi que de cerca no habia NADA que
+// variase y el suelo se veia como un degradado al oleo.
+//
+// Este ruido no se repite y se puede evaluar a cualquier escala.
+double hash2d(long i, long j) {
+    long h = (i * 73856093L) ^ (j * 19349663L);
+    h = (h ^ (h >> 13)) * 1274126177L;
+    return static_cast<double>((h ^ (h >> 16)) & 0xFFFF) / 65535.0;
+}
+
+double vnoise(double x, double y) {
+    const double xi = std::floor(x), yi = std::floor(y);
+    const double xf = x - xi, yf = y - yi;
+    const long i = static_cast<long>(xi), j = static_cast<long>(yi);
+    // Suavizado de Hermite: sin el, la interpolacion bilineal deja aristas
+    // visibles en los bordes de cada celda del ruido.
+    const double u = xf * xf * (3.0 - 2.0 * xf);
+    const double v = yf * yf * (3.0 - 2.0 * yf);
+    const double a = hash2d(i, j), b = hash2d(i + 1, j);
+    const double c = hash2d(i, j + 1), d = hash2d(i + 1, j + 1);
+    return (a * (1.0 - u) + b * u) * (1.0 - v)
+         + (c * (1.0 - u) + d * u) * v;
+}
+
+// Tres octavas, con la mas fina activada solo si la celda puede resolverla.
+// Devuelve un valor centrado en cero.
+double detail_noise(double n, double e, double cell) {
+    double s = 0.55 * (vnoise(n / 260.0, e / 260.0) - 0.5)
+             + 0.30 * (vnoise(n / 95.0, e / 95.0) - 0.5);
+    // Nyquist: una onda de 34 m necesita celdas de 17 m o menos para no
+    // convertirse en parpadeo. Se apaga de forma continua, no de golpe.
+    const double fine = clampd((34.0 - cell) / 20.0, 0.0, 1.0);
+    if (fine > 0.0)
+        s += 0.26 * fine * (vnoise(n / 34.0, e / 34.0) - 0.5);
+    return s;
+}
+
 int biome_index(double h) {
     for (int i = 0; i < static_cast<int>(BIOMES.size()); ++i)
         if (h <= BIOMES[i].h) return i;
@@ -93,11 +136,12 @@ void TerrainMesh::rebuild(int level, long ki, long kj, const TimeOfDay& tod,
     const double wg = 0.55 + 0.45 * sun.g / 255.0;
     const double wb = 0.55 + 0.45 * sun.b / 255.0;
 
-    // El moteado fino solo se aplica en los dos anillos interiores. Mas
-    // lejos, su longitud de onda cae por debajo del tamano de celda y en vez
-    // de textura produce parpadeo: es exactamente el aliasing de muestrear
-    // una senal por encima de la frecuencia de Nyquist de la rejilla.
-    const double micro_w = (level <= 1) ? 0.10 : 0.0;
+    // El moteado fino se apaga segun el tamano de celda, no segun el numero
+    // de anillo. Su longitud de onda es de unos 75 m: en cuanto la celda pasa
+    // de la mitad de eso, muestrearlo viola el criterio de Nyquist y en vez
+    // de textura da parpadeo. Ligarlo a `c` y no a `level` hace que el corte
+    // ocurra donde fisicamente debe y no en una frontera arbitraria.
+    const double micro_w = 0.11 * clampd((38.0 - c) / 24.0, 0.0, 1.0);
 
     std::vector<Color> vcol(static_cast<std::size_t>(N) * N);
     std::vector<Vec3> vnrm(static_cast<std::size_t>(N) * N);
@@ -105,14 +149,32 @@ void TerrainMesh::rebuild(int level, long ki, long kj, const TimeOfDay& tod,
         for (int j = 0; j < N; ++j) {
             const std::size_t k = static_cast<std::size_t>(i) * N + j;
             const double h = H[k];
-            const int i1 = std::min(i + 1, N - 1), i0 = std::max(i - 1, 0);
-            const int j1 = std::min(j + 1, N - 1), j0 = std::max(j - 1, 0);
-            const double dh_dn =
-                (H[static_cast<std::size_t>(i1) * N + j]
-                 - H[static_cast<std::size_t>(i0) * N + j]) / ((i1 - i0) * c);
-            const double dh_de =
-                (H[static_cast<std::size_t>(i) * N + j1]
-                 - H[static_cast<std::size_t>(i) * N + j0]) / ((j1 - j0) * c);
+            const double n = n0 + i * c, e = e0 + j * c;
+
+            // ---------------------------------------------------------------
+            // EL GRADIENTE SE MIDE A UNA ESCALA FIJA DEL MUNDO, NO A LA DE LA
+            // CELDA. Aqui estaba el parpadeo.
+            //
+            // Antes la pendiente salia de los vertices vecinos de la malla, y
+            // esos estan a `c` metros, que vale 24 en el anillo interior y
+            // 1536 en el exterior. Medir la pendiente de una ladera con una
+            // regla de 24 m y con otra de 1536 m da numeros distintos, asi que
+            // el MISMO punto del terreno recibia un color distinto en cada
+            // anillo: la frontera entre hierba y roca saltaba al cruzar de
+            // anillo, y al avanzar el avion los anillos se desplazaban y las
+            // manchas parecian moverse y cambiar de forma solas.
+            //
+            // Con un paso fijo, el color y la normal son funcion PURA de la
+            // posicion en el mundo: el mismo punto sale igual en todos los
+            // anillos y en todos los fotogramas. Cuesta cuatro consultas mas
+            // de altura por vertice, y las vale.
+            constexpr double GRAD_EPS = 22.0;
+            const double hn1 = terrain_.height(n + GRAD_EPS, e);
+            const double hn0 = terrain_.height(n - GRAD_EPS, e);
+            const double he1 = terrain_.height(n, e + GRAD_EPS);
+            const double he0 = terrain_.height(n, e - GRAD_EPS);
+            const double dh_dn = (hn1 - hn0) / (2.0 * GRAD_EPS);
+            const double dh_de = (he1 - he0) / (2.0 * GRAD_EPS);
             const double inv = 1.0 / std::sqrt(1.0 + dh_dn * dh_dn
                                                + dh_de * dh_de);
             // Normal en NED: la z "hacia arriba" es negativa
@@ -121,22 +183,21 @@ void TerrainMesh::rebuild(int level, long ki, long kj, const TimeOfDay& tod,
             const double slope = std::sqrt(std::max(0.0, 1.0 - inv * inv));
 
             const Biome& B = BIOMES[biome_index(h)];
-            const double n = n0 + i * c, e = e0 + j * c;
             double col[3];
             if (texture) {
-                // Umbral suave alrededor de 0.32 (~18 grados), que es donde
-                // el suelo suelto deja de sostenerse.
-                const double rock = clampd((slope - 0.32) / 0.34, 0.0, 1.0);
-                // Frecuencias incomensurables: manchas grandes (parcelas,
-                // cambios de vegetacion), grano medio y, cerca, grano fino.
+                const double dn = detail_noise(n, e, c);
+                // El umbral de roca tambien se moldea con el ruido: si fuera
+                // un valor fijo, la frontera entre hierba y roca seria una
+                // linea de nivel perfecta rodeando la montana, que es lo que
+                // mas delata un terreno generado.
+                const double thr = 0.32 + dn * 0.22;
+                const double rock = clampd((slope - thr) / 0.30, 0.0, 1.0);
+                // Manchas grandes: parcelas y cambios de vegetacion.
                 const double big = std::sin(n * 0.0031 + 1.7)
                                    * std::cos(e * 0.0027 - 0.4);
-                const double fine = std::sin(n * 0.017 - 2.1)
-                                    * std::cos(e * 0.019 + 1.1);
-                const double micro = std::sin(n * 0.083 + 0.6)
-                                     * std::cos(e * 0.091 - 1.3);
-                const double mottle = 1.0 + 0.13 * big + 0.07 * fine
-                                      + micro_w * micro;
+                const double mottle = 1.0 + 0.10 * big + 0.34 * dn
+                                      + micro_w * (vnoise(n * 0.11, e * 0.11)
+                                                   - 0.5) * 2.0;
                 // Las laderas al norte reciben menos sol y guardan nieve
                 const double north = clampd(-nrm.x, 0.0, 1.0);
                 const double snow = clampd((h - 2400.0) / 900.0, 0.0, 1.0);
@@ -170,12 +231,12 @@ void TerrainMesh::rebuild(int level, long ki, long kj, const TimeOfDay& tod,
                 // entorno: negativa = hondonada = mas oscuro.
                 double ao = 1.0;
                 if (ambient_occlusion) {
-                    const double around =
-                        0.25 * (H[static_cast<std::size_t>(i1) * N + j]
-                                + H[static_cast<std::size_t>(i0) * N + j]
-                                + H[static_cast<std::size_t>(i) * N + j1]
-                                + H[static_cast<std::size_t>(i) * N + j0]);
-                    ao = clampd(1.0 + (h - around) / (c * 0.55), 0.55, 1.12);
+                    // Con las MISMAS cuatro muestras de paso fijo: si usara
+                    // los vecinos de la malla volveria a depender del anillo
+                    // y el sombreado parpadearia igual que la textura.
+                    const double around = 0.25 * (hn1 + hn0 + he1 + he0);
+                    ao = clampd(1.0 + (h - around) / (GRAD_EPS * 0.62),
+                                0.55, 1.12);
                 }
                 const double amb =
                     (0.22 + 0.16 * day) * sky * (1.0 + 0.62 * ov) * ao;

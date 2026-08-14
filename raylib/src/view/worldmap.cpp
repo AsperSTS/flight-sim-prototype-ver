@@ -13,6 +13,24 @@ namespace {
 // mar, verdes en la llanura, ocres en la media montana y blanco en la nieve.
 // Se lee sin leyenda porque es la convencion que todo el mundo ha visto en
 // un atlas.
+// El mapa no es una ventana a otra pantalla: es un REFLEJO proyectado sobre
+// la burbuja de la cabina. Un reflejo no tapa lo que hay detras, se suma a
+// ello, y por eso el relieve se tine de fosforo verde en vez de conservar sus
+// colores: un proyector de cabina emite en un solo color, y la unica forma de
+// representar altura con un solo color es la luminancia.
+//
+// Devuelve el color ya convertido a fosforo, con la luminancia del original.
+Color to_phosphor(Color c, double gain) {
+    // Luminancia perceptual: el ojo es mucho mas sensible al verde que al
+    // azul, y usar la media aritmetica aplanaria el mar contra la montana.
+    const double y = (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255.0;
+    const double k = clampd(std::pow(y, 0.85) * gain, 0.0, 1.0);
+    return Color{static_cast<unsigned char>(18 * k),
+                 static_cast<unsigned char>(255 * k),
+                 static_cast<unsigned char>(120 * k),
+                 static_cast<unsigned char>(clampd(150.0 * k + 26.0, 0, 255))};
+}
+
 Color relief_color(double h) {
     struct Stop { double h; unsigned char r, g, b; };
     static const Stop S[] = {
@@ -73,6 +91,12 @@ void WorldMap::build(const Terrain& terrain) {
                 c.g = static_cast<unsigned char>(clampd(c.g * sh, 0, 255));
                 c.b = static_cast<unsigned char>(clampd(c.b * sh, 0, 255));
             }
+            // Lineas de nivel cada 400 m: en un mapa monocromo son lo unico
+            // que distingue una ladera suave de un farallon, porque la
+            // luminancia sola no lleva esa informacion.
+            const double band = std::fmod(std::fabs(h), 400.0);
+            const double gain = (h > 0.0 && band < 26.0) ? 1.55 : 1.0;
+            c = to_phosphor(c, gain);
             ImageDrawPixel(&img, px, py, c);
         }
     }
@@ -94,11 +118,40 @@ void WorldMap::draw(const Terrain& terrain, const Telemetry& tel,
     const Rectangle box{view.x + (view.width - side) * 0.5f,
                         view.y + (view.height - side) * 0.5f, side, side};
 
-    DrawRectangleRec(view, Color{3, 5, 4, 232});
+    // Velo muy tenue: rebaja el contraste del mundo lo justo para que el
+    // reflejo se lea, sin llegar a ocultarlo. Con 232 de alfa, como antes,
+    // esto no era un reflejo sino una pantalla opaca.
+    DrawRectangleRec(view, Color{2, 6, 4, 92});
+
+    // Mezcla ADITIVA, que es como se compone un reflejo de verdad: la luz del
+    // proyector se SUMA a la que llega del exterior. Por eso el mapa se ve
+    // brillante sobre el cielo oscuro y casi transparente sobre el sol.
+    BeginBlendMode(BLEND_ADDITIVE);
     DrawTexturePro(relief_, Rectangle{0, 0, static_cast<float>(SAMPLES),
                                       static_cast<float>(SAMPLES)},
                    box, Vector2{0, 0}, 0.0f, WHITE);
-    DrawRectangleLinesEx(box, 2, theme::PHOS);
+
+    // Lineas de barrido: un tubo de rayos catodicos no ilumina la pantalla
+    // entera, la recorre. Es lo que hace que se lea como proyeccion y no
+    // como una imagen pegada.
+    for (int y = 0; y < static_cast<int>(side); y += 3)
+        DrawRectangle(static_cast<int>(box.x), static_cast<int>(box.y) + y,
+                      static_cast<int>(side), 1, Color{0, 40, 20, 42});
+    EndBlendMode();
+
+    DrawRectangleLinesEx(box, 2, theme::with_alpha(theme::PHOS, 190));
+    // Esquinas marcadas, como el encuadre de una mira: refuerzan el borde
+    // sin necesidad de un marco opaco.
+    const float m = 26.0f;
+    for (int sx = 0; sx < 2; ++sx) {
+        for (int sy = 0; sy < 2; ++sy) {
+            const float x = sx ? box.x + side : box.x;
+            const float y = sy ? box.y + side : box.y;
+            const float dx = sx ? -m : m, dy = sy ? -m : m;
+            DrawLineEx(Vector2{x, y}, Vector2{x + dx, y}, 3.0f, theme::PHOS);
+            DrawLineEx(Vector2{x, y}, Vector2{x, y + dy}, 3.0f, theme::PHOS);
+        }
+    }
 
     // Mundo -> pantalla. Norte arriba, este a la derecha.
     const double k = side / (2.0 * half_extent);
@@ -167,7 +220,7 @@ void WorldMap::draw(const Terrain& terrain, const Telemetry& tel,
 
     // --- Cartela -----------------------------------------------------------
     DrawRectangle(static_cast<int>(box.x), static_cast<int>(box.y) - 42,
-                  static_cast<int>(side), 40, Color{6, 9, 7, 240});
+                  static_cast<int>(side), 40, Color{4, 10, 7, 150});
     DrawText("MAPA DEL ESCENARIO", static_cast<int>(box.x) + 12,
              static_cast<int>(box.y) - 34, 20, theme::PHOS);
     char buf[160];

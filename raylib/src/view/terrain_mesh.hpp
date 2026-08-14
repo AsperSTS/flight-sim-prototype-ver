@@ -64,7 +64,12 @@ public:
     // triangulos: por eso se puede llegar a 100 km sin despeinarse.
     int levels = 7;
     int ring = 40;             // semiancho de cada anillo, en celdas
-    double cell_base = 40.0;   // arista de la celda mas fina [m]
+    // Arista de la celda mas fina [m]. Con 24 m, un triangulo cercano mide
+    // menos que la envergadura del avion: es la escala a la que el ojo puede
+    // juzgar velocidad y altura. Bajarlo no cuesta triangulos (el anillo
+    // interior tiene los mismos), cuesta ALCANCE, porque cada anillo cubre
+    // menos terreno.
+    double cell_base = 24.0;
     bool texture = true;       // color por bioma/pendiente/ruido
     bool shading = true;       // luz difusa del sol
     // Perspectiva aerea: el terreno se disuelve en el color del horizonte

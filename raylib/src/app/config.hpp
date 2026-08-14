@@ -24,8 +24,8 @@ struct Config {
     bool fullscreen = false;
 
     // --- Mundo ------------------------------------------------------------
-    int terrain_rings = 5;       // distancia de vision
-    double terrain_cell = 40.0;  // detalle cercano [m]
+    int terrain_rings = 6;       // distancia de vision
+    double terrain_cell = 24.0;  // detalle cercano [m]
     bool texture = true;
     bool shading = true;
     bool haze = true;

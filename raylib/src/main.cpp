@@ -260,10 +260,22 @@ int main(int argc, char** argv) {
             }
             settings.draw(w, h);
             break;
-        case su57::AppState::FLIGHT:
+        case su57::AppState::FLIGHT: {
             sim.draw(w, h);
-            DrawFPS(w - 88, 8);
+            // Con la sincronia vertical activada los fotogramas por segundo
+            // estan clavados en 60 pase lo que pase, asi que NO sirven para
+            // ver si un ajuste ha hecho algo. El tiempo de fotograma y el
+            // numero de triangulos si: son la carga real.
+            const double ms = GetFrameTime() * 1000.0;
+            const Color c = ms > 20.0 ? su57::theme::RED_
+                          : (ms > 14.0 ? su57::theme::AMBER
+                                       : su57::theme::PHOS);
+            DrawText(TextFormat("%2.0f FPS   %4.1f ms   %d k tri",
+                                1.0 / std::max(GetFrameTime(), 1e-6f), ms,
+                                sim.terrain_mesh.triangle_count() / 1000),
+                     w - 260, 8, 16, c);
             break;
+        }
         }
         EndDrawing();
         ++fotogramas;

@@ -55,22 +55,22 @@ void Config::apply_quality() {
     // tienen coste y no son cuestion de hardware.
     switch (quality) {
     case 0:   // bajo
-        terrain_rings = 3; terrain_cell = 90.0; msaa = 0;
+        terrain_rings = 4; terrain_cell = 56.0; msaa = 0;
         forest = false; haze = true; ambient_occlusion = false;
         texture_bits = 16;
         break;
     case 1:   // medio
-        terrain_rings = 4; terrain_cell = 60.0; msaa = 0;
+        terrain_rings = 5; terrain_cell = 36.0; msaa = 0;
         forest = true; haze = true; ambient_occlusion = true;
         texture_bits = 32;
         break;
     case 2:   // alto
-        terrain_rings = 5; terrain_cell = 40.0; msaa = 4;
+        terrain_rings = 6; terrain_cell = 24.0; msaa = 4;
         forest = true; haze = true; ambient_occlusion = true;
         texture_bits = 32;
         break;
     default:  // ultra
-        terrain_rings = 6; terrain_cell = 25.0; msaa = 4;
+        terrain_rings = 7; terrain_cell = 18.0; msaa = 4;
         forest = true; haze = true; ambient_occlusion = true;
         texture_bits = 64;
         break;

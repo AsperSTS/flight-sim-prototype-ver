@@ -424,11 +424,11 @@ void Settings::build() {
         "DETALLE CERCANO",
         [&c] { return fmt("%.0f m por celda", c.terrain_cell); },
         [&c, w](int d) {
-            static const double T[4] = {25.0, 40.0, 60.0, 90.0};
-            c.terrain_cell = T[wrap(nearest(T, c.terrain_cell) + d, 4)];
+            static const double T[5] = {14.0, 18.0, 24.0, 36.0, 56.0};
+            c.terrain_cell = T[wrap(nearest(T, c.terrain_cell) + d, 5)];
             w();
         },
-        "Celda mas pequena = mas detalle y mas sensacion de velocidad."});
+        "Triangulos mas pequenos cerca. Cuesta alcance, no rendimiento."});
 
     rows_.push_back({
         "PROFUNDIDAD DE TEXTURA",
