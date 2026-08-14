@@ -14,11 +14,17 @@
 #include <string>
 #include <vector>
 
+#include "app/config.hpp"
 #include "app/sim_loop.hpp"
 
 namespace su57 {
 
 enum class AppState { LOADING, MENU, SETTINGS, FLIGHT };
+
+// Vuelca los ajustes guardados sobre los modulos vivos. Es el UNICO sitio que
+// sabe que campo de `Config` corresponde a que objeto: si el mapeo estuviera
+// repartido, cada opcion nueva habria que recordarla en dos lugares.
+void apply_config(const Config& c, Simulator& sim);
 
 // --------------------------------------------------------------------------
 // Pantalla de carga. Construye DE VERDAD lo que dice que construye: ejecuta
@@ -80,7 +86,7 @@ private:
 // pueda desincronizarse.
 class Settings {
 public:
-    explicit Settings(Simulator& sim) : sim_(sim) { build(); }
+    Settings(Simulator& sim, Config& cfg) : sim_(sim), cfg_(cfg) { build(); }
 
     int sel = 0;
     bool close = false;
@@ -96,10 +102,21 @@ private:
         const char* help;
     };
 
+    struct Group { const char* title; int first, last; };
+
     Simulator& sim_;
+    Config& cfg_;
     std::vector<Row> rows_;
+    std::vector<Group> groups_;
+    int scroll_ = 0;
 
     void build();
+    // Rectangulo de una fila. Lo usan el dibujo Y el raton, para que lo que
+    // se ve y lo que responde sean el mismo rectangulo.
+    Rectangle row_rect(int i, int w) const;
+    // Reescribe el archivo. Se llama en cada cambio: son unos cientos de
+    // bytes y evita perder los ajustes si el programa se cierra de golpe.
+    void persist() const { cfg_.save(); }
 };
 
 }  // namespace su57

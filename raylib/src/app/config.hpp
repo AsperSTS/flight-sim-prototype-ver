@@ -1,0 +1,65 @@
+#pragma once
+// Ajustes persistentes.
+//
+// Se guardan en un archivo JSON plano junto al ejecutable. Es JSON escrito y
+// leido a mano, sin biblioteca: el archivo son dos docenas de pares clave
+// valor de tipos escalares, y arrastrar una dependencia entera para eso
+// costaria mas de lo que ahorra.
+//
+// REGLA DEL MODULO: aqui NO se decide nada. Este archivo solo recuerda lo que
+// el usuario eligio. Quien aplica cada valor es el modulo al que pertenece
+// (la ventana, el terreno, el HUD), y por eso `apply` vive fuera.
+
+#include <string>
+
+namespace su57 {
+
+struct Config {
+    // --- Ventana y rendimiento -------------------------------------------
+    int width = 1600;
+    int height = 900;
+    int fps_limit = 60;          // 0 = sin limite
+    bool vsync = true;
+    int msaa = 4;                // 0 o 4
+    bool fullscreen = false;
+
+    // --- Mundo ------------------------------------------------------------
+    int terrain_rings = 5;       // distancia de vision
+    double terrain_cell = 40.0;  // detalle cercano [m]
+    bool texture = true;
+    bool shading = true;
+    bool haze = true;
+    bool forest = true;
+    bool clouds = false;
+    int texture_bits = 32;       // profundidad de color de la textura
+
+    // --- Vuelo ------------------------------------------------------------
+    int units = 0;               // 0 metrico, 1 aeronautico, 2 imperial
+    int weather = 0;
+    double hour = 10.0;
+    double g_tolerance = 1.0;
+
+    // --- Interfaz ----------------------------------------------------------
+    bool panel_overlay = false;  // panel superpuesto en vez de partir la vista
+    double panel_alpha = 0.70;   // opacidad del panel [0,1]
+    int font_scale = 3;          // puntos anadidos a cada texto del HUD
+    bool show_radar = true;
+    bool show_forces = true;
+    bool show_trail = true;
+
+    // --- Calidad ----------------------------------------------------------
+    // Preajuste de hardware. Escribe de golpe los campos de arriba, para que
+    // nadie tenga que saber que significa cada uno para elegir bien.
+    int quality = 2;             // 0 bajo, 1 medio, 2 alto, 3 ultra
+    bool ambient_occlusion = true;
+    bool fov_effect = true;      // el campo de vision se abre con la velocidad
+
+    static std::string path();
+    bool load(const std::string& file = path());
+    bool save(const std::string& file = path()) const;
+
+    // Aplica el preajuste `quality` sobre los campos que dependen de el.
+    void apply_quality();
+};
+
+}  // namespace su57

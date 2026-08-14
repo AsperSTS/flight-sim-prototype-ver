@@ -68,6 +68,9 @@ public:
     // derecha) y devuelven al vuelo, no al menu.
     bool open_settings = false;
     bool settings_in_flight = false;
+    // Panel superpuesto sobre la vista completa, o partiendo la pantalla.
+    bool panel_overlay = false;
+    double panel_alpha = 0.70;
     std::string message;
     double message_t = 0.0;
 

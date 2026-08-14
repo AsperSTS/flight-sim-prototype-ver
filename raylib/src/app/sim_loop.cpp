@@ -165,6 +165,10 @@ void Simulator::key_events() {
     }
     if (IsKeyPressed(KEY_M)) weapons.launch_missile(dyn);
     if (IsKeyPressed(KEY_L)) { weapons.reload(); notify("ARMAMENTO REPUESTO"); }
+    if (IsKeyPressed(KEY_TAB)) {
+        hud.show_panel = !hud.show_panel;
+        notify(hud.show_panel ? "PANEL DE DATOS ON" : "PANEL DE DATOS OFF");
+    }
     if (IsKeyPressed(KEY_U)) {
         fx.clouds.enabled = !fx.clouds.enabled;
         notify(fx.clouds.enabled ? "NUBES ON" : "NUBES OFF");
@@ -271,6 +275,7 @@ void Simulator::update(double frame_dt) {
     }
     tod.update(frame_dt);
     cam.set_shake(dyn.tel.nz, dyn.tel.qbar);
+    cam.set_speed(dyn.tel.tas);
     cam.update(frame_dt, dyn.pos, dyn.quat, dyn.tel.v_ned);
     // La meteorologia se actualiza con el reloj del DIBUJO, no con el de la
     // fisica: no influye en el avion, solo se mira. Y la lluvia se ancla al
@@ -424,14 +429,50 @@ void Simulator::draw_horizon() {
 // entre su posicion anterior y la actual, no como un punto: a 900 m/s un
 // punto por fotograma seria una sucesion de motas inconexas, mientras que el
 // segmento es la estela que el ojo ve de verdad.
-void Simulator::draw_weapons() {
-    for (const Bullet& b : weapons.bullets) {
-        // Se apaga con la vida del proyectil, como una trazadora real
-        const double f = clampd(1.0 - b.t / Bullet::LIFE, 0.0, 1.0);
-        const Color c{255, static_cast<unsigned char>(150 + 90 * f),
-                      static_cast<unsigned char>(40 * f), 255};
-        DrawLine3D(to_rl(b.prev), to_rl(b.pos), c);
+// Resplandor aditivo a lo largo de un segmento.
+//
+// La mezcla ADITIVA es la que corresponde a la luz: dos fuentes que se
+// solapan suman brillo, no se tapan la una a la otra. Es literalmente lo que
+// hace un sensor al integrar fotones, y por eso el nucleo de una trazadora
+// se ve blanco aunque el material emita naranja: el centro recibe la suma de
+// todas las capas y satura.
+//
+// Capas de radio creciente y alfa decreciente aproximan la caida del brillo
+// alrededor de la fuente, que es lo que se percibe como "glow".
+static void glow_segment(const Vec3& a, const Vec3& b, double radius,
+                         Color col, int layers = 3, double alpha = 1.0) {
+    const Vector3 ra = to_rl(a), rb = to_rl(b);
+    BeginBlendMode(BLEND_ADDITIVE);
+    for (int i = layers; i >= 1; --i) {
+        const float r = static_cast<float>(radius * i);
+        const double k = alpha * std::pow(1.0 - (i - 1.0) / layers, 2.0) * 0.85;
+        DrawCylinderEx(ra, rb, r, r, 6,
+                       Color{col.r, col.g, col.b,
+                             static_cast<unsigned char>(clampd(col.a * k,
+                                                               0, 255))});
     }
+    EndBlendMode();
+}
+
+void Simulator::draw_weapons() {
+    // --- Trazadoras -------------------------------------------------------
+    // Una de cada cinco balas de una cinta real lleva composicion pirotecnica
+    // en el culote: arde en vuelo y deja ver la trayectoria. Ese es el color
+    // de bengala, no un adorno.
+    for (const Bullet& b : weapons.bullets) {
+        const double f = clampd(1.0 - b.t / Bullet::LIFE, 0.0, 1.0);
+        const Color hot{255, static_cast<unsigned char>(160 + 80 * f),
+                        static_cast<unsigned char>(50 + 60 * f),
+                        static_cast<unsigned char>(90 + 140 * f)};
+        // El grosor crece con la distancia para que no desaparezca a 2 km,
+        // donde el proyectil real mide una fraccion de pixel.
+        const double d = glm::length(b.pos - dyn.pos);
+        const double r = clampd(d * 0.0016, 0.10, 3.2);
+        glow_segment(b.prev, b.pos, r, hot, 3);
+        DrawLine3D(to_rl(b.prev), to_rl(b.pos), Color{255, 244, 214, 255});
+    }
+
+    // --- Misiles ----------------------------------------------------------
     for (const Missile& m : weapons.missiles) {
         for (std::size_t i = 0; i + 1 < m.trail.size(); ++i) {
             // El humo se disipa hacia atras: el tramo mas viejo, mas tenue
@@ -443,17 +484,40 @@ void Simulator::draw_weapons() {
         if (!m.trail.empty())
             DrawLine3D(to_rl(m.trail.back()), to_rl(m.pos),
                        Color{230, 230, 240, 220});
-        // Cuerpo del misil, orientado segun su velocidad
+
         const double v = glm::length(m.vel);
-        if (v > 1.0) {
-            const Vec3 d = m.vel / v;
-            DrawLine3D(to_rl(m.pos - d * 1.8), to_rl(m.pos + d * 1.8),
-                       theme::AMBER);
-            // Llama mientras el cohete empuja
-            if (m.t > 0.25 && m.t < 0.25 + Missile::BURN)
-                DrawLine3D(to_rl(m.pos - d * 2.0), to_rl(m.pos - d * 9.0),
-                           theme::RED_);
+        if (v <= 1.0) continue;
+        const Vec3 d = m.vel / v;
+
+        // Cuerpo SOLIDO, no alambrico: un misil es el unico objeto de la
+        // escena que se ve de cerca y en movimiento, y en malla se leeria
+        // como un garabato. Cilindro mas cono de ojiva.
+        const Vec3 tail = m.pos - d * 1.7, nose = m.pos + d * 1.5;
+        DrawCylinderEx(to_rl(tail), to_rl(m.pos + d * 0.9), 0.19f, 0.19f, 8,
+                       Color{188, 192, 198, 255});
+        DrawCylinderEx(to_rl(m.pos + d * 0.9), to_rl(nose), 0.19f, 0.02f, 8,
+                       Color{212, 216, 222, 255});
+        // Aletas de control, en cruz
+        const Vec3 ref = (std::fabs(d.z) < 0.9) ? Vec3{0.0, 0.0, 1.0}
+                                                : Vec3{1.0, 0.0, 0.0};
+        Vec3 p1 = glm::cross(d, ref);
+        p1 /= std::max(glm::length(p1), 1e-6);
+        const Vec3 p2 = glm::cross(d, p1);
+        for (const Vec3& ax : {p1, -p1, p2, -p2})
+            DrawTriangle3D(to_rl(tail), to_rl(tail + ax * 0.42),
+                           to_rl(tail + d * 0.75), Color{150, 154, 160, 255});
+
+        // Llama y resplandor mientras el cohete empuja
+        if (m.t > 0.25 && m.t < 0.25 + Missile::BURN) {
+            glow_segment(m.pos - d * 1.8, m.pos - d * 11.0, 0.55,
+                         Color{255, 150, 40, 255}, 4);
+            glow_segment(m.pos - d * 1.8, m.pos - d * 5.0, 0.30,
+                         Color{255, 236, 200, 255}, 3);
         }
+        // Aunque no empuje, sigue siendo visible a distancia
+        glow_segment(m.pos - d * 1.7, m.pos + d * 1.5,
+                     clampd(glm::length(m.pos - dyn.pos) * 0.0012, 0.22, 2.6),
+                     Color{255, 190, 90, 200}, 2, 0.7);
     }
     // Contactos del escenario: un rombo vertical sobre cada uno
     for (const Contact& c : contacts) {

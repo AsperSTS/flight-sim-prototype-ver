@@ -163,7 +163,22 @@ void TerrainMesh::rebuild(int level, long ki, long kj, const TimeOfDay& tod,
                 // eso un dia cubierto no es "mas oscuro" sin mas, es un dia
                 // SIN SOMBRAS.
                 const double ov = clampd(overcast, 0.0, 1.0);
-                const double amb = (0.22 + 0.16 * day) * sky * (1.0 + 0.62 * ov);
+                // Oclusion ambiental. Un punto hundido respecto a sus vecinos
+                // tiene menos cielo a la vista, y la luz difusa le llega solo
+                // por el trozo de boveda que alcanza a ver. Se estima con la
+                // diferencia entre la altura del punto y la media de su
+                // entorno: negativa = hondonada = mas oscuro.
+                double ao = 1.0;
+                if (ambient_occlusion) {
+                    const double around =
+                        0.25 * (H[static_cast<std::size_t>(i1) * N + j]
+                                + H[static_cast<std::size_t>(i0) * N + j]
+                                + H[static_cast<std::size_t>(i) * N + j1]
+                                + H[static_cast<std::size_t>(i) * N + j0]);
+                    ao = clampd(1.0 + (h - around) / (c * 0.55), 0.55, 1.12);
+                }
+                const double amb =
+                    (0.22 + 0.16 * day) * sky * (1.0 + 0.62 * ov) * ao;
                 const double d = amb + 0.78 * day * ndotl * (1.0 - 0.88 * ov);
                 sr = d * wr + (1.0 - day) * 0.12 * 0.5;
                 sg = d * wg + (1.0 - day) * 0.12 * 0.7;
@@ -188,6 +203,15 @@ void TerrainMesh::rebuild(int level, long ki, long kj, const TimeOfDay& tod,
                 out[0] = out[0] * (1.0 - k2) + haze_col.r * k2;
                 out[1] = out[1] * (1.0 - k2) + haze_col.g * k2;
                 out[2] = out[2] * (1.0 - k2) + haze_col.b * k2;
+            }
+
+            // Cuantizacion final. Con pocos niveles el terreno gana el
+            // aspecto duro de una paleta corta; con 256 el color es continuo.
+            if (color_levels > 1 && color_levels < 256) {
+                const double q = color_levels - 1.0;
+                for (int t = 0; t < 3; ++t)
+                    out[t] = std::round(clampd(out[t], 0, 255) / 255.0 * q)
+                             / q * 255.0;
             }
 
             vcol[k] = Color{
@@ -283,12 +307,14 @@ void TerrainMesh::draw(const Vec3& ac_pos, const TimeOfDay& tod) {
     const bool params_changed =
         hour_q != key_hour_ || over_q != key_over_ || ring != key_ring_
         || cell_base != key_cell_ || texture != key_tex_
-        || shading != key_shade_ || haze != key_haze_;
+        || shading != key_shade_ || haze != key_haze_
+        || ambient_occlusion != key_ao_ || color_levels != key_lev_;
     if (params_changed) {
         unload_all();
         key_hour_ = hour_q; key_over_ = over_q; key_ring_ = ring;
         key_cell_ = cell_base;
         key_tex_ = texture; key_shade_ = shading; key_haze_ = haze;
+        key_ao_ = ambient_occlusion; key_lev_ = color_levels;
     }
 
     for (int k = 0; k < levels; ++k) {

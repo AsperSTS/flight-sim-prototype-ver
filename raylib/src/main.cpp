@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <string>
 
+#include "app/config.hpp"
 #include "app/sim_loop.hpp"
 #include "app/states.hpp"
 #include "view/theme.hpp"
@@ -45,6 +46,7 @@ struct Args {
     std::string screen;        // estado inicial forzado
     int weather = -1;          // preset meteorologico (0..4)
     bool clouds = false;
+    bool width_set = false, height_set = false;
 };
 
 Args parse(int argc, char** argv) {
@@ -54,8 +56,8 @@ Args parse(int argc, char** argv) {
     };
     for (int i = 1; i < argc; ++i) {
         const char* s = argv[i];
-        if (!std::strcmp(s, "--ancho")) a.width = std::atoi(next(i));
-        else if (!std::strcmp(s, "--alto")) a.height = std::atoi(next(i));
+        if (!std::strcmp(s, "--ancho")) { a.width = std::atoi(next(i)); a.width_set = true; }
+        else if (!std::strcmp(s, "--alto")) { a.height = std::atoi(next(i)); a.height_set = true; }
         else if (!std::strcmp(s, "--log")) a.log = next(i);
         else if (!std::strcmp(s, "--segundos")) a.seconds = std::atof(next(i));
         else if (!std::strcmp(s, "--decimacion")) a.decimation = std::atoi(next(i));
@@ -108,17 +110,40 @@ int main(int argc, char** argv) {
     const Args a = parse(argc, argv);
     if (!a.log.empty() && a.seconds > 0.0) return batch(a);
 
-    SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_WINDOW_RESIZABLE);
-    InitWindow(a.width, a.height, "su57-sim");
-    SetTargetFPS(60);
+    // FLAG_WINDOW_HIGHDPI NO ES OPCIONAL EN UN MAC.
+    //
+    // En una pantalla Retina, GLFW crea un framebuffer del DOBLE de tamano
+    // que la ventana (1720x1000 puntos -> 3440x2000 pixeles). Sin este flag,
+    // raylib fija el viewport al tamano en PUNTOS y dibuja todo el programa
+    // en la esquina inferior izquierda del framebuffer: exactamente un cuarto
+    // de la superficie, con el resto sin tocar mostrando basura del buffer
+    // anterior. Ese es el "cuarto de pantalla" y las "pantallas fantasma".
+    // Los ajustes guardados mandan sobre los predeterminados, y los
+    // argumentos de la linea de ordenes mandan sobre los ajustes: lo mas
+    // explicito gana siempre.
+    su57::Config cfg;
+    // Si no habia archivo, se escribe uno con los predeterminados: asi el
+    // usuario tiene algo que mirar y editar a mano desde el primer arranque.
+    if (!cfg.load()) cfg.save();
+    if (a.width_set) cfg.width = a.width;
+    if (a.height_set) cfg.height = a.height;
+
+    unsigned flags = FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_HIGHDPI;
+    if (cfg.msaa > 0) flags |= FLAG_MSAA_4X_HINT;
+    if (cfg.vsync) flags |= FLAG_VSYNC_HINT;
+    SetConfigFlags(flags);
+    InitWindow(cfg.width, cfg.height, "su57-sim");
     // ESC no cierra la ventana: dentro del simulador vuelve al menu.
     SetExitKey(KEY_NULL);
+    SetTargetFPS(cfg.fps_limit);
+    if (cfg.fullscreen) ToggleFullscreen();
 
     su57::Simulator sim;
     su57::LoadingScreen loading;
     su57::Menu menu;
-    su57::Settings settings(sim);
+    su57::Settings settings(sim, cfg);
     su57::AppState state = su57::AppState::LOADING;
+    su57::apply_config(cfg, sim);
 
     // La carga hace trabajo de verdad. El terreno y el bosque son lo unico
     // que cuesta: tejer la malla y subirla a la GPU. Hacerlo aqui, con la
@@ -248,6 +273,8 @@ int main(int argc, char** argv) {
     }
 
     sim.logger.close();
+    cfg.save();
+    menu.unload();
     const double transcurrido = GetTime() - t0;
     menu.unload();               // la textura del jet vive en la GPU
     CloseWindow();

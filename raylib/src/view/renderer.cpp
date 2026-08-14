@@ -26,6 +26,7 @@ void FlightCamera::begin_3d() const {
                           / std::max(GetScreenHeight(), 1);
     rlSetMatrixProjection(MatrixPerspective(cam.fovy * DEG2RAD, aspect,
                                             NEAR_PLANE, far_plane));
+    (void)0;
 }
 
 void FlightCamera::end_3d() const { EndMode3D(); }
@@ -71,7 +72,14 @@ void FlightCamera::update(double dt, const Vec3& ac_pos, const Quat& ac_quat,
                           const Vec3& vel_ned) {
     const Mat3 C = quat_to_dcm(ac_quat);      // NED -> cuerpo
     if (!init_) { smooth_pos_ = ac_pos; init_ = true; }
-    cam.fovy = static_cast<float>(fov);
+
+    // El campo de vision se abre con la velocidad, filtrado para que sea un
+    // efecto que se SIENTE y no un cambio que se ve. La referencia es
+    // 200 m/s: por debajo no ensancha, y satura en +14 grados.
+    const double target = fov_effect
+        ? clampd((tas_ - 200.0) / 380.0, 0.0, 1.0) * 14.0 : 0.0;
+    fov_smooth_ += (target - fov_smooth_) * (1.0 - std::exp(-dt * 1.6));
+    cam.fovy = static_cast<float>(fov + fov_smooth_);
 
     // --- Sacudida ---------------------------------------------------------
     // Dos fuentes, ambas reales: la carga estructural bajo G y la vibracion

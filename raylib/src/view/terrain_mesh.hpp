@@ -76,6 +76,13 @@ public:
     // sombras y el relieve se aplana. Lo escribe el simulador desde el
     // entorno; el terreno solo lo obedece.
     double overcast = 0.0;
+    // Oclusion ambiental: un fondo de valle ve menos cielo que una cima, asi
+    // que recibe menos luz difusa. Es lo que impide que el relieve se vea
+    // plano cuando el sol esta alto y no hay sombras que lo modelen.
+    bool ambient_occlusion = true;
+    // Cuantizacion del color, en niveles por canal. Menos niveles dan el
+    // aspecto duro y bandeado de una paleta corta; 256 es color continuo.
+    int color_levels = 32;
 
     double cell_of(int level) const {
         return cell_base * static_cast<double>(1 << level);
@@ -101,6 +108,8 @@ private:
     std::array<Level, LEVELS_MAX> lv_;
     double key_hour_ = -1.0;
     double key_over_ = -1.0;
+    bool key_ao_ = true;
+    int key_lev_ = -1;
     int key_ring_ = -1;
     double key_cell_ = -1.0;
     bool key_tex_ = true, key_shade_ = true, key_haze_ = true;

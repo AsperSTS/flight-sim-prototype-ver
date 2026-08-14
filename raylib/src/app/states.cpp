@@ -25,6 +25,9 @@ void txt_right(int right, int y, const char* s, int size, Color c) {
 std::string fmt(const char* f, double a) {
     char b[128]; std::snprintf(b, sizeof(b), f, a); return b;
 }
+std::string fmt2(const char* f, int a, int b_) {
+    char b[128]; std::snprintf(b, sizeof(b), f, a, b_); return b;
+}
 
 // Regla horizontal, la separacion mas discreta del tema.
 void rule(int x0, int x1, int y, Color c) {
@@ -265,84 +268,179 @@ void Menu::draw(const WireMesh& jet, int w, int h) {
 }
 
 // ==========================================================================
+// Puente entre lo guardado y lo vivo.
+void apply_config(const Config& c, Simulator& sim) {
+    sim.terrain_mesh.levels = c.terrain_rings;
+    sim.terrain_mesh.cell_base = c.terrain_cell;
+    sim.terrain_mesh.texture = c.texture;
+    sim.terrain_mesh.shading = c.shading;
+    sim.terrain_mesh.haze = c.haze;
+    sim.terrain_mesh.ambient_occlusion = c.ambient_occlusion;
+    sim.terrain_mesh.color_levels = c.texture_bits;
+    sim.forest.enabled = c.forest;
+    sim.fx.clouds.enabled = c.clouds;
+
+    sim.units = ALL_UNITS[((c.units % 3) + 3) % 3];
+    sim.env.set_weather(c.weather);
+    sim.tod.hour = c.hour;
+    sim.dyn.g_tolerance = c.g_tolerance;
+
+    sim.panel_overlay = c.panel_overlay;
+    sim.panel_alpha = c.panel_alpha;
+    sim.hud.font_scale = c.font_scale;
+    sim.show_radar = c.show_radar;
+    sim.show_forces = c.show_forces;
+    sim.show_trail = c.show_trail;
+    sim.cam.fov_effect = c.fov_effect;
+}
+
+// ==========================================================================
 void Settings::build() {
     Simulator& s = sim_;
+    Config& c = cfg_;
+    // `w` reaplica y guarda. Cada fila lo llama al final, de modo que no hay
+    // forma de cambiar un ajuste y olvidarse de persistirlo.
+    auto w = [this] { apply_config(cfg_, sim_); persist(); };
+
+    groups_.push_back({"PANTALLA Y RENDIMIENTO", 0, 0});
+    rows_.push_back({
+        "RESOLUCION",
+        [&c] { return fmt2("%d x %d", c.width, c.height); },
+        [&c, w](int d) {
+            struct R { int w, h; };
+            static const R T[5] = {{1280, 720}, {1440, 900}, {1600, 900},
+                                   {1920, 1080}, {2560, 1440}};
+            int i = 0;
+            for (int k = 1; k < 5; ++k)
+                if (std::abs(T[k].w - c.width) < std::abs(T[i].w - c.width)) i = k;
+            const R r = T[wrap(i + d, 5)];
+            c.width = r.w; c.height = r.h;
+            SetWindowSize(c.width, c.height);
+            w();
+        },
+        "Se aplica al momento. La ventana se puede redimensionar a mano."});
 
     rows_.push_back({
-        "DISTANCIA DE VISION",
-        [&s] {
-            return fmt("%.0f km", s.terrain_mesh.view_distance() / 1000.0);
+        "PANTALLA COMPLETA",
+        [&c] { return std::string(c.fullscreen ? "SI" : "NO"); },
+        [&c, w](int) { c.fullscreen = !c.fullscreen; ToggleFullscreen(); w(); },
+        "Alterna entre ventana y pantalla completa."});
+
+    rows_.push_back({
+        "LIMITE DE FOTOGRAMAS",
+        [&c] {
+            return c.fps_limit == 0 ? std::string("SIN LIMITE")
+                                    : fmt("%.0f fps", c.fps_limit);
         },
-        [&s](int d) {
-            s.terrain_mesh.levels = static_cast<int>(clampd(
-                s.terrain_mesh.levels + d, TerrainMesh::LEVELS_MIN,
+        [&c, w](int d) {
+            static const double T[6] = {30, 60, 90, 120, 144, 0};
+            c.fps_limit = static_cast<int>(
+                T[wrap(nearest(T, c.fps_limit) + d, 6)]);
+            SetTargetFPS(c.fps_limit);
+            w();
+        },
+        "Menos fotogramas = menos calor y mas bateria en un portatil."});
+
+    rows_.push_back({
+        "SINCRONIA VERTICAL",
+        [&c] { return std::string(c.vsync ? "ACTIVA" : "DESACTIVADA"); },
+        [&c, w](int) { c.vsync = !c.vsync; w(); },
+        "Evita el desgarro de imagen. Se aplica al reiniciar."});
+
+    rows_.push_back({
+        "SUAVIZADO DE BORDES",
+        [&c] { return std::string(c.msaa > 0 ? "MSAA x4" : "SIN SUAVIZADO"); },
+        [&c, w](int) { c.msaa = c.msaa > 0 ? 0 : 4; w(); },
+        "Suaviza las lineas dentadas. Se aplica al reiniciar."});
+
+    rows_.push_back({
+        "NIVEL DE CALIDAD",
+        [&c] {
+            static const char* N[4] = {"BAJO", "MEDIO", "ALTO", "ULTRA"};
+            return std::string(N[((c.quality % 4) + 4) % 4]);
+        },
+        [&c, w](int d) { c.quality = wrap(c.quality + d, 4); c.apply_quality(); w(); },
+        "Preajuste: escribe de golpe distancia, detalle, bosque y texturas."});
+
+    groups_.push_back({"MUNDO", static_cast<int>(rows_.size()), 0});
+    rows_.push_back({
+        "DISTANCIA DE VISION",
+        [&s] { return fmt("%.0f km", s.terrain_mesh.view_distance() / 1000.0); },
+        [&c, w](int d) {
+            c.terrain_rings = static_cast<int>(clampd(
+                c.terrain_rings + d, TerrainMesh::LEVELS_MIN,
                 TerrainMesh::LEVELS_MAX));
+            w();
         },
         "Cada paso DUPLICA el alcance sin costar mas triangulos."});
 
     rows_.push_back({
         "DETALLE CERCANO",
-        [&s] { return fmt("%.0f m por celda", s.terrain_mesh.cell_base); },
-        [&s](int d) {
+        [&c] { return fmt("%.0f m por celda", c.terrain_cell); },
+        [&c, w](int d) {
             static const double T[4] = {25.0, 40.0, 60.0, 90.0};
-            s.terrain_mesh.cell_base =
-                T[wrap(nearest(T, s.terrain_mesh.cell_base) + d, 4)];
+            c.terrain_cell = T[wrap(nearest(T, c.terrain_cell) + d, 4)];
+            w();
         },
         "Celda mas pequena = mas detalle y mas sensacion de velocidad."});
 
     rows_.push_back({
+        "PROFUNDIDAD DE TEXTURA",
+        [&c] { return fmt("%.0f niveles de color", c.texture_bits); },
+        [&c, w](int d) {
+            static const double T[4] = {16, 32, 64, 256};
+            c.texture_bits = static_cast<int>(
+                T[wrap(nearest(T, c.texture_bits) + d, 4)]);
+            w();
+        },
+        "Cuantiza el color del terreno. Menos niveles = aspecto mas duro."});
+
+    rows_.push_back({
+        "OCLUSION AMBIENTAL",
+        [&c] { return std::string(c.ambient_occlusion ? "ACTIVA" : "SIN OCLUSION"); },
+        [&c, w](int) { c.ambient_occlusion = !c.ambient_occlusion; w(); },
+        "Oscurece valles y grietas: el relieve deja de verse plano."});
+
+    rows_.push_back({
         "VEGETACION",
-        [&s] { return std::string(s.forest.enabled ? "PINOS" : "SIN ARBOLES"); },
-        [&s](int) { s.forest.enabled = !s.forest.enabled; },
+        [&c] { return std::string(c.forest ? "PINOS" : "SIN ARBOLES"); },
+        [&c, w](int) { c.forest = !c.forest; w(); },
         "Bosque procedural: se genera a partir de la posicion, no se guarda."});
 
     rows_.push_back({
         "TEXTURA PROCEDURAL",
-        [&s] { return std::string(s.terrain_mesh.texture ? "ACTIVA"
-                                                         : "COLOR PLANO"); },
-        [&s](int) { s.terrain_mesh.texture = !s.terrain_mesh.texture; },
+        [&c] { return std::string(c.texture ? "ACTIVA" : "COLOR PLANO"); },
+        [&c, w](int) { c.texture = !c.texture; w(); },
         "Color por altura, pendiente, ruido y orientacion."});
 
     rows_.push_back({
         "SOMBREADO",
-        [&s] { return std::string(s.terrain_mesh.shading ? "ACTIVO" : "PLANO"); },
-        [&s](int) { s.terrain_mesh.shading = !s.terrain_mesh.shading; },
+        [&c] { return std::string(c.shading ? "ACTIVO" : "PLANO"); },
+        [&c, w](int) { c.shading = !c.shading; w(); },
         "Luz difusa del sol y oclusion ambiental por cara."});
 
     rows_.push_back({
         "BRUMA DE DISTANCIA",
-        [&s] { return std::string(s.terrain_mesh.haze ? "ACTIVA" : "SIN BRUMA"); },
-        [&s](int) { s.terrain_mesh.haze = !s.terrain_mesh.haze; },
+        [&c] { return std::string(c.haze ? "ACTIVA" : "SIN BRUMA"); },
+        [&c, w](int) { c.haze = !c.haze; w(); },
         "Perspectiva aerea: lo lejano tiende al color del cielo."});
 
     rows_.push_back({
         "NUBES",
-        [&s] { return std::string(s.fx.clouds.enabled ? "VISIBLES" : "OCULTAS"); },
-        [&s](int) { s.fx.clouds.enabled = !s.fx.clouds.enabled; },
+        [&c] { return std::string(c.clouds ? "VISIBLES" : "OCULTAS"); },
+        [&c, w](int) { c.clouds = !c.clouds; w(); },
         "Van con el aire: ensenan hacia donde sopla. Apagadas por defecto."});
-
-    rows_.push_back({
-        "UNIDADES",
-        [&s] { return std::string(s.units->name); },
-        [&s](int d) {
-            int i = 0;
-            for (int k = 0; k < 3; ++k)
-                if (ALL_UNITS[k] == s.units) i = k;
-            s.units = ALL_UNITS[wrap(i + d, 3)];
-        },
-        "Metrico (km/h), aeronautico (nudos y pies) o imperial."});
 
     rows_.push_back({
         "METEOROLOGIA",
         [&s] { return std::string(s.env.weather_name()); },
-        [&s](int d) { s.env.set_weather(wrap(s.env.weather + d, 5)); },
-        "Cambia viento, turbulencia y densidad del aire."});
+        [&c, w](int d) { c.weather = wrap(c.weather + d, 5); w(); },
+        "Cambia viento, turbulencia, nubes y densidad del aire."});
 
     rows_.push_back({
         "HORA DEL DIA",
         [&s] { return s.tod.preset_name(); },
-        [&s](int d) {
-            // Salta entre tramos con nombre, no hora a hora
+        [&c, &s, w](int d) {
             int best = 0;
             double bd = 99.0;
             for (int k = 0; k < static_cast<int>(TimeOfDay::PRESETS.size()); ++k) {
@@ -350,54 +448,116 @@ void Settings::build() {
                 const double dd = std::min(raw, 24.0 - raw);
                 if (dd < bd) { bd = dd; best = k; }
             }
-            s.tod.set_preset(best + d);
+            const int n = static_cast<int>(TimeOfDay::PRESETS.size());
+            c.hour = TimeOfDay::PRESETS[wrap(best + d, n)].hour;
+            w();
         },
         "El sol se calcula con astronomia real: latitud, fecha y hora."});
 
+    groups_.push_back({"INTERFAZ", static_cast<int>(rows_.size()), 0});
     rows_.push_back({
-        "AVANCE DEL RELOJ",
-        [&s] {
-            return s.tod.rate == 0.0 ? std::string("PARADO")
-                                     : fmt("x%.0f REAL", s.tod.rate * 3600.0);
-        },
-        [&s](int d) {
-            static const double T[4] = {0.0, 0.05, 0.25, 1.0};
-            s.tod.rate = T[wrap(nearest(T, s.tod.rate) + d, 4)];
-        },
-        "Deja correr el tiempo para ver amanecer o anochecer."});
+        "PANEL DE DATOS",
+        [&c] { return std::string(c.panel_overlay ? "SUPERPUESTO"
+                                                  : "PARTE LA VISTA"); },
+        [&c, w](int) { c.panel_overlay = !c.panel_overlay; w(); },
+        "Superpuesto deja el simulador a pantalla completa detras."});
 
     rows_.push_back({
-        "TOLERANCIA A LA G",
-        [&s] {
-            const double g = s.dyn.g_tolerance;
-            if (g < 1.25) return std::string("REAL");
-            if (g < 1.75) return std::string("ENTRENADO");
-            if (g < 2.5) return std::string("TRAJE ANTI-G");
-            return std::string("ACROBACIA");
+        "OPACIDAD DEL PANEL",
+        [&c] { return fmt("%.0f %%", c.panel_alpha * 100.0); },
+        [&c, w](int d) {
+            static const double T[5] = {0.30, 0.50, 0.70, 0.85, 1.0};
+            c.panel_alpha = T[wrap(nearest(T, c.panel_alpha) + d, 5)];
+            w();
         },
-        [&s](int d) {
-            static const double T[4] = {1.0, 1.5, 2.0, 3.0};
-            s.dyn.g_tolerance = T[wrap(nearest(T, s.dyn.g_tolerance) + d, 4)];
+        "Con el panel superpuesto, cuanto deja ver del mundo de detras."});
+
+    rows_.push_back({
+        "TAMANO DE LETRA",
+        [&c] { return fmt("+%.0f px", c.font_scale); },
+        [&c, w](int d) {
+            c.font_scale = static_cast<int>(clampd(c.font_scale + d, 0, 8));
+            w();
         },
-        "Cuanto aguanta el piloto antes de perder la vision."});
+        "Agranda todo el texto del HUD y del panel."});
+
+    rows_.push_back({
+        "UNIDADES",
+        [&s] { return std::string(s.units->name); },
+        [&c, w](int d) { c.units = wrap(c.units + d, 3); w(); },
+        "Metrico (km/h), aeronautico (nudos y pies) o imperial."});
+
+    rows_.push_back({
+        "RADAR",
+        [&c] { return std::string(c.show_radar ? "VISIBLE" : "OCULTO"); },
+        [&c, w](int) { c.show_radar = !c.show_radar; w(); },
+        "Radar de situacion abajo a la izquierda. Tecla F2."});
 
     rows_.push_back({
         "VECTORES DE FUERZA",
-        [&s] { return std::string(s.show_forces ? "VISIBLES" : "OCULTOS"); },
-        [&s](int) { s.show_forces = !s.show_forces; },
+        [&c] { return std::string(c.show_forces ? "VISIBLES" : "OCULTOS"); },
+        [&c, w](int) { c.show_forces = !c.show_forces; w(); },
         "Las flechas de sustentacion, resistencia, empuje y peso. Tecla H."});
 
     rows_.push_back({
         "TRAZA DE TRAYECTORIA",
-        [&s] { return std::string(s.show_trail ? "VISIBLE" : "OCULTA"); },
-        [&s](int) { s.show_trail = !s.show_trail; },
+        [&c] { return std::string(c.show_trail ? "VISIBLE" : "OCULTA"); },
+        [&c, w](int) { c.show_trail = !c.show_trail; w(); },
         "La estela del camino recorrido. Tecla J."});
 
+    groups_.push_back({"PILOTO", static_cast<int>(rows_.size()), 0});
     rows_.push_back({
-        "CAMPO DE VIENTO",
-        [&s] { return std::string(s.show_wind_field ? "VISIBLE" : "OCULTO"); },
-        [&s](int) { s.show_wind_field = !s.show_wind_field; },
-        "Rejilla de flechas con la direccion del aire. Tecla F7."});
+        "CAMPO DE VISION DINAMICO",
+        [&c] { return std::string(c.fov_effect ? "ACTIVO" : "FIJO"); },
+        [&c, w](int) { c.fov_effect = !c.fov_effect; w(); },
+        "El campo de vision se abre con la velocidad: se siente el empuje."});
+
+    rows_.push_back({
+        "TOLERANCIA A LA G",
+        [&c] {
+            if (c.g_tolerance < 1.25) return std::string("REAL");
+            if (c.g_tolerance < 1.75) return std::string("ENTRENADO");
+            if (c.g_tolerance < 2.5) return std::string("TRAJE ANTI-G");
+            return std::string("ACROBACIA");
+        },
+        [&c, w](int d) {
+            static const double T[4] = {1.0, 1.5, 2.0, 3.0};
+            c.g_tolerance = T[wrap(nearest(T, c.g_tolerance) + d, 4)];
+            w();
+        },
+        "Cuanto aguanta el piloto antes de perder la vision."});
+
+    // Cierra el ultimo indice de cada grupo
+    for (std::size_t g = 0; g < groups_.size(); ++g)
+        groups_[g].last = (g + 1 < groups_.size())
+                          ? groups_[g + 1].first - 1
+                          : static_cast<int>(rows_.size()) - 1;
+}
+
+// --------------------------------------------------------------------------
+namespace {
+// Geometria de la lista. Se calcula igual al dibujar y al pulsar, para que
+// el rectangulo que se ve y el que responde al raton sean SIEMPRE el mismo.
+// Si se calcularan por separado, el foco acabaria una fila por encima del
+// sitio donde el usuario cree que esta pulsando.
+constexpr int SET_ROW_H = 34;
+constexpr int SET_W = 860;
+constexpr int SET_TOP = 146;
+constexpr int SET_GROUP_H = 42;   // hueco reservado al titulo de grupo
+}  // namespace
+
+// Cada grupo se cobra su hueco ANTES de su primera fila. Contar cuantos
+// grupos empiezan en la fila `i` o antes da el desplazamiento acumulado, y
+// asi el titulo cae en espacio propio en vez de encima de la fila anterior.
+Rectangle Settings::row_rect(int i, int w) const {
+    int headers = 0;
+    for (const Group& g : groups_)
+        if (g.first <= i) ++headers;
+    const int x = w / 2 - SET_W / 2;
+    const int y = SET_TOP - scroll_ + i * (SET_ROW_H + 3)
+                  + headers * SET_GROUP_H;
+    return Rectangle{static_cast<float>(x), static_cast<float>(y),
+                     static_cast<float>(SET_W), static_cast<float>(SET_ROW_H)};
 }
 
 void Settings::handle_keys() {
@@ -409,41 +569,96 @@ void Settings::handle_keys() {
         rows_[sel].cycle(+1);
     if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A)) rows_[sel].cycle(-1);
     if (IsKeyPressed(KEY_ESCAPE)) close = true;
+
+    // --- Raton ------------------------------------------------------------
+    const int w = GetScreenWidth(), h = GetScreenHeight();
+    const Vector2 m = GetMousePosition();
+    for (int i = 0; i < n; ++i) {
+        if (!CheckCollisionPointRec(m, row_rect(i, w)))
+            continue;
+        sel = i;   // el foco sigue al raton, como en cualquier lista
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) rows_[i].cycle(+1);
+        if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) rows_[i].cycle(-1);
+        break;
+    }
+    const float wheel = GetMouseWheelMove();
+    if (wheel != 0.0f) scroll_ -= static_cast<int>(wheel * 42.0f);
+
+    // La lista se desplaza sola para que la fila activa nunca quede fuera
+    const Rectangle r = row_rect(sel, w);
+    if (r.y < SET_TOP) scroll_ -= static_cast<int>(SET_TOP - r.y);
+    if (r.y + r.height > h - 96.0f)
+        scroll_ += static_cast<int>(r.y + r.height - (h - 96.0f));
+    const int total = n * (SET_ROW_H + 3)
+                      + static_cast<int>(groups_.size()) * SET_GROUP_H;
+    scroll_ = static_cast<int>(clampd(scroll_, 0,
+                                      std::max(0, total - (h - 250))));
 }
 
 void Settings::draw(int w, int h) const {
     const int cx = w / 2;
-    DrawRectangle(0, 0, w, 4, theme::PHOS);
-    txt_center(cx, 40, "AJUSTES", 34, theme::PHOS);
-    txt_center(cx, 82, "TODO SE PUEDE CAMBIAR TAMBIEN EN VUELO", 11,
+    // Isla de fondo: separa la pantalla de ajustes de lo que haya detras.
+    DrawRectangle(cx - SET_W / 2 - 26, 0, SET_W + 52, h,
+                  Color{6, 9, 7, 246});
+    DrawRectangle(cx - SET_W / 2 - 26, 0, 2, h, theme::PHOS_LOW);
+    DrawRectangle(cx + SET_W / 2 + 24, 0, 2, h, theme::PHOS_LOW);
+
+    DrawRectangle(0, 0, w, 5, theme::PHOS);
+    txt_center(cx, 42, "AJUSTES", 42, theme::PHOS);
+    txt_center(cx, 92, "SE GUARDAN SOLOS EN su57-ajustes.json", 14,
                theme::PHOS_MID);
-    rule(cx - 330, cx + 330, 104, theme::PHOS_LOW);
+    rule(cx - SET_W / 2, cx + SET_W / 2, 122, theme::PHOS_LOW);
 
-    int y = 128;
+    // Recorte: las filas que se salen por arriba o por abajo no deben pisar
+    // ni la cabecera ni el pie.
+    BeginScissorMode(0, 136, w, h - 226);
+    const Vector2 m = GetMousePosition();
     for (int i = 0; i < static_cast<int>(rows_.size()); ++i) {
+        const Rectangle r = row_rect(i, w);
+        if (r.y + r.height < 130.0f || r.y > static_cast<float>(h)) continue;
         const bool act = (i == sel);
-        const int bw = 660, bh = 30, x = cx - bw / 2;
-        if (act) {
-            DrawRectangle(x, y, bw, bh, theme::INK_HI);
-            DrawRectangle(x, y, 4, bh, theme::PHOS);
+        const bool hover = CheckCollisionPointRec(m, r);
+
+        // Titulo del grupo que abre esta fila, en el hueco que `row_rect` ya
+        // le ha reservado justo encima.
+        for (const Group& g : groups_) {
+            if (g.first != i) continue;
+            const int gy = static_cast<int>(r.y) - SET_GROUP_H + 10;
+            txt(static_cast<int>(r.x) + 4, gy, g.title, 17, theme::AMBER);
+            rule(static_cast<int>(r.x) + 4 + MeasureText(g.title, 17) + 14,
+                 static_cast<int>(r.x + r.width), gy + 9, theme::AMBER_DIM);
         }
-        txt(x + 18, y + 8, rows_[i].label, 13,
-            act ? theme::BONE : theme::STEEL);
+
+        if (act || hover) {
+            DrawRectangleRec(r, act ? theme::INK_HI : theme::INK);
+            DrawRectangle(static_cast<int>(r.x), static_cast<int>(r.y), 5,
+                          static_cast<int>(r.height),
+                          act ? theme::PHOS : theme::PHOS_DIM);
+        }
+        txt(static_cast<int>(r.x) + 22, static_cast<int>(r.y) + 9,
+            rows_[i].label, 16, act ? theme::BONE : theme::STEEL);
         const std::string v = rows_[i].value();
-        txt_right(x + bw - 18, y + 7, v.c_str(), 15,
+        txt_right(static_cast<int>(r.x + r.width) - 22,
+                  static_cast<int>(r.y) + 8, v.c_str(), 18,
                   act ? theme::PHOS : theme::CYAN_DIM);
-        y += bh + 2;
+        // Flechas de que la fila es ciclable, solo en la activa
+        if (act) {
+            txt(static_cast<int>(r.x + r.width) - 14,
+                static_cast<int>(r.y) + 9, ">", 16, theme::PHOS_DIM);
+            txt_right(static_cast<int>(r.x) + 18, static_cast<int>(r.y) + 9,
+                      "<", 16, theme::PHOS_DIM);
+        }
     }
+    EndScissorMode();
 
-    // Ayuda de la fila activa: una linea, siempre en el mismo sitio, para
-    // que la vista no tenga que buscarla.
-    y += 14;
-    rule(cx - 330, cx + 330, y, theme::PHOS_LOW);
-    txt_center(cx, y + 12, rows_[sel].help, 12, theme::PHOS_DIM);
-
-    txt_center(cx, h - 34,
-               "FLECHAS  MOVER Y CAMBIAR      ESC  VOLVER", 11,
-               theme::STEEL_DIM);
+    // Pie fijo: ayuda de la fila activa, siempre en el mismo sitio.
+    DrawRectangle(0, h - 90, w, 90, Color{6, 9, 7, 252});
+    rule(cx - SET_W / 2, cx + SET_W / 2, h - 88, theme::PHOS_LOW);
+    txt_center(cx, h - 72, rows_[sel].help, 15, theme::PHOS_DIM);
+    txt_center(cx, h - 40,
+               "FLECHAS  MOVER Y CAMBIAR   ·   RATON  CLIC IZQ / DER   ·   "
+               "RUEDA  DESPLAZAR   ·   ESC  VOLVER",
+               13, theme::STEEL);
 }
 
 }  // namespace su57

@@ -24,8 +24,19 @@ class Simulator;   // el HUD lee del simulador, nunca lo modifica
 class Hud {
 public:
     static constexpr int PANEL_W = 356;
+    // El panel crece con la letra: si no, el texto ampliado se saldria por
+    // el borde derecho justo donde estan los numeros.
+    int panel_w() const { return PANEL_W + font_scale * 16; }
 
     int page = 0;    // 0 fuerzas, 1 aero, 2 energia, 3 sistemas
+    // Puntos que se suman a CADA tamano de texto. El panel se diseno con una
+    // tipografia de 9 a 13 px, que en una pantalla de 1600 de ancho se lee
+    // justo; en una Retina grande, no. Sumar en vez de multiplicar mantiene
+    // la jerarquia entre titulos y datos.
+    int font_scale = 3;
+    // El panel se puede quitar entero (tecla TAB) para volar a pantalla
+    // completa sin nada delante.
+    bool show_panel = true;
 
     void draw(const Simulator& sim, int screen_w, int screen_h);
 

@@ -13,13 +13,19 @@
 namespace su57 {
 namespace {
 
-constexpr int W = Hud::PANEL_W;
+// Ancho del panel y desplazamiento de tamano de letra, fijados al empezar
+// cada cuadro desde el Hud. Son de archivo y no parametros porque los usan
+// las tres docenas de primitivas de dibujo de abajo, y pasarlos a mano por
+// todas seria ruido sin informacion.
+int W = Hud::PANEL_W;
+int g_fs = 0;
 
+int mt(const char* s, int size) { return MeasureText(s, size + g_fs); }
 void txt(int x, int y, const char* s, int size, Color c) {
-    DrawText(s, x, y, size, c);
+    DrawText(s, x, y, size + g_fs, c);
 }
 void txt_right(int right, int y, const char* s, int size, Color c) {
-    DrawText(s, right - MeasureText(s, size), y, size, c);
+    DrawText(s, right - mt(s, size), y, size + g_fs, c);
 }
 std::string f1(const char* fmt, double a) {
     char b[96]; std::snprintf(b, sizeof(b), fmt, a); return b;
@@ -58,11 +64,11 @@ int Hud::vec_row(int y, Color c, const char* label, const char* value,
 int Hud::section(int y, const char* num, const char* title) {
     // Bloque invertido: la marca visual mas fuerte del panel, y por eso solo
     // la llevan los encabezados de seccion.
-    const int tw = MeasureText(num, 12) + 8;
+    const int tw = mt(num, 12) + 8;
     DrawRectangle(16, y, tw, 15, theme::PHOS);
     txt(20, y + 1, num, 12, theme::VOID_);
     txt(16 + tw + 6, y + 1, title, 12, theme::PHOS);
-    const int lx = 16 + tw + 6 + MeasureText(title, 12) + 6;
+    const int lx = 16 + tw + 6 + mt(title, 12) + 6;
     DrawRectangle(lx, y + 7, W - 20 - lx, 1, theme::PHOS_LOW);
     return y + 20;
 }
@@ -369,13 +375,18 @@ void Hud::alerts(const Telemetry& t, int h) {
 
 void Hud::panel(const Simulator& sim, int h) {
     const Telemetry& t = sim.dyn.tel;
-    DrawRectangle(0, 0, W, h, theme::INK);
+    // Superpuesto, el panel deja ver el mundo detras; partiendo la vista es
+    // opaco, porque ahi no hay nada detras que ver.
+    const unsigned char a = sim.panel_overlay
+        ? static_cast<unsigned char>(clampd(sim.panel_alpha * 255.0, 0, 255))
+        : 255;
+    DrawRectangle(0, 0, W, h, theme::with_alpha(theme::INK, a));
     DrawRectangle(W - 1, 0, 2, h, theme::PHOS_DIM);
 
     // Cabecera
     DrawRectangle(0, 0, W, 26, theme::PHOS);
     txt(14, 4, "SUKHOI 57", 18, theme::VOID_);
-    txt(14 + MeasureText("SUKHOI 57", 18) + 8, 9, "FELON", 11, theme::VOID_);
+    txt(14 + mt("SUKHOI 57", 18) + 8, 9, "FELON", 11, theme::VOID_);
     const char* st = t.crashed ? "AVERIA" : (t.on_ground ? "TIERRA" : "EN VUELO");
     txt_right(W - 14, 7, st, 13, theme::VOID_);
     txt(14, 30, "SISTEMA DE ANALISIS DE DINAMICA DE VUELO", 9, theme::PHOS_MID);
@@ -387,7 +398,7 @@ void Hud::panel(const Simulator& sim, int h) {
     int x = 14, y = 50;
     for (int i = 0; i < 4; ++i) {
         const bool act = (i == page);
-        const int tw = MeasureText(PAGES[i], 10) + 10;
+        const int tw = mt(PAGES[i], 10) + 10;
         DrawRectangle(x, y, tw, 15, act ? theme::PHOS : theme::INK_HI);
         if (!act) DrawRectangleLines(x, y, tw, 15, theme::PHOS_LOW);
         txt(x + 5, y + 2, PAGES[i], 10, act ? theme::VOID_ : theme::STEEL);
@@ -467,20 +478,20 @@ void tape(float x, float cy, double value, double step, const char* unit,
         if (major) {
             const std::string s = f1("%.0f", v);
             const float lx = left ? x + 14.0f
-                                  : x - 14.0f - MeasureText(s.c_str(), 10);
+                                  : x - 14.0f - mt(s.c_str(), 10);
             txt(static_cast<int>(lx), static_cast<int>(py) - 5, s.c_str(), 10,
                 theme::PHOS_MID);
         }
     }
     // Ventana del valor actual: bloque invertido, la lectura primaria
     const std::string val = f1("%5.0f", value);
-    const float bw = MeasureText(val.c_str(), 14) + 12.0f, bh = 19.0f;
+    const float bw = mt(val.c_str(), 14) + 12.0f, bh = 19.0f;
     const float bx = left ? x - bw - 5.0f : x + 5.0f;
     DrawRectangle(static_cast<int>(bx), static_cast<int>(cy - bh * 0.5f),
                   static_cast<int>(bw), static_cast<int>(bh), theme::PHOS);
     txt(static_cast<int>(bx) + 6, static_cast<int>(cy - bh * 0.5f) + 3,
         val.c_str(), 14, theme::VOID_);
-    txt(static_cast<int>(bx + bw * 0.5f - MeasureText(unit, 10) * 0.5f),
+    txt(static_cast<int>(bx + bw * 0.5f - mt(unit, 10) * 0.5f),
         static_cast<int>(cy + bh), unit, 10, theme::PHOS_MID);
 }
 
@@ -501,7 +512,7 @@ void heading_tape(double yaw, Rectangle view) {
         if (big) {
             const int deg = ((static_cast<int>(hh) % 360) + 360) % 360;
             const std::string s = f1("%03.0f", static_cast<double>(deg));
-            txt(static_cast<int>(px - MeasureText(s.c_str(), 10) * 0.5f),
+            txt(static_cast<int>(px - mt(s.c_str(), 10) * 0.5f),
                 static_cast<int>(y0) - 8, s.c_str(), 10, theme::PHOS_MID);
         }
     }
@@ -509,7 +520,7 @@ void heading_tape(double yaw, Rectangle view) {
     DrawTriangle(Vector2{cx, y0 + 13.0f}, Vector2{cx - 6.0f, y0 + 22.0f},
                  Vector2{cx + 6.0f, y0 + 22.0f}, theme::PHOS);
     const std::string box = f1("%03.0f", hdg);
-    const float bw = MeasureText(box.c_str(), 14);
+    const float bw = mt(box.c_str(), 14);
     DrawRectangle(static_cast<int>(cx - bw * 0.5f) - 5,
                   static_cast<int>(y0) + 23, static_cast<int>(bw) + 10, 17,
                   theme::PHOS);
@@ -783,11 +794,11 @@ void Hud::cockpit_panel(const Simulator& sim, Rectangle view) {
                     const char* unit, Color col) {
         const float cw = BW / 4.0f;
         const float mid = x0 + cw * k + cw * 0.5f;
-        txt(static_cast<int>(mid - MeasureText(label, 10) * 0.5f),
+        txt(static_cast<int>(mid - mt(label, 10) * 0.5f),
             static_cast<int>(y0) + 6, label, 10, theme::PHOS_DIM);
-        txt(static_cast<int>(mid - MeasureText(value, 26) * 0.5f),
+        txt(static_cast<int>(mid - mt(value, 26) * 0.5f),
             static_cast<int>(y0) + 19, value, 26, col);
-        txt(static_cast<int>(mid - MeasureText(unit, 10) * 0.5f),
+        txt(static_cast<int>(mid - mt(unit, 10) * 0.5f),
             static_cast<int>(y0 + BH) - 15, unit, 10, theme::STEEL);
     };
 
@@ -827,13 +838,13 @@ void Hud::cockpit_panel(const Simulator& sim, Rectangle view) {
     const bool ab = sim.controls.afterburner && t.ab > 0.02;
     const std::string gas = f1("GAS %3.0f%%", sim.controls.throttle * 100.0)
                             + (ab ? "  ///AB///" : "");
-    txt(static_cast<int>(cx - MeasureText(gas.c_str(), 14) * 0.5f),
+    txt(static_cast<int>(cx - mt(gas.c_str(), 14) * 0.5f),
         static_cast<int>(bot) - 112, gas.c_str(), 14,
         ab ? theme::RED_ : theme::PHOS);
     const std::string cam_lbl =
         std::string("[") + FlightCamera::NAMES[sim.cam.mode] + "]   F1 AYUDA";
     txt(static_cast<int>(view.x + view.width - 20.0f)
-            - MeasureText(cam_lbl.c_str(), 10),
+            - mt(cam_lbl.c_str(), 10),
         static_cast<int>(bot) - 112, cam_lbl.c_str(), 10, theme::PHOS_DIM);
 
     // --- Armamento ---------------------------------------------------------
@@ -849,11 +860,11 @@ void Hud::cockpit_panel(const Simulator& sim, Rectangle view) {
     if (w.firing) {
         // Destello de boca: solo mientras el arma dispara de verdad
         const std::string f = "///DISPARANDO///";
-        txt(static_cast<int>(cx - MeasureText(f.c_str(), 12) * 0.5f),
+        txt(static_cast<int>(cx - mt(f.c_str(), 12) * 0.5f),
             static_cast<int>(bot) - 130, f.c_str(), 12, theme::RED_);
     }
     if (w.event_t > 0.0)
-        txt(static_cast<int>(cx - MeasureText(w.last_event.c_str(), 13) * 0.5f),
+        txt(static_cast<int>(cx - mt(w.last_event.c_str(), 13) * 0.5f),
             static_cast<int>(view.y) + 118, w.last_event.c_str(), 13,
             theme::AMBER);
 }
@@ -885,10 +896,17 @@ void Hud::gloc_overlay(const Telemetry& t, Rectangle view) {
 
 // --------------------------------------------------------------------------
 void Hud::draw(const Simulator& sim, int screen_w, int screen_h) {
-    panel(sim, screen_h);
+    // Se fijan una vez por cuadro y valen para todo el dibujo del panel.
+    g_fs = font_scale;
+    W = panel_w();
 
-    const Rectangle view{static_cast<float>(PANEL_W), 0.0f,
-                         static_cast<float>(screen_w - PANEL_W),
+    if (show_panel) panel(sim, screen_h);
+
+    // Superpuesto, la simbologia usa la pantalla ENTERA y el panel flota
+    // encima; partiendo la vista, empieza donde acaba el panel.
+    const float x0 = (sim.panel_overlay || !show_panel)
+                     ? 0.0f : static_cast<float>(W);
+    const Rectangle view{x0, 0.0f, static_cast<float>(screen_w) - x0,
                          static_cast<float>(screen_h)};
     // El recorte evita que la simbologia invada el panel: la escalera se
     // extiende 26 grados a cada lado y a alabeos altos se sale de la ventana.
@@ -906,7 +924,7 @@ void Hud::draw(const Simulator& sim, int screen_w, int screen_h) {
     const bool hover = CheckCollisionPointRec(GetMousePosition(), b);
     DrawRectangleRec(b, hover ? theme::PHOS : theme::INK);
     DrawRectangleLinesEx(b, 1, hover ? theme::PHOS : theme::PHOS_DIM);
-    txt(static_cast<int>(b.x + b.width * 0.5f) - MeasureText("AJUSTES  O", 11) / 2,
+    txt(static_cast<int>(b.x + b.width * 0.5f) - mt("AJUSTES  O", 11) / 2,
         static_cast<int>(b.y) + 7, "AJUSTES  O", 11,
         hover ? theme::VOID_ : theme::PHOS_MID);
 

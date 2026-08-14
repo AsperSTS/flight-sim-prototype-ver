@@ -101,12 +101,20 @@ public:
     // velocidad, y la camara es donde el piloto la sentiria.
     void set_shake(double nz, double qbar) { shake_nz_ = nz; shake_q_ = qbar; }
 
+    // Campo de vision dinamico. Al acelerar, el encuadre se abre unos grados
+    // y todo lo periferico barre mas deprisa. Es el truco con el que un
+    // videojuego transmite velocidad sin cambiarla: la sensacion de rapidez
+    // viene del flujo optico en la periferia, no del numero del velocimetro.
+    bool fov_effect = true;
+    void set_speed(double tas) { tas_ = tas; }
+
 private:
     Vec3 smooth_pos_{0.0};
     bool init_ = false;
     Vec3 flyby_{0.0};
     bool has_flyby_ = false;
     double shake_nz_ = 1.0, shake_q_ = 0.0, shake_t_ = 0.0;
+    double tas_ = 0.0, fov_smooth_ = 0.0;
 
     void look_at(const Vec3& eye, const Vec3& target, const Vec3& up_hint);
 };
