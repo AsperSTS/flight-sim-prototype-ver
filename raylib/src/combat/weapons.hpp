@@ -27,7 +27,7 @@ class FlightDynamics;
 // otro modulo, y ni las armas ni el HUD tendran que cambiar.
 struct Contact {
     double north, east, altitude;
-    enum Kind { WAYPOINT, GROUND, NEUTRAL, HOSTILE } kind;
+    enum Kind { WAYPOINT, GROUND, NEUTRAL, HOSTILE, AIRFIELD, CARRIER } kind;
     std::string label;
 
     Vec3 pos_ned() const { return Vec3{north, east, -altitude}; }

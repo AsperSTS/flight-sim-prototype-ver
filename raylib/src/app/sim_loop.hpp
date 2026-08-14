@@ -20,8 +20,10 @@
 #include "view/renderer.hpp"
 #include "view/scenery.hpp"
 #include "view/sky.hpp"
+#include "view/airfields.hpp"
 #include "view/terrain_mesh.hpp"
 #include "view/weather_fx.hpp"
+#include "view/worldmap.hpp"
 #include "vehicles/su57_mesh.hpp"
 
 namespace su57 {
@@ -53,6 +55,8 @@ public:
     std::vector<Contact> contacts;
     Radar radar;
     WeatherFX fx;
+    Airfields airfields;
+    WorldMap map;
     bool show_radar = true;
 
     const UnitSystem* units = &METRICO;   // km/h por defecto

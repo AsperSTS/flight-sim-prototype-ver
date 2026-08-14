@@ -64,6 +64,9 @@ public:
     void update(double dt);
     void handle_keys();
     void draw(const WireMesh& jet, int w, int h);
+    // Igual que en los ajustes: el rectangulo que se ve y el que responde al
+    // raton salen de la misma funcion.
+    Rectangle item_rect(int i, int w, int h) const;
     // Hay que llamarla ANTES de cerrar la ventana: la textura vive en la
     // GPU y liberarla sin contexto de OpenGL es un error.
     void unload();

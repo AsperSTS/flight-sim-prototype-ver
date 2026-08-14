@@ -9,9 +9,16 @@ namespace su57 {
 
 Simulator::Simulator()
     : dyn(env), terrain_mesh(env.terrain), forest(env.terrain),
+      airfields(env.terrain),
       mesh_air(build_su57()), mesh_gear(build_gear()) {
     env.set_weather(0);          // cielo despejado por defecto
     contacts = world_contacts(env.terrain);
+    // Las pistas son puntos de interes del mapa igual que el portaaviones:
+    // se anaden a la misma lista para que radar y mapa las vean sin saber
+    // que existe un modulo de aerodromos.
+    for (const Airfield& f : airfields.all())
+        contacts.push_back(Contact{f.north, f.east, f.elevation,
+                                   Contact::AIRFIELD, f.name});
     start(false);
 }
 
@@ -163,7 +170,11 @@ void Simulator::key_events() {
         show_radar = !show_radar;
         notify(show_radar ? "RADAR ON" : "RADAR OFF");
     }
-    if (IsKeyPressed(KEY_M)) weapons.launch_missile(dyn);
+    if (IsKeyPressed(KEY_M)) map.toggle();
+    // El misil se suelta con SHIFT+ENTRAR: la M ahora despliega el mapa, y
+    // un lanzamiento no puede compartir tecla con nada que se pulse a menudo.
+    if (IsKeyPressed(KEY_ENTER) && IsKeyDown(KEY_LEFT_SHIFT))
+        weapons.launch_missile(dyn);
     if (IsKeyPressed(KEY_L)) { weapons.reload(); notify("ARMAMENTO REPUESTO"); }
     if (IsKeyPressed(KEY_TAB)) {
         hud.show_panel = !hud.show_panel;
@@ -186,7 +197,10 @@ void Simulator::key_events() {
     if (IsKeyDown(KEY_MINUS) || IsKeyDown(KEY_KP_SUBTRACT)) cam.zoom_fov(0.6);
     const float wheel = GetMouseWheelMove();
     if (wheel != 0.0f) {
-        if (IsKeyDown(KEY_LEFT_CONTROL)) cam.zoom(wheel * 0.5);
+        // Con el mapa abierto, la rueda es del mapa: es lo que el usuario
+        // esta mirando, y cambiar el campo de vision detras no se veria.
+        if (map.open) map.zoom(wheel);
+        else if (IsKeyDown(KEY_LEFT_CONTROL)) cam.zoom(wheel * 0.5);
         else cam.zoom_fov(-wheel * 0.5);
     }
     // Ajustes en marcha: tecla O, o el boton de arriba a la derecha.
@@ -273,6 +287,20 @@ void Simulator::update(double frame_dt) {
             if (trail_.size() > 700) trail_.erase(trail_.begin());
         }
     }
+    // SONIDO: el gestor esta escrito (sound/sound.hpp) pero no hay muestras,
+    // asi que la llamada queda comentada. Va aqui, con el reloj del dibujo,
+    // porque el audio se actualiza por cuadro y no por paso de fisica.
+    //   sound.update(dyn.tel, controls.throttle, dyn.tel.ab);
+    //
+    // IA: los adversarios se integran con el MISMO step_once que el jugador,
+    // para que esten sujetos a la misma fisica. Iria en physics(), no aqui.
+    //   for (Fighter& f : enemies) {
+    //       ai.update(dt, f, dyn);
+    //       f.fbw.update(h, f.controls.pitch, f.controls.roll,
+    //                    f.controls.yaw, f.dyn.control_state(),
+    //                    f.dyn.tel.on_ground);
+    //       f.dyn.step(h, f.controls, f.fbw, f.tvc);
+    //   }
     tod.update(frame_dt);
     cam.set_shake(dyn.tel.nz, dyn.tel.qbar);
     cam.set_speed(dyn.tel.tas);
@@ -319,32 +347,114 @@ static void draw_sky(const TimeOfDay& tod, double altitude, double cover,
     }
 }
 
+// Portaaviones. Volumen solido, no alambre: es el objeto que mas de cerca se
+// mira del escenario (se despega y se aterriza en el), y una malla de lineas
+// no da ninguna referencia de altura sobre la cubierta al recogerla.
 void Simulator::draw_carrier() {
-    const Terrain& T = env.terrain;
     const double L = Terrain::CARRIER_LEN, W = Terrain::CARRIER_HALF_W;
     const double z = -Terrain::CARRIER_DECK;
-    const Color deck = theme::rgb(52, 56, 62);
-    const Color line = theme::RUNWAY_COL;
-    // Cubierta
-    DrawTriangle3D(to_rl({-60.0, -W, z}), to_rl({L, -W, z}), to_rl({L, W, z}), deck);
-    DrawTriangle3D(to_rl({-60.0, -W, z}), to_rl({L, W, z}), to_rl({-60.0, W, z}), deck);
-    // Borde y costados
-    DrawLine3D(to_rl({-60.0, -W, z}), to_rl({L, -W, z}), line);
-    DrawLine3D(to_rl({L, -W, z}), to_rl({L, W, z}), line);
-    DrawLine3D(to_rl({L, W, z}), to_rl({-60.0, W, z}), line);
-    DrawLine3D(to_rl({-60.0, W, z}), to_rl({-60.0, -W, z}), line);
-    // Pista angulada 9 grados, como en un portaaviones real
-    const double ang = 9.0 * D2R;
-    for (double off : {-9.0, 9.0})
-        DrawLine3D(to_rl({-40.0, off, z - 0.2}),
-                   to_rl({L - 40.0, off - (L - 40.0) * std::tan(ang), z - 0.2}),
-                   line);
-    // Cables de frenado
-    for (double x : {70.0, 88.0, 106.0, 124.0}) {
-        const double y = -x * std::tan(ang);
-        DrawLine3D(to_rl({x, y - 16.0, z - 0.2}), to_rl({x, y + 16.0, z - 0.2}),
-                   line);
+    const double day = clampd(tod.daylight(), 0.0, 1.0);
+    const double k = 0.32 + 0.68 * day;
+    auto tint = [k](int r, int g, int b) {
+        return Color{static_cast<unsigned char>(clampd(r * k + 5, 0, 255)),
+                     static_cast<unsigned char>(clampd(g * k + 6, 0, 255)),
+                     static_cast<unsigned char>(clampd(b * k + 7, 0, 255)), 255};
+    };
+    // Dos triangulos horizontales a partir de centro y semiejes.
+    auto quad = [](const Vec3& c, const Vec3& u, const Vec3& v, Color col) {
+        const Vec3 a = c - u - v, b = c + u - v, d = c + u + v, e = c - u + v;
+        DrawTriangle3D(to_rl(a), to_rl(b), to_rl(d), col);
+        DrawTriangle3D(to_rl(a), to_rl(d), to_rl(e), col);
+        DrawTriangle3D(to_rl(a), to_rl(d), to_rl(b), col);
+        DrawTriangle3D(to_rl(a), to_rl(e), to_rl(d), col);
+    };
+
+    const Color cubierta = tint(48, 52, 58);
+    const Color pintura = tint(206, 210, 198);
+    const Color amarillo = tint(226, 188, 40);
+    const Color casco = tint(30, 34, 40);
+
+    // --- Casco -------------------------------------------------------------
+    // El francobordo importa: sin volumen bajo la cubierta, el barco parece
+    // una alfombra flotando y se pierde la referencia de altura al recoger.
+    const double hull = 18.0;
+    for (int s = -1; s <= 1; s += 2)
+        quad(Vec3{L * 0.5 - 30.0, s * W, z + hull * 0.5},
+             Vec3{L * 0.5 + 30.0, 0.0, 0.0}, Vec3{0.0, 0.0, hull * 0.5}, casco);
+    quad(Vec3{L * 0.5 - 30.0, 0.0, z + hull}, Vec3{L * 0.5 + 30.0, 0.0, 0.0},
+         Vec3{0.0, W, 0.0}, tint(22, 26, 32));
+    // Proa en punta
+    DrawTriangle3D(to_rl({L + 26.0, 0.0, z}), to_rl({L, -W, z}),
+                   to_rl({L, W, z}), cubierta);
+    DrawTriangle3D(to_rl({L + 26.0, 0.0, z}), to_rl({L, W, z}),
+                   to_rl({L, -W, z}), cubierta);
+
+    // --- Cubierta de vuelo -------------------------------------------------
+    quad(Vec3{L * 0.5 - 30.0, 0.0, z}, Vec3{L * 0.5 + 30.0, 0.0, 0.0},
+         Vec3{0.0, W, 0.0}, cubierta);
+
+    // --- Pista angulada 9 grados -------------------------------------------
+    // Es lo que permite que un aterrizaje fallido salga por delante del barco
+    // en vez de estrellarse contra los aviones aparcados en proa.
+    const double ang = 9.0 * D2R, t = std::tan(ang);
+    const Vec3 ax{1.0, -t, 0.0};
+    const double la = L - 30.0;
+    for (double off : {-14.0, 14.0})
+        quad(Vec3{-30.0 + la * 0.5, off - (la * 0.5) * t, z - 0.06},
+             ax * (la * 0.5), Vec3{0.0, 0.7, 0.0}, pintura);
+    // Eje de la pista angulada, a trazos
+    for (double d = 0.0; d < la; d += 26.0)
+        quad(Vec3{-30.0 + d + 7.0, -(d + 7.0) * t, z - 0.06},
+             ax * 7.0, Vec3{0.0, 0.5, 0.0}, pintura);
+
+    // --- Cables de frenado --------------------------------------------------
+    for (double x : {70.0, 88.0, 106.0, 124.0})
+        quad(Vec3{x, -x * t, z - 0.10}, Vec3{0.35, 0.0, 0.0},
+             Vec3{0.0, 16.0, 0.0}, tint(180, 60, 40));
+
+    // --- Catapultas de proa -------------------------------------------------
+    for (double off : {-16.0, 12.0})
+        quad(Vec3{L * 0.62, off, z - 0.06}, Vec3{L * 0.32, 0.0, 0.0},
+             Vec3{0.0, 0.6, 0.0}, amarillo);
+
+    // --- Isla ---------------------------------------------------------------
+    // A estribor siempre, porque el trafico de la cubierta angulada va por
+    // babor. En un portaaviones real no es una eleccion estetica.
+    const Vec3 isla{L * 0.42, W - 9.0, z};
+    quad(isla + Vec3{0, 0, -8.0}, Vec3{26.0, 0.0, 0.0}, Vec3{0.0, 8.0, 0.0},
+         tint(70, 74, 80));
+    for (int s = -1; s <= 1; s += 2)
+        quad(isla + Vec3{0.0, s * 8.0, -8.0}, Vec3{26.0, 0.0, 0.0},
+             Vec3{0.0, 0.0, 8.0}, tint(58, 62, 68));
+    quad(isla + Vec3{-26.0, 0.0, -8.0}, Vec3{0.0, 8.0, 0.0},
+         Vec3{0.0, 0.0, 8.0}, tint(52, 56, 62));
+    quad(isla + Vec3{26.0, 0.0, -8.0}, Vec3{0.0, 8.0, 0.0},
+         Vec3{0.0, 0.0, 8.0}, tint(52, 56, 62));
+    // Mastil de radar
+    DrawCylinderEx(to_rl(isla + Vec3{-6.0, 0.0, -16.0}),
+                   to_rl(isla + Vec3{-6.0, 0.0, -34.0}), 1.1f, 0.5f, 6,
+                   tint(110, 114, 120));
+
+    // --- Luces --------------------------------------------------------------
+    // De noche, un portaaviones es un rectangulo de luces en medio de la nada.
+    if (!(tod.daylight() < 0.42)) return;
+    std::vector<std::pair<Vec3, Color>> luces;
+    for (double d = -30.0; d <= L; d += 22.0) {
+        luces.push_back({Vec3{d, -W + 1.0, z - 1.0}, Color{255, 240, 200, 255}});
+        luces.push_back({Vec3{d, W - 1.0, z - 1.0}, Color{255, 240, 200, 255}});
     }
+    // Espejo de apontaje: la referencia optica de la senda de planeo
+    luces.push_back({Vec3{40.0, -W + 6.0, z - 3.0}, Color{255, 190, 40, 255}});
+    for (double d = 0.0; d < la; d += 18.0)
+        luces.push_back({Vec3{-30.0 + d, -(-30.0 + d) * t, z - 0.5},
+                         Color{120, 200, 255, 255}});
+    BeginBlendMode(BLEND_ADDITIVE);
+    for (const auto& l : luces)
+        DrawSphereEx(to_rl(l.first), 2.6f, 4, 6,
+                     Color{l.second.r, l.second.g, l.second.b, 60});
+    EndBlendMode();
+    for (const auto& l : luces)
+        DrawSphereEx(to_rl(l.first), 0.75f, 4, 6, l.second);
 }
 
 // Campo de viento (F7): rejilla de flechas que apuntan en la direccion del
@@ -551,6 +661,7 @@ void Simulator::draw_scene(Rectangle view) {
     terrain_mesh.draw(dyn.pos, tod);
     forest.draw(dyn.pos, tod);
     draw_carrier();
+    airfields.draw(dyn.pos, tod, terrain_mesh.view_distance());
 
     if (show_trail && trail_.size() > 1) {
         // La traza se apaga hacia el pasado: el presente es el mas brillante
@@ -593,6 +704,11 @@ void Simulator::draw(int screen_w, int screen_h) {
     // El relampago va antes del HUD: ilumina el mundo, no los instrumentos.
     fx.draw_screen(env, view);
     hud.draw(*this, screen_w, screen_h);
+    // El mapa va por encima de TODO, incluido el HUD: mientras se consulta,
+    // es lo unico que importa.
+    map.draw(env.terrain, dyn.tel, dyn.pos, contacts, trail_,
+             Rectangle{0.0f, 0.0f, static_cast<float>(screen_w),
+                       static_cast<float>(screen_h)});
     if (show_radar)
         radar.draw(view, dyn.tel, dyn.pos, env.terrain, contacts,
                    weapons.locked, weapons.lock_pos);

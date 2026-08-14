@@ -79,31 +79,42 @@ void LoadingScreen::update(double dt) {
 
 void LoadingScreen::draw(int w, int h) const {
     const int cx = w / 2, cy = h / 2;
-    txt_center(cx, cy - 150, "SUKHOI 57", 52, theme::PHOS);
-    txt_center(cx, cy - 96, "SIMULADOR DE DINAMICA DE VUELO", 13,
+    // Isla central: el contenido se agrupa en un bloque con borde en vez de
+    // flotar suelto sobre el negro. Una pantalla de carga sin marco parece
+    // un error del programa, no una pantalla.
+    const int bw = 720, bh = 470;
+    const int bx = cx - bw / 2, by = cy - bh / 2;
+    DrawRectangle(bx, by, bw, bh, theme::INK);
+    DrawRectangleLines(bx, by, bw, bh, theme::PHOS_LOW);
+    DrawRectangle(bx, by, bw, 6, theme::PHOS);
+
+    txt_center(cx, by + 42, "SUKHOI 57", 62, theme::PHOS);
+    txt_center(cx, by + 112, "SIMULADOR DE DINAMICA DE VUELO", 17,
                theme::PHOS_MID);
+    rule(bx + 60, bx + bw - 60, by + 146, theme::PHOS_LOW);
 
     const double frac = tasks_.empty()
                         ? 1.0
                         : static_cast<double>(done_) / tasks_.size();
-    seg_bar(cx - 230, cy - 34, 460, frac, theme::PHOS);
-    txt_center(cx, cy - 12, fmt("%3.0f %%", frac * 100).c_str(), 18,
+    seg_bar(bx + 60, by + 176, bw - 120, frac, theme::PHOS, 40, 12);
+    txt_center(cx, by + 198, fmt("%3.0f %%", frac * 100).c_str(), 26,
                theme::BONE);
 
     // Lista de tareas, como el arranque de un sistema
-    int y = cy + 24;
+    int y = by + 246;
     const std::size_t start = (done_ > 7) ? done_ - 7 : 0;
     for (std::size_t i = start; i < tasks_.size() && i <= done_; ++i) {
         const bool ok = i < done_;
-        txt(cx - 210, y, ok ? "[ OK ]" : "[ .. ]", 11,
+        txt(bx + 60, y, ok ? "[ OK ]" : "[ .. ]", 15,
             ok ? theme::PHOS_DIM : theme::AMBER);
-        txt(cx - 150, y, tasks_[i].label.c_str(), 11,
+        txt(bx + 128, y, tasks_[i].label.c_str(), 15,
             ok ? theme::PHOS_DIM : theme::AMBER);
-        y += 15;
+        y += 21;
     }
 
     if (finished_ && (static_cast<int>(GetTime() * 2.5) % 2) == 0)
-        txt_center(cx, cy + 170, "LISTO · PULSA UNA TECLA", 16, theme::PHOS);
+        txt_center(cx, by + bh - 44, "LISTO · PULSA UNA TECLA O HAZ CLIC", 20,
+                   theme::PHOS);
 }
 
 // ==========================================================================
@@ -146,6 +157,14 @@ void Menu::unload() {
     if (has_tex_) { UnloadRenderTexture(tex_); has_tex_ = false; }
 }
 
+// Rectangulo de una opcion. Igual al dibujar y al pulsar.
+Rectangle Menu::item_rect(int i, int w, int h) const {
+    const int bw = 560, bh = 62;
+    return Rectangle{static_cast<float>(w / 2 - bw / 2),
+                     static_cast<float>(h / 2 - 96 + i * (bh + 14)),
+                     static_cast<float>(bw), static_cast<float>(bh)};
+}
+
 void Menu::handle_keys() {
     if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W))
         sel = wrap(sel - 1, MENU_ITEMS);
@@ -156,82 +175,106 @@ void Menu::handle_keys() {
         action = static_cast<Action>(sel);
     for (int k = 0; k < MENU_ITEMS; ++k)
         if (IsKeyPressed(KEY_ONE + k)) { sel = k; action = static_cast<Action>(k); }
+
+    // Raton: el foco sigue al puntero y el clic entra.
+    const Vector2 m = GetMousePosition();
+    const int w = GetScreenWidth(), h = GetScreenHeight();
+    for (int i = 0; i < MENU_ITEMS; ++i) {
+        if (!CheckCollisionPointRec(m, item_rect(i, w, h))) continue;
+        sel = i;
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+            action = static_cast<Action>(i);
+        break;
+    }
 }
 
 void Menu::draw(const WireMesh& jet, int w, int h) {
     const int cx = w / 2;
 
+    const Vector2 mouse = GetMousePosition();
+
     // --- Cabecera ---------------------------------------------------------
-    DrawRectangle(0, 0, w, 4, theme::PHOS);
-    txt_center(cx, 74, "SUKHOI 57", 52, theme::PHOS);
-    txt_center(cx, 132, "Su-57 FELON", 22, theme::BONE);
-    txt_center(cx, 162, "SIMULADOR DE DINAMICA DE VUELO", 13, theme::PHOS_MID);
-    rule(cx - 250, cx + 250, 186, theme::PHOS_LOW);
+    DrawRectangle(0, 0, w, 6, theme::PHOS);
+    txt_center(cx, 54, "SUKHOI 57", 72, theme::PHOS);
+    txt_center(cx, 132, "Su-57 FELON  ·  CAZA DE QUINTA GENERACION", 20,
+               theme::BONE);
+    txt_center(cx, 162, "SIMULADOR DE DINAMICA DE VUELO", 15, theme::PHOS_MID);
 
     // --- Opciones ---------------------------------------------------------
-    int y = 224;
+    // Islas grandes, con numero, titulo y una linea de que hace cada una.
+    // El estado activo invierte el bloque entero: es el contraste maximo que
+    // permite el tema, y no depende de distinguir dos verdes parecidos.
     for (int i = 0; i < MENU_ITEMS; ++i) {
+        const Rectangle r = item_rect(i, w, h);
         const bool act = (i == sel);
-        const int bw = 470, bh = 46, x = cx - bw / 2;
+        const bool hover = CheckCollisionPointRec(mouse, r);
         if (act) {
-            DrawRectangle(x, y, bw, bh, theme::PHOS);
-            DrawRectangle(x + 4, y + 4, 5, bh - 8, theme::VOID_);
+            DrawRectangleRec(r, theme::PHOS);
+            DrawRectangle(static_cast<int>(r.x) + 5, static_cast<int>(r.y) + 5,
+                          6, static_cast<int>(r.height) - 10, theme::VOID_);
         } else {
-            DrawRectangle(x, y, bw, bh, theme::INK);
-            DrawRectangleLines(x, y, bw, bh, theme::PHOS_LOW);
+            DrawRectangleRec(r, hover ? theme::INK_HI : theme::INK);
+            DrawRectangleLinesEx(r, hover ? 2.0f : 1.0f,
+                                 hover ? theme::PHOS_MID : theme::PHOS_LOW);
         }
-        const Color cl = act ? theme::VOID_ : theme::STEEL;
-        const Color cd = act ? theme::rgb(0, 60, 26) : theme::STEEL_DIM;
-        txt(x + 18, y + 8, TextFormat("%d", i + 1), 13, cd);
-        txt(x + 40, y + 5, MENU_LABEL[i], 20, cl);
-        txt(x + 40, y + 29, MENU_HINT[i], 10, cd);
-        y += bh + 12;
+        const Color cl = act ? theme::VOID_
+                             : (hover ? theme::BONE : theme::STEEL);
+        const Color cd = act ? theme::rgb(0, 62, 27) : theme::STEEL_DIM;
+        txt(static_cast<int>(r.x) + 24, static_cast<int>(r.y) + 12,
+            TextFormat("%d", i + 1), 18, cd);
+        txt(static_cast<int>(r.x) + 56, static_cast<int>(r.y) + 8,
+            MENU_LABEL[i], 27, cl);
+        txt(static_cast<int>(r.x) + 56, static_cast<int>(r.y) + 40,
+            MENU_HINT[i], 13, cd);
     }
 
     // --- Descripcion de la opcion activa ----------------------------------
-    y += 12;
-    rule(cx - 250, cx + 250, y, theme::PHOS_LOW);
-    y += 12;
+    const Rectangle last = item_rect(MENU_ITEMS - 1, w, h);
+    int y = static_cast<int>(last.y + last.height) + 30;
+    const int dw = 560, dx = cx - dw / 2;
+    rule(dx, dx + dw, y, theme::PHOS_LOW);
+    y += 14;
     for (int k = 0; k < 2; ++k) {
-        txt(cx - 235, y, MENU_DESC[sel][k], 12, theme::PHOS_DIM);
-        y += 16;
+        txt(dx, y, MENU_DESC[sel][k], 15, theme::PHOS_DIM);
+        y += 20;
     }
 
-    // --- Ficha del jet ----------------------------------------------------
-    y += 22;
-    DrawRectangle(cx - 235, y, 26, 15, theme::PHOS);
-    txt(cx - 230, y + 1, "AP", 12, theme::VOID_);
-    txt(cx - 200, y + 1, "JET", 12, theme::PHOS);
-    rule(cx - 165, cx + 235, y + 7, theme::PHOS_LOW);
-    y += 22;
-    struct Spec { const char* k; std::string v; };
-    const Spec specs[6] = {
-        {"MASA EN VACIO", fmt("%.0f kg", CFG.empty_mass)},
-        {"COMBUSTIBLE INTERNO", fmt("%.0f kg", CFG.fuel_capacity)},
-        {"SUPERFICIE ALAR", fmt("%.1f m2", CFG.wing_area)},
-        {"ENVERGADURA", fmt("%.2f m", CFG.span)},
-        {"EMPUJE CON POSTCOMBUSTION",
-         fmt("%.0f kN", CFG.thrust_ab * CFG.engines / 1000.0)},
-        {"LIMITE ESTRUCTURAL",
-         fmt("+9 / -3 g", 0.0)}};
-    for (const Spec& s : specs) {
-        txt(cx - 235, y, s.k, 12, theme::STEEL);
-        txt_right(cx + 235, y - 1, s.v.c_str(), 14, theme::CYAN_);
-        y += 16;
-    }
-    y += 8;
-    static const char* NOTES[3] = {
-        "ESTABILIDAD RELAJADA · INESTABLE SIN COMPUTADORA",
-        "EMPUJE VECTORIAL 3D · MANIOBRA POST-PERDIDA",
-        "LIMITADOR DE ALFA DE TRES POSICIONES"};
-    for (const char* n : NOTES) {
-        txt(cx - 235, y, TextFormat("· %s", n), 10, theme::PHOS_DIM);
-        y += 13;
+    // --- Ficha del jet, en su propia isla a la izquierda ------------------
+    const int fw = 430, fx = 60, fy = h / 2 - 130;
+    if (fx + fw < cx - 300) {
+        DrawRectangle(fx, fy, fw, 260, theme::INK);
+        DrawRectangleLines(fx, fy, fw, 260, theme::PHOS_LOW);
+        DrawRectangle(fx, fy, fw, 26, theme::PHOS);
+        txt(fx + 12, fy + 5, "FICHA DEL APARATO", 15, theme::VOID_);
+        int fyy = fy + 40;
+        struct Spec { const char* k; std::string v; };
+        const Spec specs[6] = {
+            {"MASA EN VACIO", fmt("%.0f kg", CFG.empty_mass)},
+            {"COMBUSTIBLE", fmt("%.0f kg", CFG.fuel_capacity)},
+            {"SUPERFICIE ALAR", fmt("%.1f m2", CFG.wing_area)},
+            {"ENVERGADURA", fmt("%.2f m", CFG.span)},
+            {"EMPUJE CON P.C.",
+             fmt("%.0f kN", CFG.thrust_ab * CFG.engines / 1000.0)},
+            {"LIMITE ESTRUCTURAL", std::string("+9 / -3 g")}};
+        for (const Spec& s : specs) {
+            txt(fx + 14, fyy, s.k, 14, theme::STEEL);
+            txt_right(fx + fw - 14, fyy - 1, s.v.c_str(), 16, theme::CYAN_);
+            fyy += 22;
+        }
+        fyy += 8;
+        static const char* NOTES[3] = {
+            "ESTABILIDAD RELAJADA · INESTABLE SIN COMPUTADORA",
+            "EMPUJE VECTORIAL 3D · MANIOBRA POST-PERDIDA",
+            "LIMITADOR DE ALFA DE TRES POSICIONES"};
+        for (const char* n : NOTES) {
+            txt(fx + 14, fyy, TextFormat("· %s", n), 11, theme::PHOS_DIM);
+            fyy += 15;
+        }
     }
 
     // --- Jet girando, a la derecha ---------------------------------------
-    const int pw = 470, ph = 380;
-    const int px = w - pw - 60, py = h - ph - 130;
+    const int pw = 430, ph = 330;
+    const int px = w - pw - 60, py = h / 2 - 130;
     if (pw >= 200 && px >= 60) {
         if (!has_tex_ || tex_.texture.width != pw || tex_.texture.height != ph) {
             if (has_tex_) UnloadRenderTexture(tex_);
@@ -257,14 +300,17 @@ void Menu::draw(const WireMesh& jet, int w, int h) {
                        Vector2{static_cast<float>(px), static_cast<float>(py)},
                        WHITE);
         DrawRectangleLines(px, py, pw, ph, theme::PHOS_LOW);
-        txt(px + 8, py + ph - 18, "SUKHOI Su-57  ·  CAZA DE QUINTA GENERACION",
-            10, theme::PHOS_DIM);
+        DrawRectangle(px, py, pw, 26, theme::PHOS);
+        txt(px + 12, py + 5, "VISTA GENERAL", 15, theme::VOID_);
     }
 
     // --- Pie --------------------------------------------------------------
-    txt_center(cx, h - 34,
-               "FLECHAS / W S  MOVER      ENTRAR  SELECCIONAR      ESC  SALIR",
-               11, theme::STEEL_DIM);
+    DrawRectangle(0, h - 48, w, 48, theme::INK);
+    rule(0, w, h - 48, theme::PHOS_LOW);
+    txt_center(cx, h - 32,
+               "FLECHAS / W S  MOVER   ·   RATON  SENALAR Y HACER CLIC   ·   "
+               "ENTRAR  SELECCIONAR   ·   ESC  SALIR",
+               14, theme::STEEL);
 }
 
 // ==========================================================================

@@ -170,6 +170,7 @@ int main(int argc, char** argv) {
     else if (a.screen == "menu") state = su57::AppState::MENU;
     else if (a.screen == "ajustes") state = su57::AppState::SETTINGS;
     else if (a.screen == "vuelo") state = su57::AppState::FLIGHT;
+    else if (a.screen == "mapa") { state = su57::AppState::FLIGHT; sim.map.open = true; }
     // Reposicionar DESPUES de start(): `prime` ya dejo la telemetria
     // coherente y mover el avion unos kilometros no la invalida, porque la
     // atmosfera y los mandos se recalculan en el primer paso.
