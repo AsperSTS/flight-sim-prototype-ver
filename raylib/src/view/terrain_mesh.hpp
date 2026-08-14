@@ -1,0 +1,108 @@
+#pragma once
+// Terreno como anillos concentricos de detalle, subidos a la GPU.
+//
+// Traduccion de pygame/src/view/terrain_mesh.py, con una diferencia de
+// estrategia: alli cada cara se rasterizaba en la CPU con pygame.draw.polygon
+// y habia que ordenarlas de lejos a cerca (algoritmo del pintor) porque no
+// habia z-buffer. Aqui la malla se sube como VBO y el z-buffer por hardware
+// resuelve la visibilidad.
+//
+// LO QUE SE CONSERVA EXACTAMENTE es la funcion de textura: el color de cada
+// vertice sale de altura, pendiente, ruido y orientacion, con los mismos
+// biomas y los mismos umbrales. Ver la cabecera del modulo Python.
+//
+// --------------------------------------------------------------------------
+// POR QUE ANILLOS Y NO UNA REJILLA UNICA
+// --------------------------------------------------------------------------
+// La primera version usaba una sola rejilla cuyo tamano de celda crecia con
+// la altura (95 m abajo, 380 m a 2 500 m). Tenia tres defectos, y los tres
+// eran el mismo defecto:
+//
+//   1. BORROSO. A 380 m por celda, el color se interpola a lo largo de
+//      triangulos de 380 m. El relieve se ve como una pintura al oleo: no
+//      hay ningun detalle del tamano de lo que el ojo usa para juzgar
+//      distancia.
+//   2. SIN SENSACION DE VELOCIDAD. La velocidad se percibe por PARALAJE, y
+//      el paralaje lo dan los detalles cercanos. Sin nada mas pequeno que
+//      380 m, volar a 300 m/s se ve igual que flotar.
+//   3. LAS FORMAS CAMBIABAN SOLAS. Este era el bug de verdad. La rejilla se
+//      anclaba a la posicion del avion, asi que al avanzar los puntos de
+//      muestreo se DESPLAZABAN sobre el terreno. Muestrear un relieve de
+//      alta frecuencia en puntos que se mueven da una montana distinta cada
+//      vez: los picos crecian y se encogian solos. Y al cambiar de altura,
+//      el tamano de celda saltaba de golpe y el paisaje entero se
+//      recomponia.
+//
+// La solucion a los tres es la misma: varios anillos concentricos, cada uno
+// con su tamano de celda, y cada uno ANCLADO A SU PROPIA REJILLA ABSOLUTA.
+// Al anclar a multiplos del tamano de celda, los vertices caen siempre en
+// los mismos puntos del mundo: el anillo se desplaza de celda en celda, pero
+// el terreno que dibuja no se deforma nunca. El detalle fino queda cerca,
+// donde se ve, y el grueso lejos, donde no se distingue.
+
+#include <raylib.h>
+
+#include <array>
+#include <vector>
+
+#include "core/vecmath.hpp"
+#include "core/world.hpp"
+#include "view/daynight.hpp"
+
+namespace su57 {
+
+class TerrainMesh {
+public:
+    explicit TerrainMesh(Terrain& terrain) : terrain_(terrain) {}
+    ~TerrainMesh();
+
+    static constexpr int LEVELS_MAX = 7;
+    static constexpr int LEVELS_MIN = 3;
+
+    // Numero de anillos = distancia de renderizado. Cada uno duplica el
+    // tamano de celda y por tanto DUPLICA el alcance, a coste constante en
+    // triangulos: por eso se puede llegar a 100 km sin despeinarse.
+    int levels = 7;
+    int ring = 40;             // semiancho de cada anillo, en celdas
+    double cell_base = 40.0;   // arista de la celda mas fina [m]
+    bool texture = true;       // color por bioma/pendiente/ruido
+    bool shading = true;       // luz difusa del sol
+    // Perspectiva aerea: el terreno se disuelve en el color del horizonte
+    // antes de llegar al borde. Sin esto el ultimo anillo termina en una
+    // linea recta contra el cielo y se ve el truco.
+    bool haze = true;
+
+    double cell_of(int level) const {
+        return cell_base * static_cast<double>(1 << level);
+    }
+    double view_distance() const { return ring * cell_of(levels - 1); }
+    double cell() const { return cell_base; }
+    int triangle_count() const;
+
+    void draw(const Vec3& ac_pos, const TimeOfDay& tod);
+
+private:
+    // Un anillo. El nivel 0 es un cuadrado macizo; los demas tienen el
+    // centro hueco, porque ese trozo ya lo dibuja el anillo de dentro con
+    // el doble de resolucion.
+    struct Level {
+        Model model{};
+        bool has = false;
+        long ki = 1L << 40, kj = 1L << 40;
+        int tris = 0;
+    };
+
+    Terrain& terrain_;
+    std::array<Level, LEVELS_MAX> lv_;
+    double key_hour_ = -1.0;
+    int key_ring_ = -1;
+    double key_cell_ = -1.0;
+    bool key_tex_ = true, key_shade_ = true, key_haze_ = true;
+
+    void rebuild(int level, long ki, long kj, const TimeOfDay& tod,
+                 const SkyColor& haze_col);
+    void unload(int level);
+    void unload_all();
+};
+
+}  // namespace su57

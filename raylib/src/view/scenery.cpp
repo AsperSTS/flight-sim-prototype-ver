@@ -1,0 +1,173 @@
+#include "view/scenery.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+#include "view/renderer.hpp"
+#include "view/theme.hpp"
+
+namespace su57 {
+namespace {
+
+// El bloque de reconstruccion. El bosque se rehace al cruzarlo, no cada
+// cuadro: a 300 m/s son unos ocho segundos entre reconstrucciones.
+constexpr double BLOCK = 2400.0;
+
+// Ruido determinista en [0,1) a partir de coordenadas enteras. Es la version
+// escalar de la funcion de numpy del Python, con las mismas constantes, para
+// que el bosque salga en los mismos sitios en los dos programas.
+double hash2(long i, long j, long salt) {
+    long h = (i * 73856093L) ^ (j * 19349663L) ^ (salt * 83492791L);
+    h = (h ^ (h >> 13)) * 1274126177L;
+    return static_cast<double>((h ^ (h >> 16)) & 0xFFFFFF) / 16777216.0;
+}
+
+}  // namespace
+
+PineForest::~PineForest() { unload(); }
+
+void PineForest::unload() {
+    if (has_) {
+        UnloadModel(model_);
+        has_ = false;
+        trees_ = 0;
+    }
+}
+
+// --------------------------------------------------------------------------
+void PineForest::rebuild(long ki, long kj, const TimeOfDay& tod) {
+    unload();
+
+    const double cn = ki * BLOCK + BLOCK * 0.5;
+    const double ce = kj * BLOCK + BLOCK * 0.5;
+    const double sp = spacing;
+    const long i0 = static_cast<long>(std::floor((cn - range) / sp));
+    const long i1 = static_cast<long>(std::floor((cn + range) / sp));
+    const long j0 = static_cast<long>(std::floor((ce - range) / sp));
+    const long j1 = static_cast<long>(std::floor((ce + range) / sp));
+
+    struct Tree { double n, e, h, size, tint; };
+    std::vector<Tree> trees;
+    trees.reserve(4096);
+
+    for (long i = i0; i <= i1; ++i) {
+        for (long j = j0; j <= j1; ++j) {
+            // Desorden pseudoaleatorio: sin el, el bosque seria una
+            // cuadricula y se veria al instante que es artificial.
+            const double n = i * sp + hash2(i, j, 1) * sp * 0.85;
+            const double e = j * sp + hash2(i, j, 2) * sp * 0.85;
+            if ((n - cn) * (n - cn) + (e - ce) * (e - ce) > range * range)
+                continue;
+            const double h = terrain_.height(n, e);
+            if (h <= MIN_ALT || h >= MAX_ALT) continue;
+            // La densidad cae con la altitud: menos arboles cerca de la
+            // cumbre, hasta desaparecer en el limite arboreo.
+            const double prob =
+                0.88 * clampd(1.0 - (h - 300.0) / 1400.0, 0.12, 1.0);
+            if (hash2(i, j, 3) >= prob) continue;
+            trees.push_back(Tree{n, e, h, 13.0 + 15.0 * hash2(i, j, 4),
+                                 0.80 + 0.40 * hash2(i, j, 5)});
+        }
+    }
+    trees_ = static_cast<int>(trees.size());
+    if (trees.empty()) return;
+
+    // --- Malla ------------------------------------------------------------
+    // Cada pino son dos conos apilados de cinco caras: la silueta escalonada
+    // de una conifera. 10 triangulos por arbol.
+    constexpr int SIDES = 5;
+    constexpr int TRIS_PER_TREE = SIDES * 2;
+    const double day = tod.daylight();
+    const Vec3 sun = tod.sun_dir();
+
+    ::Mesh mesh{};
+    mesh.triangleCount = trees_ * TRIS_PER_TREE;
+    mesh.vertexCount = mesh.triangleCount * 3;
+    mesh.vertices = static_cast<float*>(
+        MemAlloc(mesh.vertexCount * 3 * sizeof(float)));
+    mesh.normals = static_cast<float*>(
+        MemAlloc(mesh.vertexCount * 3 * sizeof(float)));
+    mesh.colors = static_cast<unsigned char*>(
+        MemAlloc(mesh.vertexCount * 4 * sizeof(unsigned char)));
+
+    int v = 0;
+    auto emit = [&](const Vec3& p, const Vec3& nrm, Color c) {
+        const Vector3 r = to_rl(p);
+        mesh.vertices[v * 3 + 0] = r.x;
+        mesh.vertices[v * 3 + 1] = r.y;
+        mesh.vertices[v * 3 + 2] = r.z;
+        const Vector3 nr = to_rl(nrm);
+        mesh.normals[v * 3 + 0] = nr.x;
+        mesh.normals[v * 3 + 1] = nr.y;
+        mesh.normals[v * 3 + 2] = nr.z;
+        mesh.colors[v * 4 + 0] = c.r;
+        mesh.colors[v * 4 + 1] = c.g;
+        mesh.colors[v * 4 + 2] = c.b;
+        mesh.colors[v * 4 + 3] = 255;
+        ++v;
+    };
+
+    for (const Tree& t : trees) {
+        // Dos pisos: base ancha abajo, cono mas estrecho arriba.
+        const double lvl_z[3] = {-(t.h + t.size * 0.30),
+                                 -(t.h + t.size * 0.62),
+                                 -(t.h + t.size)};
+        const double lvl_r[2] = {t.size * 0.34, t.size * 0.22};
+        const double apex_z[2] = {lvl_z[1] + -t.size * 0.14, lvl_z[2]};
+
+        for (int lvl = 0; lvl < 2; ++lvl) {
+            const double rad = lvl_r[lvl];
+            const double zb = lvl_z[lvl];
+            const double zt = (lvl == 0) ? apex_z[0] : apex_z[1];
+            for (int k = 0; k < SIDES; ++k) {
+                const double a0 = 2.0 * M_PI * k / SIDES;
+                const double a1 = 2.0 * M_PI * (k + 1) / SIDES;
+                const Vec3 p0{t.n + rad * std::cos(a0),
+                              t.e + rad * std::sin(a0), zb};
+                const Vec3 p1{t.n + rad * std::cos(a1),
+                              t.e + rad * std::sin(a1), zb};
+                const Vec3 ap{t.n, t.e, zt};
+                // Normal de la cara lateral: hacia fuera y hacia arriba
+                const double am = (a0 + a1) * 0.5;
+                const Vec3 nrm = glm::normalize(
+                    Vec3{std::cos(am) * 0.86, std::sin(am) * 0.86, -0.51});
+                // Iluminacion: la misma ley que el terreno, para que el
+                // bosque no parezca pegado encima con otro sol.
+                const double ndotl = clampd(glm::dot(nrm, sun), 0.0, 1.0);
+                const double lit = (0.26 + 0.18 * day) + 0.72 * day * ndotl;
+                const double k2 = lit * t.tint;
+                const Color c{
+                    static_cast<unsigned char>(clampd(30 * k2, 0, 255)),
+                    static_cast<unsigned char>(clampd(88 * k2, 0, 255)),
+                    static_cast<unsigned char>(clampd(44 * k2, 0, 255)), 255};
+                emit(p0, nrm, c);
+                emit(p1, nrm, c);
+                emit(ap, nrm, c);
+            }
+        }
+    }
+
+    UploadMesh(&mesh, false);
+    model_ = LoadModelFromMesh(mesh);
+    has_ = true;
+}
+
+// --------------------------------------------------------------------------
+void PineForest::draw(const Vec3& ac_pos, const TimeOfDay& tod) {
+    if (!enabled) return;
+    // Desde muy alto un pino no cubre ni un pixel: dibujarlo solo produce
+    // centelleo, que es peor que no dibujarlo.
+    if (-ac_pos.z > fade_alt) return;
+
+    const long ki = static_cast<long>(std::floor(ac_pos.x / BLOCK));
+    const long kj = static_cast<long>(std::floor(ac_pos.y / BLOCK));
+    const double hour_q = std::floor(tod.hour * 6.0);
+    if (!has_ || ki != ki_ || kj != kj_ || hour_q != key_hour_) {
+        rebuild(ki, kj, tod);
+        ki_ = ki; kj_ = kj; key_hour_ = hour_q;
+    }
+    if (has_) DrawModel(model_, Vector3{0, 0, 0}, 1.0f, WHITE);
+}
+
+}  // namespace su57

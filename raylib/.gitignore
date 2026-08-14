@@ -10,3 +10,6 @@ imgui.ini
 # Registros de vuelo binarios
 *.bin
 logs/
+
+# Capturas de pantalla de comprobacion (--captura)
+*.png

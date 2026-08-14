@@ -1,0 +1,94 @@
+#pragma once
+// Simulador de vuelo: un aparato en un mundo.
+//
+// Traduccion de pygame/src/app/sim.py. El bucle y la ventana viven en
+// `App`; aqui solo esta la simulacion y su dibujo.
+
+#include <raylib.h>
+
+#include <string>
+#include <vector>
+
+#include "combat/weapons.hpp"
+#include "control/fbw.hpp"
+#include "core/dynamics.hpp"
+#include "core/environment.hpp"
+#include "core/logging.hpp"
+#include "view/daynight.hpp"
+#include "view/hud.hpp"
+#include "view/renderer.hpp"
+#include "view/scenery.hpp"
+#include "view/sky.hpp"
+#include "view/terrain_mesh.hpp"
+#include "vehicles/su57_mesh.hpp"
+
+namespace su57 {
+
+// La fisica corre a 240 Hz pase lo que pase con los fotogramas. Si el dibujo
+// se ralentiza se ejecutan mas subpasos, nunca un paso mas largo: un dt
+// grande en un avion inestable con 250 gr/s de alabeo hace explotar la
+// integracion.
+inline constexpr double SIM_HZ = 240.0;
+inline constexpr double SIM_DT = 1.0 / SIM_HZ;
+inline constexpr int MAX_SUBSTEPS = 12;   // evita la espiral de la muerte
+
+class Simulator {
+public:
+    Environment env;
+    FlightDynamics dyn;
+    FlyByWire fbw;
+    ThrustVectoring tvc;
+    Controls controls;
+    TimeOfDay tod{10.0};
+
+    FlightCamera cam;
+    TerrainMesh terrain_mesh;
+    PineForest forest;
+    WireMesh mesh_air, mesh_gear;
+    Hud hud;
+    FlightLogger logger;
+    WeaponSystem weapons;
+    std::vector<Contact> contacts;
+
+    const UnitSystem* units = &METRICO;   // km/h por defecto
+
+    bool paused = false;
+    double time_scale = 1.0;
+    bool show_forces = true;
+    bool show_trail = true;
+    bool show_help = false;
+    bool show_wind_field = false;
+    bool exit_to_menu = false;
+    std::string message;
+    double message_t = 0.0;
+
+    Simulator();
+
+    void start(bool on_runway);
+    void handle_input(double dt);
+    void update(double frame_dt);
+    void draw(int screen_w, int screen_h);
+    // Avanzan solo la fisica: son publicas porque la corrida de validacion
+    // las usa sin ventana, sin mandos y sin dibujo. `step_once` integra con
+    // el paso que se le da; `physics` reparte un dt de fotograma en subpasos.
+    void step_once(double h);
+    void physics(double dt);
+    void notify(const std::string& text) { message = text; message_t = 2.6; }
+
+    double fps_physics() const { return SIM_HZ; }
+
+private:
+    std::vector<Vec3> trail_;
+    double trail_acc_ = 0.0;
+    double last_space_ = -9.9;
+
+    void draw_scene(Rectangle view);
+    void draw_forces();
+    void draw_wind_field();
+    void draw_carrier();
+    void draw_horizon();
+    void draw_weapons();
+    void key_events();
+};
+
+}  // namespace su57

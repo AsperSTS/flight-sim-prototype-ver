@@ -1,0 +1,487 @@
+#include "app/sim_loop.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+#include "view/theme.hpp"
+
+namespace su57 {
+
+Simulator::Simulator()
+    : dyn(env), terrain_mesh(env.terrain), forest(env.terrain),
+      mesh_air(build_su57()), mesh_gear(build_gear()) {
+    env.set_weather(0);          // cielo despejado por defecto
+    contacts = world_contacts(env.terrain);
+    start(false);
+}
+
+void Simulator::start(bool on_runway) {
+    dyn.reset(!on_runway);
+    fbw.reset();
+    tvc.reset();
+    trail_.clear();
+    controls.pitch = controls.roll = controls.yaw = 0.0;
+    if (on_runway) {
+        controls.gear = 1.0;
+        controls.flaps = 1.0;
+        controls.throttle = 0.0;
+    } else {
+        controls.gear = 0.0;
+        controls.flaps = 0.0;
+        controls.throttle = 0.65;
+    }
+    // `prime` rellena la telemetria antes del primer paso: sin ella la ley
+    // de control arranca leyendo ceros, divide por una presion dinamica
+    // ridicula y pega un tiron que puede romper el avion.
+    dyn.prime(controls, tvc);
+}
+
+// --------------------------------------------------------------------------
+// Mandos mantenidos. La palanca tiene inercia: las teclas no son un
+// interruptor, mueven un mando que recorre y se autocentra.
+void Simulator::handle_input(double dt) {
+    Controls& c = controls;
+    const double RATE = 3.4;      // velocidad a la que se mueve la palanca
+    const double CENTER = 2.6;    // velocidad de autocentrado
+
+    auto axis = [&](double cur, int pos, int neg) {
+        const bool p = IsKeyDown(pos), n = IsKeyDown(neg);
+        if (p && !n) return move_toward(cur, 1.0, RATE * dt);
+        if (n && !p) return move_toward(cur, -1.0, RATE * dt);
+        return move_toward(cur, 0.0, CENTER * dt);
+    };
+
+    // W = morro abajo, S = morro arriba: como una palanca real, que se
+    // empuja hacia delante para picar.
+    c.pitch = axis(c.pitch, KEY_S, KEY_W);
+    c.roll = axis(c.roll, KEY_D, KEY_A);
+    c.yaw = axis(c.yaw, KEY_E, KEY_Q);
+
+    if (IsKeyDown(KEY_UP)) c.throttle = clampd(c.throttle + 0.55 * dt, 0.0, 1.0);
+    if (IsKeyDown(KEY_DOWN)) c.throttle = clampd(c.throttle - 0.55 * dt, 0.0, 1.0);
+    // La postcombustion solo entra con el gas al tope, como el detente real
+    c.afterburner = IsKeyDown(KEY_LEFT_SHIFT) && c.throttle > 0.9;
+    c.speedbrake = move_toward(c.speedbrake, IsKeyDown(KEY_B) ? 1.0 : 0.0,
+                               2.0 * dt);
+    c.brakes = move_toward(c.brakes, IsKeyDown(KEY_SPACE) ? 1.0 : 0.0,
+                           4.0 * dt);
+
+    // El canon se dispara con la tecla mantenida, no por pulsacion: la
+    // cadencia la fija el arma (1 500 disparos por minuto), no el teclado ni
+    // los fotogramas.
+    weapons.track(dyn, contacts);
+    weapons.trigger(IsKeyDown(KEY_ENTER) || IsKeyDown(KEY_KP_ENTER), dyn, dt);
+}
+
+void Simulator::key_events() {
+    Controls& c = controls;
+    if (IsKeyPressed(KEY_ESCAPE)) exit_to_menu = true;
+    if (IsKeyPressed(KEY_F1)) show_help = !show_help;
+    if (IsKeyPressed(KEY_P)) {
+        paused = !paused;
+        notify(paused ? "PAUSA" : "REANUDADO");
+    }
+    if (IsKeyPressed(KEY_LEFT_BRACKET)) {
+        time_scale = std::max(0.05, time_scale * 0.5);
+        notify("CAMARA LENTA");
+    }
+    if (IsKeyPressed(KEY_RIGHT_BRACKET)) {
+        time_scale = std::min(1.0, time_scale * 2.0);
+        notify("TIEMPO NORMAL");
+    }
+    if (IsKeyPressed(KEY_C)) cam.cycle();
+    if (IsKeyPressed(KEY_Z)) cam.center_look();
+    if (IsKeyPressed(KEY_H)) show_forces = !show_forces;
+    if (IsKeyPressed(KEY_J)) { show_trail = !show_trail; if (!show_trail) trail_.clear(); }
+    if (IsKeyPressed(KEY_F7)) {
+        show_wind_field = !show_wind_field;
+        notify(show_wind_field ? "CAMPO DE VIENTO ON" : "CAMPO DE VIENTO OFF");
+    }
+    if (IsKeyPressed(KEY_G)) {
+        c.gear = (c.gear > 0.5) ? 0.0 : 1.0;
+        notify(c.gear > 0.5 ? "TREN ABAJO" : "TREN ARRIBA");
+    }
+    if (IsKeyPressed(KEY_V)) c.flaps = (c.flaps > 0.5) ? 0.0 : 1.0;
+    if (IsKeyPressed(KEY_SPACE)) {
+        // Tres estados con una tecla: mantener = freno de rueda, doble
+        // pulsacion = estacionamiento, pulsar con el puesto = soltarlo.
+        const double now = GetTime();
+        if (c.parking_brake) {
+            c.parking_brake = false;
+            notify("FRENO DE ESTACIONAMIENTO SUELTO");
+        } else if (now - last_space_ < 0.35) {
+            c.parking_brake = true;
+            notify("FRENO DE ESTACIONAMIENTO PUESTO");
+        }
+        last_space_ = now;
+    }
+    if (IsKeyPressed(KEY_F)) {
+        fbw.enabled = !fbw.enabled;
+        fbw.reset();
+        notify(fbw.enabled ? "FBW CONECTADO"
+                           : "FBW FUERA · avion inestable");
+    }
+    if (IsKeyPressed(KEY_X)) {
+        fbw.maneuver_mode = (fbw.maneuver_mode + 1) % 3;
+        static const char* names[3] = {"LIMITADOR NORMAL a<28",
+                                       "SUPERMANIOBRA a<42",
+                                       "LIMITADOR DESCONECTADO"};
+        notify(names[fbw.maneuver_mode]);
+    }
+    if (IsKeyPressed(KEY_T)) {
+        tvc.enabled = !tvc.enabled;
+        notify(tvc.enabled ? "EMPUJE VECTORIAL ON" : "EMPUJE VECTORIAL OFF");
+    }
+    if (IsKeyPressed(KEY_K)) {
+        dyn.prop.failed[0] = !dyn.prop.failed[0];
+        notify(dyn.prop.failed[0] ? "MOTOR IZQUIERDO PARADO"
+                                  : "MOTOR IZQUIERDO RECUPERADO");
+    }
+    if (IsKeyPressed(KEY_N)) {
+        env.cycle_weather();
+        notify(env.weather_name());
+    }
+    if (IsKeyPressed(KEY_R)) {
+        const bool runway = IsKeyDown(KEY_LEFT_SHIFT);
+        start(runway);
+        notify(runway ? "REINICIO EN CUBIERTA" : "REINICIO EN VUELO");
+    }
+    // Distancia de renderizado: un anillo mas DUPLICA el alcance, asi que la
+    // escala util es esa, no un incremento lineal.
+    if (IsKeyPressed(KEY_F5) || IsKeyPressed(KEY_F6)) {
+        terrain_mesh.levels = static_cast<int>(clampd(
+            terrain_mesh.levels + (IsKeyPressed(KEY_F6) ? 1 : -1),
+            TerrainMesh::LEVELS_MIN, TerrainMesh::LEVELS_MAX));
+        notify(TextFormat("DISTANCIA DE VISION %.0f km",
+                          terrain_mesh.view_distance() / 1000.0));
+    }
+    if (IsKeyPressed(KEY_M)) weapons.launch_missile(dyn);
+    if (IsKeyPressed(KEY_L)) { weapons.reload(); notify("ARMAMENTO REPUESTO"); }
+    if (IsKeyPressed(KEY_F8)) {
+        terrain_mesh.haze = !terrain_mesh.haze;
+        notify(terrain_mesh.haze ? "BRUMA DE DISTANCIA ON"
+                                 : "BRUMA DE DISTANCIA OFF");
+    }
+    for (int k = 0; k < 4; ++k)
+        if (IsKeyPressed(KEY_ONE + k)) hud.page = k;
+
+    // FOV con +/- y con la rueda (o dos dedos en el trackpad)
+    if (IsKeyDown(KEY_EQUAL) || IsKeyDown(KEY_KP_ADD)) cam.zoom_fov(-0.6);
+    if (IsKeyDown(KEY_MINUS) || IsKeyDown(KEY_KP_SUBTRACT)) cam.zoom_fov(0.6);
+    const float wheel = GetMouseWheelMove();
+    if (wheel != 0.0f) {
+        if (IsKeyDown(KEY_LEFT_CONTROL)) cam.zoom(wheel * 0.5);
+        else cam.zoom_fov(-wheel * 0.5);
+    }
+    if (IsMouseButtonDown(MOUSE_BUTTON_LEFT) || IsCursorHidden()) {
+        const Vector2 d = GetMouseDelta();
+        cam.mouse_look(d.x, d.y);
+    }
+}
+
+// --------------------------------------------------------------------------
+// Un paso de integracion y su registro. Se aisla del reparto de subpasos
+// porque la validacion tiene que poder conducir la fisica con un h EXACTO:
+// si el paso lo decidiera el reloj de la ventana, no habria nada que
+// comparar con el Python.
+void Simulator::step_once(double h) {
+    fbw.update(h, controls.pitch, controls.roll, controls.yaw,
+               dyn.control_state(), dyn.tel.on_ground);
+    dyn.step(h, controls, fbw, tvc);
+    if (logger.is_open()) {
+        FlightRecord r{};
+        const Telemetry& t = dyn.tel;
+        r.t = dyn.t;
+        r.pos_n = dyn.pos.x; r.pos_e = dyn.pos.y; r.pos_d = dyn.pos.z;
+        r.vel_u = dyn.vel.x; r.vel_v = dyn.vel.y; r.vel_w = dyn.vel.z;
+        r.qw = dyn.quat.w; r.qx = dyn.quat.x;
+        r.qy = dyn.quat.y; r.qz = dyn.quat.z;
+        r.p = dyn.omega.x; r.q = dyn.omega.y; r.r = dyn.omega.z;
+        r.alpha = t.alpha; r.beta = t.beta;
+        r.tas = t.tas; r.cas = t.cas; r.mach = t.mach;
+        r.altitude = t.altitude; r.agl = t.agl; r.vs = t.vs;
+        r.roll = t.roll; r.pitch = t.pitch; r.yaw = t.yaw;
+        r.nx = t.nx; r.ny = t.ny; r.nz = t.nz;
+        r.lift = t.lift; r.drag = t.drag; r.thrust = t.thrust;
+        r.mass = t.mass; r.fuel = t.fuel;
+        r.elevator = fbw.elevator; r.aileron = fbw.aileron;
+        r.rudder = fbw.rudder;
+        r.flags = (t.on_ground ? 1u : 0u) | (t.stalled ? 2u : 0u)
+                  | (t.crashed ? 4u : 0u);
+        logger.write(r);
+    }
+    // Los proyectiles se integran con el MISMO paso que el avion. Si se
+    // movieran una vez por fotograma, una bala a 900 m/s daria saltos de 15 m
+    // y podria atravesar una ladera sin tocarla.
+    weapons.update(h, env.terrain);
+}
+
+// Reparto de subpasos del bucle de fotogramas. Identico al del Python
+// (`steps = int(dt/PHYS_DT) + 1`), para que un mismo dt produzca la misma
+// division a los dos lados de la migracion.
+void Simulator::physics(double dt) {
+    int steps = static_cast<int>(dt / SIM_DT) + 1;
+    steps = std::min(steps, MAX_SUBSTEPS);
+    const double h = dt / steps;
+    for (int i = 0; i < steps; ++i) {
+        step_once(h);
+        if (dyn.crashed) break;
+    }
+}
+
+void Simulator::update(double frame_dt) {
+    key_events();
+    handle_input(frame_dt);
+    if (!paused) {
+        const double dt = frame_dt * time_scale;
+        physics(dt);
+        message_t = std::max(0.0, message_t - frame_dt);
+        // Traza de la trayectoria: un punto cada 0.12 s
+        trail_acc_ += dt;
+        if (show_trail && trail_acc_ > 0.12) {
+            trail_acc_ = 0.0;
+            trail_.push_back(dyn.pos);
+            if (trail_.size() > 700) trail_.erase(trail_.begin());
+        }
+    }
+    tod.update(frame_dt);
+    cam.set_shake(dyn.tel.nz, dyn.tel.qbar);
+    cam.update(frame_dt, dyn.pos, dyn.quat, dyn.tel.v_ned);
+}
+
+}  // namespace su57
+
+// ==========================================================================
+namespace su57 {
+
+// Cielo: degradado del cenit al horizonte. Se dibuja en 2D detras de todo,
+// porque un skybox real no aporta nada cuando el color solo depende de la
+// elevacion de la mirada.
+static void draw_sky(const TimeOfDay& tod, double altitude, int w, int h) {
+    const auto col = sky_column(tod, altitude);
+    const int bands = static_cast<int>(col.size());
+    const float bh = static_cast<float>(h) / bands + 1.0f;
+    for (int i = 0; i < bands; ++i) {
+        const Color c{static_cast<unsigned char>(col[i].r),
+                      static_cast<unsigned char>(col[i].g),
+                      static_cast<unsigned char>(col[i].b), 255};
+        DrawRectangle(0, static_cast<int>(i * static_cast<float>(h) / bands),
+                      w, static_cast<int>(bh) + 1, c);
+    }
+}
+
+void Simulator::draw_carrier() {
+    const Terrain& T = env.terrain;
+    const double L = Terrain::CARRIER_LEN, W = Terrain::CARRIER_HALF_W;
+    const double z = -Terrain::CARRIER_DECK;
+    const Color deck = theme::rgb(52, 56, 62);
+    const Color line = theme::RUNWAY_COL;
+    // Cubierta
+    DrawTriangle3D(to_rl({-60.0, -W, z}), to_rl({L, -W, z}), to_rl({L, W, z}), deck);
+    DrawTriangle3D(to_rl({-60.0, -W, z}), to_rl({L, W, z}), to_rl({-60.0, W, z}), deck);
+    // Borde y costados
+    DrawLine3D(to_rl({-60.0, -W, z}), to_rl({L, -W, z}), line);
+    DrawLine3D(to_rl({L, -W, z}), to_rl({L, W, z}), line);
+    DrawLine3D(to_rl({L, W, z}), to_rl({-60.0, W, z}), line);
+    DrawLine3D(to_rl({-60.0, W, z}), to_rl({-60.0, -W, z}), line);
+    // Pista angulada 9 grados, como en un portaaviones real
+    const double ang = 9.0 * D2R;
+    for (double off : {-9.0, 9.0})
+        DrawLine3D(to_rl({-40.0, off, z - 0.2}),
+                   to_rl({L - 40.0, off - (L - 40.0) * std::tan(ang), z - 0.2}),
+                   line);
+    // Cables de frenado
+    for (double x : {70.0, 88.0, 106.0, 124.0}) {
+        const double y = -x * std::tan(ang);
+        DrawLine3D(to_rl({x, y - 16.0, z - 0.2}), to_rl({x, y + 16.0, z - 0.2}),
+                   line);
+    }
+}
+
+// Campo de viento (F7): rejilla de flechas que apuntan en la direccion del
+// aire local, con longitud proporcional a su velocidad. El viento deja de
+// ser invisible.
+void Simulator::draw_wind_field() {
+    const Vec3 w = dyn.tel.wind_ned;
+    const double speed = glm::length(w);
+    if (speed < 0.3) return;
+    const Vec3 dir = w / speed;
+    const double len = clampd(speed * 3.0, 8.0, 60.0);
+    const Color col = theme::C_WIND;
+    const double S = 100.0;      // 100 m entre nodos, como se pidio
+    // La rejilla se ancla a multiplos de S para que no "nade" con el avion
+    const double bn = std::floor(dyn.pos.x / S) * S;
+    const double be = std::floor(dyn.pos.y / S) * S;
+    const double bd = std::floor(dyn.pos.z / S) * S;
+    for (int i = -2; i <= 2; ++i)
+        for (int j = -2; j <= 2; ++j)
+            for (int k = -2; k <= 2; ++k) {
+                const Vec3 p{bn + i * S, be + j * S, bd + k * S};
+                draw_arrow(p, p + dir * len, col);
+            }
+}
+
+void Simulator::draw_forces() {
+    const Telemetry& t = dyn.tel;
+    // Escala en "metros de flecha por peso": una fuerza igual al peso mide
+    // siempre lo mismo, asi se comparan sin importar la velocidad.
+    const double SCALE = 15.0 / std::max(t.weight, 1.0);
+    struct FV { Vec3 v; Color c; };
+    const FV items[6] = {
+        {t.F_lift_ned, theme::C_LIFT},   {t.F_drag_ned, theme::C_DRAG},
+        {t.F_thrust_ned, theme::C_THRUST}, {t.F_weight_ned, theme::C_WEIGHT},
+        {t.F_centripetal_ned, theme::C_CENTRI}, {t.F_net_ned, theme::C_NET}};
+    for (const FV& f : items) {
+        if (glm::length(f.v) < 1.0) continue;
+        draw_arrow(dyn.pos, dyn.pos + f.v * SCALE, f.c);
+    }
+    draw_arrow(dyn.pos, dyn.pos + t.v_ned * 0.07, theme::C_VEL);
+}
+
+// Mas alla de la malla el mundo no se acaba: sigue el mar hasta el horizonte.
+// Sin esto el terreno termina en un borde recto y todo lo de detras es color
+// de cielo, que es lo que hacia imposible distinguir el suelo.
+//
+// Es un ANILLO, no un plano completo, y la razon es el z-buffer. Un plano
+// entero pasaria por debajo de toda la malla, separado de ella por unos pocos
+// metros; a 20 km de distancia la resolucion en profundidad de un buffer de
+// 24 bits ronda la decena de metros, asi que los dos poligonos se disputan
+// cada pixel y el mar lejano acaba tapando el terreno cercano a manchas. Al
+// empezar el anillo justo donde la malla acaba, no hay solapamiento que
+// disputar. Donde si se rozan, en las esquinas del cuadrado, los dos ya
+// tienen el mismo color de bruma y el empate no se ve.
+void Simulator::draw_horizon() {
+    const double r0 = terrain_mesh.view_distance() * 0.98;
+    const double r1 = cam.far_plane * 0.97;
+    if (r1 <= r0) return;
+    const SkyColor h = sky_column(tod, dyn.tel.altitude).back();
+    const Color c{static_cast<unsigned char>(clampd(h.r, 0, 255)),
+                  static_cast<unsigned char>(clampd(h.g, 0, 255)),
+                  static_cast<unsigned char>(clampd(h.b, 0, 255)), 255};
+    const double n = dyn.pos.x, e = dyn.pos.y, z = SEA_LEVEL + 1.0;
+    constexpr int N = 48;
+    for (int i = 0; i < N; ++i) {
+        const double a0 = 2.0 * M_PI * i / N, a1 = 2.0 * M_PI * (i + 1) / N;
+        const Vec3 p0{n + r0 * std::cos(a0), e + r0 * std::sin(a0), z};
+        const Vec3 p1{n + r0 * std::cos(a1), e + r0 * std::sin(a1), z};
+        const Vec3 p2{n + r1 * std::cos(a1), e + r1 * std::sin(a1), z};
+        const Vec3 p3{n + r1 * std::cos(a0), e + r1 * std::sin(a0), z};
+        // Las dos orientaciones: el mar se ve desde arriba casi siempre, pero
+        // tambien desde abajo en un tonel o al pasar bajo el nivel del mar en
+        // el valle del rio, y el descarte de caras traseras lo borraria.
+        DrawTriangle3D(to_rl(p0), to_rl(p1), to_rl(p2), c);
+        DrawTriangle3D(to_rl(p0), to_rl(p2), to_rl(p3), c);
+        DrawTriangle3D(to_rl(p0), to_rl(p2), to_rl(p1), c);
+        DrawTriangle3D(to_rl(p0), to_rl(p3), to_rl(p2), c);
+    }
+}
+
+// Trazadoras, misiles y contactos. Las balas se dibujan como un SEGMENTO
+// entre su posicion anterior y la actual, no como un punto: a 900 m/s un
+// punto por fotograma seria una sucesion de motas inconexas, mientras que el
+// segmento es la estela que el ojo ve de verdad.
+void Simulator::draw_weapons() {
+    for (const Bullet& b : weapons.bullets) {
+        // Se apaga con la vida del proyectil, como una trazadora real
+        const double f = clampd(1.0 - b.t / Bullet::LIFE, 0.0, 1.0);
+        const Color c{255, static_cast<unsigned char>(150 + 90 * f),
+                      static_cast<unsigned char>(40 * f), 255};
+        DrawLine3D(to_rl(b.prev), to_rl(b.pos), c);
+    }
+    for (const Missile& m : weapons.missiles) {
+        for (std::size_t i = 0; i + 1 < m.trail.size(); ++i) {
+            // El humo se disipa hacia atras: el tramo mas viejo, mas tenue
+            const double f = static_cast<double>(i) / m.trail.size();
+            const unsigned char a = static_cast<unsigned char>(40 + 150 * f);
+            DrawLine3D(to_rl(m.trail[i]), to_rl(m.trail[i + 1]),
+                       Color{190, 190, 200, a});
+        }
+        if (!m.trail.empty())
+            DrawLine3D(to_rl(m.trail.back()), to_rl(m.pos),
+                       Color{230, 230, 240, 220});
+        // Cuerpo del misil, orientado segun su velocidad
+        const double v = glm::length(m.vel);
+        if (v > 1.0) {
+            const Vec3 d = m.vel / v;
+            DrawLine3D(to_rl(m.pos - d * 1.8), to_rl(m.pos + d * 1.8),
+                       theme::AMBER);
+            // Llama mientras el cohete empuja
+            if (m.t > 0.25 && m.t < 0.25 + Missile::BURN)
+                DrawLine3D(to_rl(m.pos - d * 2.0), to_rl(m.pos - d * 9.0),
+                           theme::RED_);
+        }
+    }
+    // Contactos del escenario: un rombo vertical sobre cada uno
+    for (const Contact& c : contacts) {
+        if (c.kind == Contact::WAYPOINT) continue;
+        const Vec3 p = c.pos_ned();
+        const double d = glm::length(p - dyn.pos);
+        if (d > terrain_mesh.view_distance()) continue;
+        const double s = clampd(d * 0.02, 12.0, 260.0);
+        const Color col = (c.kind == Contact::HOSTILE) ? theme::RED_
+                        : (c.kind == Contact::NEUTRAL ? theme::CYAN_
+                                                      : theme::STRUCTURE);
+        const Vec3 up{0.0, 0.0, -s}, a{s * 0.5, 0.0, 0.0}, b{0.0, s * 0.5, 0.0};
+        DrawLine3D(to_rl(p), to_rl(p + up), col);
+        DrawLine3D(to_rl(p + up - a), to_rl(p + up - b), col);
+        DrawLine3D(to_rl(p + up - b), to_rl(p + up + a), col);
+        DrawLine3D(to_rl(p + up + a), to_rl(p + up + b), col);
+        DrawLine3D(to_rl(p + up + b), to_rl(p + up - a), col);
+    }
+}
+
+void Simulator::draw_scene(Rectangle view) {
+    // El plano lejano tiene que cubrir la malla entera y algo mas, o el
+    // terreno se recortaria justo donde se disuelve en la bruma.
+    cam.far_plane = std::max(12000.0, terrain_mesh.view_distance() * 1.25);
+    cam.begin_3d();
+    draw_horizon();
+    terrain_mesh.draw(dyn.pos, tod);
+    forest.draw(dyn.pos, tod);
+    draw_carrier();
+
+    if (show_trail && trail_.size() > 1) {
+        // La traza se apaga hacia el pasado: el presente es el mas brillante
+        const std::size_t n = trail_.size();
+        for (std::size_t i = 0; i + 1 < n; ++i) {
+            const double f = static_cast<double>(i) / n;
+            const Color c{0, static_cast<unsigned char>(30 + 150 * f),
+                          static_cast<unsigned char>(20 + 90 * f), 255};
+            DrawLine3D(to_rl(trail_[i]), to_rl(trail_[i + 1]), c);
+        }
+    }
+    if (show_wind_field) draw_wind_field();
+    draw_weapons();
+
+    // En cabina no se dibuja el propio avion: estas dentro de el
+    const bool hide = (cam.mode == FlightCamera::COCKPIT);
+    if (!hide) {
+        const double tint = dyn.crashed ? 0.40 : 1.0;
+        draw_wire_mesh(mesh_air, dyn.pos, dyn.quat, tint);
+        if (controls.gear > 0.4)
+            draw_wire_mesh(mesh_gear, dyn.pos, dyn.quat, tint);
+        if (show_forces) draw_forces();
+    }
+    cam.end_3d();
+}
+
+void Simulator::draw(int screen_w, int screen_h) {
+    draw_sky(tod, dyn.tel.altitude, screen_w, screen_h);
+    const Rectangle view{static_cast<float>(Hud::PANEL_W), 0.0f,
+                         static_cast<float>(screen_w - Hud::PANEL_W),
+                         static_cast<float>(screen_h)};
+    // Sol, luna y estrellas van entre el degradado y el mundo: asi el terreno
+    // los tapa al ponerse por delante, sin necesidad de compararlos en
+    // profundidad con nada.
+    draw_celestial(tod, cam.cam, dyn.tel.altitude, view);
+    draw_scene(view);
+    hud.draw(*this, screen_w, screen_h);
+    if (message_t > 0.0) {
+        const int tw = MeasureText(message.c_str(), 14);
+        const int x = static_cast<int>(view.x + view.width / 2) - tw / 2;
+        DrawRectangle(x - 12, 84, tw + 24, 24, theme::PHOS);
+        DrawText(message.c_str(), x, 89, 14, theme::VOID_);
+    }
+}
+
+}  // namespace su57
