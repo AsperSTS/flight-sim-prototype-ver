@@ -48,6 +48,23 @@ private:
                      float cx, float cy) const;
     void terrain_ring(float cx, float cy, const Vec3& pos, double psi,
                       double k, const Terrain& terrain) const;
+
+    // Cache del relieve.
+    //
+    // Muestrear el terreno aqui cuesta N^2 evaluaciones de ruido fractal, y
+    // se hacia CADA fotograma: 841 a 60 Hz son 50 000 por segundo solo para
+    // pintar un disco de 180 pixeles. Se guarda y se rehace solo al cruzar de
+    // celda, igual que los anillos del terreno.
+    //
+    // Y hay una segunda razon, mas importante que la velocidad: anclando la
+    // rejilla al MUNDO y no al avion, los puntos de muestreo dejan de
+    // deslizarse bajo el aparato. Muestrear un relieve en puntos que se mueven
+    // hace que las manchas cambien de forma solas, que es el mismo error que
+    // habia en la malla del terreno.
+    static constexpr int GRID = 29;
+    mutable std::vector<double> relief_;
+    mutable long key_i_ = 1L << 40, key_j_ = 1L << 40;
+    mutable double key_range_ = -1.0;
 };
 
 }  // namespace su57

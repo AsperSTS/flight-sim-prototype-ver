@@ -208,6 +208,26 @@ void TerrainMesh::rebuild(int level, long ki, long kj, const TimeOfDay& tod,
                     v *= mottle;
                     col[t] = v * (1.0 - extra) + snowc[t] * extra;
                 }
+
+                // --- Rompiente ---------------------------------------------
+                // Donde el fondo sube hasta casi la superficie, la ola deja
+                // de tener profundidad para propagarse, rompe y genera
+                // espuma. Es la razon de que toda costa tenga una linea
+                // blanca, y de que esa linea sea mas ancha donde el fondo
+                // sube despacio: aqui sale sola, porque la anchura depende
+                // del gradiente del fondo y no de un numero elegido a mano.
+                const double surf = clampd(1.0 - std::fabs(h + 1.2) / 4.6,
+                                           0.0, 1.0);
+                if (surf > 0.0) {
+                    // El oleaje no es uniforme: entra en trenes.
+                    const double wave =
+                        0.55 + 0.45 * std::sin(n * 0.021 + e * 0.013
+                                               + GetTime() * 0.9);
+                    const double f = surf * surf * wave * 0.85;
+                    const double foam[3] = {228.0, 240.0, 246.0};
+                    for (int t = 0; t < 3; ++t)
+                        col[t] = col[t] * (1.0 - f) + foam[t] * f;
+                }
             } else {
                 for (int t = 0; t < 3; ++t) col[t] = B.flat[t];
             }

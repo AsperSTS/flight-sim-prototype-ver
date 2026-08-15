@@ -17,16 +17,29 @@ Color kind_color(Contact::Kind k) {
     }
 }
 
-// Color del relieve por franjas de altura. Es la misma escala del terreno,
-// reducida a lo que un mapa necesita: donde hay mar, donde hay tierra y
-// donde hay montana (que en un radar significa "peligro").
+// Relieve en fosforo, no en color natural.
+//
+// El minimapa no es una ventana a otro sitio: es una imagen PROYECTADA sobre
+// el cristal de la cabina. Un proyector de cabina emite en un solo color, asi
+// que la altura no puede codificarse en tono; se codifica en BRILLO, que es
+// lo unico que queda. Cuanto mas alto el terreno, mas luminoso, y por eso una
+// cordillera se lee de un vistazo como una mancha clara: en un radar de
+// navegacion eso significa "peligro".
+//
+// El alfa acompana al brillo. El mar queda casi transparente y deja ver el
+// mundo real detras; solo lo que importa tapa algo.
 Color band_color(double h) {
-    if (h < 0.0)    return Color{10, 30, 56, 255};    // mar
-    if (h < 60.0)   return Color{62, 58, 44, 255};    // costa
-    if (h < 900.0)  return Color{26, 48, 24, 255};    // tierra baja
-    if (h < 2200.0) return Color{54, 48, 36, 255};    // media montana
-    if (h < 3400.0) return Color{62, 58, 52, 255};    // alta
-    return Color{86, 88, 92, 255};                    // nieve
+    double k;                                  // luminancia [0,1]
+    if (h < 0.0)         k = 0.10;             // mar
+    else if (h < 60.0)   k = 0.26;             // costa
+    else if (h < 900.0)  k = 0.40;             // tierra baja
+    else if (h < 2200.0) k = 0.58;             // media montana
+    else if (h < 3400.0) k = 0.78;             // alta
+    else                 k = 1.00;             // nieve
+    return Color{static_cast<unsigned char>(20 * k),
+                 static_cast<unsigned char>(255 * k),
+                 static_cast<unsigned char>(130 * k),
+                 static_cast<unsigned char>(70 + 110 * k)};
 }
 
 }  // namespace
@@ -47,26 +60,49 @@ Vector2 Radar::to_radar(double n, double e, const Vec3& pos, double psi,
 // quieto donde esta.
 void Radar::terrain_ring(float cx, float cy, const Vec3& pos, double psi,
                          double k, const Terrain& terrain) const {
-    constexpr int N = 21;
+    constexpr int N = GRID;
     const double step = (2.0 * range_m()) / N;
-    const float cell = std::max(2.0f, radius * 2.0f / N + 1.0f);
+
+    // Rejilla anclada al mundo: los puntos de muestreo son siempre multiplos
+    // de `step`, asi que no resbalan bajo el avion al avanzar.
+    const long ci = static_cast<long>(std::floor(pos.x / step));
+    const long cj = static_cast<long>(std::floor(pos.y / step));
+    if (relief_.size() != static_cast<std::size_t>(N) * N
+        || ci != key_i_ || cj != key_j_ || range_m() != key_range_) {
+        relief_.resize(static_cast<std::size_t>(N) * N);
+        for (int i = 0; i < N; ++i)
+            for (int j = 0; j < N; ++j)
+                relief_[static_cast<std::size_t>(i) * N + j] = terrain.height(
+                    (ci + i - (N - 1) / 2) * step, (cj + j - (N - 1) / 2) * step);
+        key_i_ = ci; key_j_ = cj; key_range_ = range_m();
+    }
+
+    // Las celdas se solapan un poco: si encajaran justo, la rejilla girada
+    // dejaria costuras de fondo entre ellas al no estar alineada a pixeles.
+    const float cell = std::max(2.0f, radius * 2.0f / N + 2.0f);
     const double c = std::cos(-psi), s = std::sin(-psi);
     const float lim = (radius - 3) * (radius - 3);
+    // Aditivo: es como se compone la luz de un proyector sobre el cristal.
+    BeginBlendMode(BLEND_ADDITIVE);
     for (int i = 0; i < N; ++i) {
         for (int j = 0; j < N; ++j) {
-            const double dn = (i - (N - 1) / 2.0) * step;
-            const double de = (j - (N - 1) / 2.0) * step;
+            // Desplazamiento del punto de rejilla respecto al avion, que ya
+            // no es simetrico porque la rejilla esta anclada al mundo.
+            const double dn = (ci + i - (N - 1) / 2) * step - pos.x;
+            const double de = (cj + j - (N - 1) / 2) * step - pos.y;
             const double x = de * c - dn * s;
             const double y = de * s + dn * c;
             const float px = cx + static_cast<float>(x * k);
             const float py = cy - static_cast<float>(y * k);
             if ((px - cx) * (px - cx) + (py - cy) * (py - cy) > lim) continue;
-            const Color col = band_color(terrain.height(pos.x + dn, pos.y + de));
+            const Color col =
+                band_color(relief_[static_cast<std::size_t>(i) * N + j]);
             DrawRectangle(static_cast<int>(px - cell * 0.5f),
                           static_cast<int>(py - cell * 0.5f),
                           static_cast<int>(cell), static_cast<int>(cell), col);
         }
     }
+    EndBlendMode();
 }
 
 void Radar::draw(Rectangle view, const Telemetry& tel, const Vec3& pos,
@@ -80,12 +116,37 @@ void Radar::draw(Rectangle view, const Telemetry& tel, const Vec3& pos,
     const double psi = tel.yaw;              // el radar gira con el avion
 
     // --- Fondo, relieve y anillos -----------------------------------------
-    DrawCircleV(Vector2{cx, cy}, R, theme::VOID_);
+    // Velo apenas perceptible en vez de un disco negro: el minimapa flota
+    // sobre el mundo, no lo tapa. Lo justo para que el fosforo tenga contra
+    // que destacar cuando el avion vuela sobre cielo claro.
+    DrawCircleV(Vector2{cx, cy}, R, Color{2, 9, 6, 96});
     // El recorte circular es lo que permite dibujar el relieve y la cubierta
     // sin comprobar a mano si cada trozo cae dentro del disco.
     BeginScissorMode(static_cast<int>(cx - R), static_cast<int>(cy - R),
                      static_cast<int>(2 * R), static_cast<int>(2 * R));
     terrain_ring(cx, cy, pos, psi, k, terrain);
+
+    // Barrido: la linea que gira y deja una estela que se apaga. No es
+    // decoracion nostalgica, es lo que distingue de un vistazo un radar VIVO
+    // de una imagen congelada por un fallo.
+    BeginBlendMode(BLEND_ADDITIVE);
+    const double sweep = std::fmod(GetTime() * 1.15, 2.0 * M_PI);
+    for (int i = 0; i < 26; ++i) {
+        const double a = sweep - i * 0.055;
+        const unsigned char al =
+            static_cast<unsigned char>(46.0 * std::pow(1.0 - i / 26.0, 2.0));
+        if (al == 0) continue;
+        DrawLineEx(Vector2{cx, cy},
+                   Vector2{cx + R * static_cast<float>(std::sin(a)),
+                           cy - R * static_cast<float>(std::cos(a))},
+                   2.0f, Color{0, 255, 130, al});
+    }
+    EndBlendMode();
+
+    // Lineas de barrido horizontales, como las de un tubo de rayos catodicos
+    for (int y = static_cast<int>(cy - R); y < static_cast<int>(cy + R); y += 3)
+        DrawRectangle(static_cast<int>(cx - R), y, static_cast<int>(2 * R), 1,
+                      Color{0, 20, 12, 46});
 
     // Cubierta del portaaviones, a escala y en su sitio
     {
@@ -101,10 +162,21 @@ void Radar::draw(Rectangle view, const Telemetry& tel, const Vec3& pos,
     }
     EndScissorMode();
 
-    DrawCircleLinesV(Vector2{cx, cy}, R * 0.33f, theme::PHOS_LOW);
-    DrawCircleLinesV(Vector2{cx, cy}, R * 0.66f, theme::PHOS_LOW);
-    DrawCircleLinesV(Vector2{cx, cy}, R, theme::PHOS_DIM);
-    DrawCircleLinesV(Vector2{cx, cy}, R - 1.0f, theme::PHOS_DIM);
+    DrawCircleLinesV(Vector2{cx, cy}, R * 0.33f,
+                     theme::with_alpha(theme::PHOS_DIM, 150));
+    DrawCircleLinesV(Vector2{cx, cy}, R * 0.66f,
+                     theme::with_alpha(theme::PHOS_DIM, 150));
+    // Aro exterior con resplandor: le da el borde de cristal iluminado que
+    // tiene un instrumento proyectado.
+    BeginBlendMode(BLEND_ADDITIVE);
+    for (int i = 4; i >= 1; --i)
+        DrawCircleLinesV(Vector2{cx, cy}, R + i,
+                         Color{0, 255, 130,
+                               static_cast<unsigned char>(34 / i)});
+    EndBlendMode();
+    DrawCircleLinesV(Vector2{cx, cy}, R, theme::PHOS);
+    DrawCircleLinesV(Vector2{cx, cy}, R - 1.0f,
+                     theme::with_alpha(theme::PHOS_MID, 190));
 
     // --- Contactos ---------------------------------------------------------
     for (const Contact& ct : contacts) {
