@@ -56,8 +56,21 @@ struct Su57Config {
     static constexpr int    engines = 2;
     static constexpr double thrust_mil = 88000.0;   // militar por motor [N]
     static constexpr double thrust_ab = 147000.0;   // con postcombustion [N]
-    static constexpr double tsfc_mil = 0.79 / 3600.0;  // consumo [kg/(N s)]
-    static constexpr double tsfc_ab = 1.95 / 3600.0;
+    // Consumo especifico. Los 0.79 y 1.95 son los valores de catalogo del
+    // AL-41F1 y vienen en la unidad tradicional de la aviacion,
+    // kg/(kgf*h): kilos de combustible por hora y por KILOPONDIO de empuje.
+    //
+    // El modelo trabaja en kg/(N*s), asi que hay que dividir por 3600 Y POR
+    // g. Faltaba lo segundo, y por eso el avion consumia 9.8 veces de mas:
+    // vaciaba los 8 240 kg de combustible en 38 segundos de postcombustion,
+    // se quedaba sin empuje a mitad de trayecto y desde fuera parecia que el
+    // motor tenia un tope de 600 km/h. No lo tenia: es que llegaba seco.
+    //
+    // Un kilopondio es el peso de un kilogramo, 9.80665 N. Confundirlo con
+    // el newton es el error de unidades clasico en propulsion, y no da un
+    // fallo ruidoso: da un avion que vuela, pero mal.
+    static constexpr double tsfc_mil = 0.79 / (3600.0 * G0);  // [kg/(N s)]
+    static constexpr double tsfc_ab = 1.95 / (3600.0 * G0);
     static constexpr double spool_time = 2.6;       // inercia del motor [s]
     static constexpr double engine_rotor_inertia = 6.0;   // efecto giroscopico
     static constexpr double engine_rpm_max = 1450.0;      // [rad/s]

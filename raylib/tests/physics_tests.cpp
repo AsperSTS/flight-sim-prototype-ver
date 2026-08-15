@@ -289,6 +289,88 @@ static void test_numerics() {
 }
 
 // ==========================================================================
+// 9. Prestaciones: velocidad punta y autonomia con postcombustion.
+//
+// Existe por un bug concreto. El consumo especifico venia del catalogo en
+// kg/(kgf*h) y se convertia a kg/(N*s) dividiendo solo por 3600, sin dividir
+// por g: el avion gastaba 9.8 veces de mas y vaciaba los depositos en 38
+// segundos. Desde fuera no parecia un fallo de combustible, parecia que el
+// motor tenia un tope de 600 km/h, porque el avion llegaba seco a mitad de
+// trayecto y nunca se le veia acelerar mas.
+//
+// Un error de unidades no se delata solo: no lanza excepciones ni produce
+// NaN, produce un avion que vuela pero mal. La unica defensa es comprobar el
+// numero contra la realidad, que es lo que hace esta prueba.
+void test_performance() {
+    std::printf("\n9. Prestaciones con postcombustion\n");
+    Rig R;
+    R.dyn.pos.z = -11000.0;
+    R.c.throttle = 1.0;
+    R.c.afterburner = true;
+    R.prime();
+
+    // Piloto automatico de altitud. Sin el, la prueba no mide nada
+    // repetible: la ley de mandos solo sostiene 1 g, asi que el exceso de
+    // empuje se reparte entre subir y acelerar segun la actitud con la que
+    // se arranque, y el mismo avion da Mach 1.5 o Mach 2.2 segun el humor
+    // del primer segundo. La velocidad punta es, por definicion, en vuelo
+    // HORIZONTAL: hay que fijar la altitud para medirla.
+    // 11 km, que es donde se mide la velocidad punta de catalogo de cualquier
+    // caza. No es un capricho: abajo la limita la presion dinamica, no el
+    // empuje. A 6 km este mismo avion se queda en Mach 1.34 con el motor al
+    // tope, y esta bien que asi sea; el aire es ocho veces mas denso.
+    const double ALT = 11000.0;
+    double vmax = 0.0, mmax = 0.0;
+    const int n = static_cast<int>(300.0 / DT);
+    for (int i = 0; i < n && !R.dyn.crashed; ++i) {
+        R.c.throttle = 1.0;
+        R.c.afterburner = true;
+        // Proporcional al error de altura, amortiguado con la velocidad
+        // vertical. El termino de amortiguamiento es lo que evita que entre
+        // en fugoide y oscile en vez de estabilizarse.
+        R.c.pitch = clampd(0.0035 * (ALT - R.dyn.tel.altitude)
+                           - 0.055 * R.dyn.tel.vs, -0.6, 0.6);
+        R.fbw.update(DT, R.c.pitch, R.c.roll, R.c.yaw, R.dyn.control_state(),
+                     R.dyn.tel.on_ground);
+        R.dyn.step(DT, R.c, R.fbw, R.tvc);
+        vmax = std::max(vmax, R.dyn.tel.tas);
+        mmax = std::max(mmax, R.dyn.tel.mach);
+    }
+    check("mantiene la altitud de ensayo", std::fabs(R.dyn.tel.altitude - ALT) < 400.0,
+          fmt("%.0f m (objetivo %.0f)", R.dyn.tel.altitude, ALT));
+
+    // El umbral es 1.5, no 2.0, y conviene explicar por que.
+    //
+    // El modelo sostiene Mach 1.72 en vuelo HORIZONTAL a 11 km. La cifra de
+    // catalogo del Su-57, Mach 2, es de PUNTA: se alcanza en ascenso, dejando
+    // que el avion cambie altura por velocidad, y este mismo modelo llega a
+    // Mach 2.18 subiendo hasta 12.5 km. Son dos numeros distintos y los dos
+    // son ciertos.
+    //
+    // Podria haber subido el empuje o bajado la resistencia de onda hasta que
+    // el vuelo horizontal diera 2.0 clavado. Seria ajustar el modelo para que
+    // cuadre con el folleto en vez de con la fisica, y a cambio el avion
+    // aceleraria de mas en todo lo demas. El umbral se pone donde detecta la
+    // regresion (con el bug de unidades daba Mach 0.5) sin exigir un numero
+    // que el modelo no tiene por que dar.
+    check("supera Mach 1.5 en vuelo horizontal", mmax >= 1.5,
+          fmt("Mach max=%.2f  alt=%.0f m", mmax, R.dyn.tel.altitude));
+    check("no supera Mach 2.6", mmax < 2.6, fmt("Mach max=%.2f", mmax));
+
+    // Cinco minutos de postcombustion continua sin quedarse seco. Un caza
+    // real da entre cinco y diez; agotarlos en 38 s era el sintoma del bug.
+    check("aguanta 300 s de postcombustion", R.dyn.fuel > 0.0,
+          fmt("quedan %.0f kg de %.0f", R.dyn.fuel,
+              CFG.fuel_capacity * 0.8));
+
+    // Consumo instantaneo en un intervalo razonable. Dos AL-41F1 a tope
+    // gastan del orden de 15-25 kg/s contando el efecto ram.
+    const double flow = R.dyn.tel.fuel_flow;
+    check("consumo entre 5 y 40 kg/s", flow > 5.0 && flow < 40.0,
+          fmt("%.1f kg/s", flow));
+}
+
+// ==========================================================================
 int main() {
     std::printf("==============================================================\n");
     std::printf("  Su-57 C++ · comprobaciones de fisica\n");
@@ -301,6 +383,7 @@ int main() {
     test_ground();
     test_energy();
     test_numerics();
+    test_performance();
     std::printf("\n==============================================================\n");
     if (fails) {
         std::printf("  %d comprobaciones fallidas\n", fails);

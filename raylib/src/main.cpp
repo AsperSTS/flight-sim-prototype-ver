@@ -47,6 +47,8 @@ struct Args {
     int weather = -1;          // preset meteorologico (0..4)
     bool clouds = false;
     bool width_set = false, height_set = false;
+    double throttle = -1.0;    // gas forzado, para medir prestaciones
+    bool afterburner = false;
 };
 
 Args parse(int argc, char** argv) {
@@ -62,6 +64,8 @@ Args parse(int argc, char** argv) {
         else if (!std::strcmp(s, "--segundos")) a.seconds = std::atof(next(i));
         else if (!std::strcmp(s, "--decimacion")) a.decimation = std::atoi(next(i));
         else if (!std::strcmp(s, "--pista")) a.on_runway = true;
+        else if (!std::strcmp(s, "--gas")) a.throttle = std::atof(next(i));
+        else if (!std::strcmp(s, "--postcombustion")) a.afterburner = true;
         else if (!std::strcmp(s, "--captura")) a.shot = next(i);
         else if (!std::strcmp(s, "--hora")) a.hour = std::atof(next(i));
         else if (!std::strcmp(s, "--altitud")) a.alt = std::atof(next(i));
@@ -86,6 +90,10 @@ Args parse(int argc, char** argv) {
 int batch(const Args& a) {
     su57::Simulator sim;
     sim.start(a.on_runway);
+    if (a.alt > 0.0) sim.dyn.pos.z = -a.alt;
+    if (a.north < 1e29) sim.dyn.pos.x = a.north;
+    if (a.throttle >= 0.0) sim.controls.throttle = a.throttle;
+    if (a.afterburner) sim.controls.afterburner = true;
     if (!sim.logger.open(a.log, a.decimation)) {
         std::fprintf(stderr, "no se pudo abrir %s\n", a.log.c_str());
         return 1;
@@ -94,8 +102,13 @@ int batch(const Args& a) {
     // de subpasos del bucle de fotogramas. El Python se conduce igual, asi
     // que las dos integraciones ven el mismo h y la comparacion significa
     // algo. Dos corridas con los mismos argumentos dan el mismo archivo.
-    while (sim.dyn.t < a.seconds && !sim.dyn.crashed)
+    while (sim.dyn.t < a.seconds && !sim.dyn.crashed) {
+        // El gas forzado se mantiene: `step_once` no lee teclado, pero la
+        // ley de control puede tocar los mandos y hay que reafirmarlo.
+        if (a.throttle >= 0.0) sim.controls.throttle = a.throttle;
+        if (a.afterburner) sim.controls.afterburner = true;
         sim.step_once(su57::SIM_DT);
+    }
     sim.logger.close();
     std::printf("%zu registros · t = %.3f s · %s\n", sim.logger.count(),
                 sim.dyn.t, a.log.c_str());
