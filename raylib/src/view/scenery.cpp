@@ -36,22 +36,33 @@ void PineForest::unload() {
 }
 
 // --------------------------------------------------------------------------
-void PineForest::rebuild(long ki, long kj, const TimeOfDay& tod) {
-    unload();
+void PineForest::begin_build(long ki, long kj) {
+    building_ = true;
+    bi_ = ki;
+    bj_ = kj;
+    scan_ = 0;
+    pending_.clear();
+    pending_.reserve(4096);
+}
 
-    const double cn = ki * BLOCK + BLOCK * 0.5;
-    const double ce = kj * BLOCK + BLOCK * 0.5;
+// Siembra una franja de filas. El reparto es por FILAS y no por numero de
+// arboles porque el coste esta en las consultas al terreno, que se hacen
+// mires o no acabe saliendo un arbol.
+void PineForest::step_build(const TimeOfDay& tod) {
+    const double cn = bi_ * BLOCK + BLOCK * 0.5;
+    const double ce = bj_ * BLOCK + BLOCK * 0.5;
     const double sp = spacing;
     const long i0 = static_cast<long>(std::floor((cn - range) / sp));
     const long i1 = static_cast<long>(std::floor((cn + range) / sp));
     const long j0 = static_cast<long>(std::floor((ce - range) / sp));
     const long j1 = static_cast<long>(std::floor((ce + range) / sp));
 
-    struct Tree { double n, e, h, size, tint; };
-    std::vector<Tree> trees;
-    trees.reserve(4096);
+    const int total = static_cast<int>(i1 - i0) + 1;
+    const int slice = std::max(1, total / 8);   // ocho fotogramas
+    const int hasta = std::min(scan_ + slice, total);
 
-    for (long i = i0; i <= i1; ++i) {
+    for (int s = scan_; s < hasta; ++s) {
+        const long i = i0 + s;
         for (long j = j0; j <= j1; ++j) {
             // Desorden pseudoaleatorio: sin el, el bosque seria una
             // cuadricula y se veria al instante que es artificial.
@@ -66,10 +77,24 @@ void PineForest::rebuild(long ki, long kj, const TimeOfDay& tod) {
             const double prob =
                 0.88 * clampd(1.0 - (h - 300.0) / 1400.0, 0.12, 1.0);
             if (hash2(i, j, 3) >= prob) continue;
-            trees.push_back(Tree{n, e, h, 13.0 + 15.0 * hash2(i, j, 4),
-                                 0.80 + 0.40 * hash2(i, j, 5)});
+            pending_.push_back(Tree{n, e, h, 13.0 + 15.0 * hash2(i, j, 4),
+                                    0.80 + 0.40 * hash2(i, j, 5)});
         }
     }
+    scan_ = hasta;
+    if (scan_ < total) return;          // aun quedan franjas
+
+    // Sembrado completo: se teje la malla y se releva al bosque anterior.
+    building_ = false;
+    ki_ = bi_;
+    kj_ = bj_;
+    upload(tod);
+}
+
+// --------------------------------------------------------------------------
+void PineForest::upload(const TimeOfDay& tod) {
+    unload();
+    const std::vector<Tree>& trees = pending_;
     trees_ = static_cast<int>(trees.size());
     if (trees.empty()) return;
 
@@ -166,10 +191,19 @@ void PineForest::draw(const Vec3& ac_pos, const TimeOfDay& tod) {
     const long kj = static_cast<long>(std::floor(ac_pos.y / BLOCK));
     const double hour_q = std::floor(tod.hour * 6.0)
                           + 100.0 * std::floor(clampd(overcast, 0, 1) * 8.0);
-    if (!has_ || ki != ki_ || kj != kj_ || hour_q != key_hour_) {
-        rebuild(ki, kj, tod);
-        ki_ = ki; kj_ = kj; key_hour_ = hour_q;
+
+    // La luz cambia sin que cambie el bosque: no hace falta volver a sembrar,
+    // basta con recolorear los mismos arboles.
+    if (has_ && hour_q != key_hour_ && !building_) {
+        key_hour_ = hour_q;
+        upload(tod);
     }
+    if (!building_ && (!has_ || ki != ki_ || kj != kj_)) {
+        begin_build(ki, kj);
+        key_hour_ = hour_q;
+    }
+    if (building_) step_build(tod);
+
     if (has_) DrawModel(model_, Vector3{0, 0, 0}, 1.0f, WHITE);
 }
 

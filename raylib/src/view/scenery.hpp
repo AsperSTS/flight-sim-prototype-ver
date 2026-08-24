@@ -44,6 +44,8 @@ public:
     int count() const { return trees_; }
 
 private:
+    struct Tree { double n, e, h, size, tint; };
+
     Terrain& terrain_;
     Model model_{};
     bool has_ = false;
@@ -51,7 +53,20 @@ private:
     double key_hour_ = -1.0;
     int trees_ = 0;
 
-    void rebuild(long ki, long kj, const TimeOfDay& tod);
+    // --- Construccion repartida en varios fotogramas ----------------------
+    // Sembrar el bosque cuesta ~17 000 consultas al ruido del terreno, unos
+    // 14 ms. Hecho de una vez, es un tiron visible cada vez que se cruza un
+    // bloque. Se hace por franjas: mientras tanto se sigue dibujando el
+    // bosque anterior, que cubre 5.2 km y por tanto sigue siendo valido
+    // mientras el avion recorre los 2.4 km del bloque.
+    bool building_ = false;
+    long bi_ = 0, bj_ = 0;      // bloque en construccion
+    int scan_ = 0;              // proxima fila por sembrar
+    std::vector<Tree> pending_;
+
+    void begin_build(long ki, long kj);
+    void step_build(const TimeOfDay& tod);
+    void upload(const TimeOfDay& tod);
     void unload();
 };
 

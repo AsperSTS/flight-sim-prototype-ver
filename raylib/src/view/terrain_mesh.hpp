@@ -92,7 +92,11 @@ public:
     double cell_of(int level) const {
         return cell_base * static_cast<double>(1 << level);
     }
-    double view_distance() const { return ring * cell_of(levels - 1); }
+    // El semiancho tiene que ser PAR para que los anillos encajen exactos.
+    // Con R impar, el borde de un anillo cae a mitad de celda del siguiente y
+    // ya no hay forma de que las dos mallas compartan vertices.
+    int ring_even() const { return ring & ~1; }
+    double view_distance() const { return ring_even() * cell_of(levels - 1); }
     double cell() const { return cell_base; }
     int triangle_count() const;
 
@@ -106,6 +110,10 @@ private:
         Model model{};
         bool has = false;
         long ki = 1L << 40, kj = 1L << 40;
+        // Ancla del anillo interior cuando se construyo este. El hueco se
+        // recorta donde termina aquel, asi que si aquel se mueve, este hay
+        // que rehacerlo aunque el no se haya movido.
+        long ki_in = 1L << 40, kj_in = 1L << 40;
         int tris = 0;
     };
 
@@ -119,8 +127,10 @@ private:
     double key_cell_ = -1.0;
     bool key_tex_ = true, key_shade_ = true, key_haze_ = true;
 
-    void rebuild(int level, long ki, long kj, const TimeOfDay& tod,
-                 const SkyColor& haze_col);
+    // `ki_in`/`kj_in` son el ancla del anillo INTERIOR: hacen falta para
+    // recortar el hueco exactamente donde aquel termina.
+    void rebuild(int level, long ki, long kj, long ki_in, long kj_in,
+                 const TimeOfDay& tod, const SkyColor& haze_col);
     void unload(int level);
     void unload_all();
 };

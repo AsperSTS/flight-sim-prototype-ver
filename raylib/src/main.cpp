@@ -23,6 +23,7 @@
 #include <cstring>
 #include <algorithm>
 #include <string>
+#include <vector>
 
 #include "app/config.hpp"
 #include "app/sim_loop.hpp"
@@ -202,6 +203,11 @@ int main(int argc, char** argv) {
     const double limite = a.seconds;
     long fotogramas = 0;
     const double t0 = GetTime();
+    // El promedio esconde justo lo que se nota. Un tiron de 40 ms cada
+    // segundo apenas mueve la media, pero se ve. Lo que hay que mirar es la
+    // COLA de la distribucion: el percentil 99 y el peor fotograma.
+    std::vector<double> marcos;
+    marcos.reserve(4096);
 
     while (!WindowShouldClose()) {
         if (limite > 0.0 && GetTime() - t0 >= limite) break;
@@ -209,6 +215,7 @@ int main(int argc, char** argv) {
         // se duerme, GetFrameTime devuelve segundos enteros y la fisica
         // intentaria recuperarlos de golpe.
         const double dt = std::min(static_cast<double>(GetFrameTime()), 0.10);
+        if (limite > 0.0) marcos.push_back(GetFrameTime() * 1000.0);
         const int w = GetScreenWidth(), h = GetScreenHeight();
 
         switch (state) {
@@ -307,5 +314,31 @@ int main(int argc, char** argv) {
     std::printf("%ld fotogramas en %.2f s · %.1f fps · vuelo de %.1f s\n",
                 fotogramas, transcurrido,
                 fotogramas / std::max(transcurrido, 1e-9), sim.dyn.t);
+    if (marcos.size() > 20) {
+        // Se descartan los primeros: el primer fotograma teje los siete
+        // anillos de golpe y no representa el vuelo.
+        std::vector<double> m(marcos.begin() + 10, marcos.end());
+        std::sort(m.begin(), m.end());
+        const auto pick = [&m](double q) {
+            return m[static_cast<std::size_t>(q * (m.size() - 1))];
+        };
+        // Donde cae el peor fotograma importa tanto como su valor: uno solo
+        // al arrancar es el coste de calentar la cache y no se vuelve a ver;
+        // repartidos por todo el vuelo, son tirones de verdad.
+        std::size_t peor_i = 0;
+        for (std::size_t i = 0; i < marcos.size(); ++i)
+            if (marcos[i] > marcos[peor_i]) peor_i = i;
+        std::printf("  fotograma ms:  mediana %.1f · p99 %.1f · peor %.1f"
+                    " (nº %zu de %zu)  ·  >20 ms: %.1f %%  ·  >33 ms: %.2f %%\n",
+                    pick(0.50), pick(0.99), m.back(), peor_i, marcos.size(),
+                    100.0 * static_cast<double>(
+                        std::count_if(m.begin(), m.end(),
+                                      [](double v) { return v > 20.0; }))
+                        / m.size(),
+                    100.0 * static_cast<double>(
+                        std::count_if(m.begin(), m.end(),
+                                      [](double v) { return v > 33.0; }))
+                        / m.size());
+    }
     return 0;
 }

@@ -102,12 +102,12 @@ int TerrainMesh::triangle_count() const {
 }
 
 // --------------------------------------------------------------------------
-void TerrainMesh::rebuild(int level, long ki, long kj, const TimeOfDay& tod,
-                          const SkyColor& haze_col) {
+void TerrainMesh::rebuild(int level, long ki, long kj, long ki_in, long kj_in,
+                          const TimeOfDay& tod, const SkyColor& haze_col) {
     unload(level);
 
     const double c = cell_of(level);
-    const int R = ring;
+    const int R = ring_even();
     const int N = 2 * R + 1;             // vertices por lado
     const int NQ = N - 1;                // celdas por lado
 
@@ -124,6 +124,36 @@ void TerrainMesh::rebuild(int level, long ki, long kj, const TimeOfDay& tod,
         for (int j = 0; j < N; ++j)
             H[static_cast<std::size_t>(i) * N + j] =
                 terrain_.height(n0 + i * c, e0 + j * c);
+
+    // --- Costura con el anillo de fuera -----------------------------------
+    // El anillo exterior tiene celdas del DOBLE de tamano, asi que a lo largo
+    // del borde comun solo pone un vertice de cada dos. Los vertices impares
+    // de este anillo caen en mitad de una arista del otro, y como el terreno
+    // no es plano, la altura que calcula el ruido ahi NO esta sobre esa
+    // arista: queda por encima o por debajo, y aparece una rendija por la que
+    // se ve el cielo. Al moverse el avion la rendija se abre y se cierra, que
+    // es parte del centelleo del horizonte.
+    //
+    // Forzando el vertice impar a la media de sus dos vecinos, el borde fino
+    // se vuelve exactamente el segmento recto que dibuja el borde grueso. Las
+    // dos mallas comparten arista y la costura desaparece. Es el precio justo
+    // por unir dos niveles de detalle: unos centimetros de altura en una sola
+    // fila de vertices.
+    if (level < levels - 1) {
+        auto stitch = [&](int i, int j, int di, int dj) {
+            H[static_cast<std::size_t>(i) * N + j] =
+                0.5 * (H[static_cast<std::size_t>(i - di) * N + (j - dj)]
+                       + H[static_cast<std::size_t>(i + di) * N + (j + dj)]);
+        };
+        for (int j = 1; j < N - 1; j += 2) {
+            stitch(0, j, 0, 1);
+            stitch(N - 1, j, 0, 1);
+        }
+        for (int i = 1; i < N - 1; i += 2) {
+            stitch(i, 0, 1, 0);
+            stitch(i, N - 1, 1, 0);
+        }
+    }
 
     // --- Color por vertice: la "textura" procedural -----------------------
     // No hay imagenes. El color sale de cuatro entradas geometricas:
@@ -303,21 +333,30 @@ void TerrainMesh::rebuild(int level, long ki, long kj, const TimeOfDay& tod,
     }
 
     // --- Hueco central ----------------------------------------------------
-    // El nivel 0 es macizo. Los demas dejan sin dibujar el trozo que ya cubre
-    // el anillo interior. El hueco se recorta DOS CELDAS por dentro de lo que
-    // en teoria haria falta: cada anillo se ancla a su propia rejilla, asi
-    // que sus centros no coinciden exactamente, y ese margen garantiza que
-    // los dos se solapen siempre en vez de dejar una rendija al vacio.
-    const int hole_a = (level == 0) ? -1 : R / 2 + 2;
-    const int hole_b = (level == 0) ? -1 : 3 * R / 2 - 2;
-
-    // Sesgo vertical: cada anillo se hunde un poco mas que el de dentro. En
-    // la banda donde dos anillos se solapan hay que decidir cual gana el
-    // z-buffer, y sin sesgo los dos estan a la misma cota y se disputan cada
-    // pixel (el parpadeo caracteristico). Con el sesgo gana siempre el mas
-    // fino, que es el que tiene mejor informacion. Son centimetros vistos
-    // desde kilometros: invisible.
-    const double bias = level * 0.45;
+    // El nivel 0 es macizo. Los demas dejan sin dibujar EXACTAMENTE el trozo
+    // que cubre el anillo de dentro: ni un poco de mas ni un poco de menos.
+    //
+    // Antes se solapaban dos celdas a proposito y se separaban hundiendo cada
+    // anillo 0.45 m mas que el anterior, para que el z-buffer supiera cual
+    // dibujar. No podia funcionar. La resolucion en profundidad de un buffer
+    // de 24 bits crece con el CUADRADO de la distancia: a 5 km vale 0.4 m,
+    // pero a 20 km ya son 6 m. El sesgo maximo eran 2.7 m, asi que a partir
+    // de unos 12 km las dos superficies caian en el mismo escalon de
+    // profundidad y se disputaban cada pixel. Eso era el parpadeo.
+    //
+    // Que encajen exactos es posible porque cada anillo se ancla a multiplos
+    // de dos de SUS celdas, y dos celdas suyas son una del siguiente. Los
+    // bordes caen siempre sobre lineas de rejilla del anillo de fuera, asi
+    // que el hueco se puede recortar justo ahi. Sin solape no hay nada que
+    // disputar, y el sesgo sobra.
+    const int hole_a = (level == 0)
+                       ? -1
+                       : static_cast<int>(ki_in - 2 * ki + R / 2);
+    const int hole_b = (level == 0) ? -1 : hole_a + R;
+    const int hole_c = (level == 0)
+                       ? -1
+                       : static_cast<int>(kj_in - 2 * kj + R / 2);
+    const int hole_d = (level == 0) ? -1 : hole_c + R;
 
     // --- Malla de triangulos ---------------------------------------------
     // Dos triangulos por celda. En GPU es obligatorio: el hardware solo sabe
@@ -325,7 +364,7 @@ void TerrainMesh::rebuild(int level, long ki, long kj, const TimeOfDay& tod,
     int cells = 0;
     for (int i = 0; i < NQ; ++i)
         for (int j = 0; j < NQ; ++j)
-            if (!(i >= hole_a && i < hole_b && j >= hole_a && j < hole_b))
+            if (!(i >= hole_a && i < hole_b && j >= hole_c && j < hole_d))
                 ++cells;
     if (cells == 0) return;
 
@@ -342,7 +381,7 @@ void TerrainMesh::rebuild(int level, long ki, long kj, const TimeOfDay& tod,
     int v = 0;
     auto emit = [&](int i, int j) {
         const std::size_t k = static_cast<std::size_t>(i) * N + j;
-        const Vec3 p{n0 + i * c, e0 + j * c, -H[k] + bias};
+        const Vec3 p{n0 + i * c, e0 + j * c, -H[k]};
         const Vector3 r = to_rl(p);
         mesh.vertices[v * 3 + 0] = r.x;
         mesh.vertices[v * 3 + 1] = r.y;
@@ -359,7 +398,7 @@ void TerrainMesh::rebuild(int level, long ki, long kj, const TimeOfDay& tod,
     };
     for (int i = 0; i < NQ; ++i) {
         for (int j = 0; j < NQ; ++j) {
-            if (i >= hole_a && i < hole_b && j >= hole_a && j < hole_b)
+            if (i >= hole_a && i < hole_b && j >= hole_c && j < hole_d)
                 continue;
             // Orden antihorario visto desde arriba, para que la cara mire al
             // cielo y el descarte de caras traseras no la elimine.
@@ -398,17 +437,35 @@ void TerrainMesh::draw(const Vec3& ac_pos, const TimeOfDay& tod) {
         key_ao_ = ambient_occlusion; key_lev_ = color_levels;
     }
 
+    bool rebuilt_this_frame = false;
     for (int k = 0; k < levels; ++k) {
         const double snap = 2.0 * cell_of(k);
         const long ki = static_cast<long>(std::floor(ac_pos.x / snap));
         const long kj = static_cast<long>(std::floor(ac_pos.y / snap));
+        // Ancla del anillo de dentro: define donde hay que recortar el hueco.
+        const double snap_in = (k > 0) ? 2.0 * cell_of(k - 1) : snap;
+        const long ki_in = static_cast<long>(std::floor(ac_pos.x / snap_in));
+        const long kj_in = static_cast<long>(std::floor(ac_pos.y / snap_in));
         Level& L = lv_[k];
-        // Cada anillo se reconstruye solo cuando el avion cruza una celda
-        // SUYA. El interior, que es el pequeno, se rehace a menudo; los
-        // exteriores casi nunca. El coste se reparte solo.
-        if (!L.has || ki != L.ki || kj != L.kj) {
-            rebuild(k, ki, kj, tod, haze_col);
-            L.ki = ki; L.kj = kj;
+        // Cada anillo se reconstruye cuando el avion cruza una celda SUYA, o
+        // cuando se mueve el anillo de dentro y hay que recolocar el hueco.
+        const bool stale = !L.has || ki != L.ki || kj != L.kj
+                           || ki_in != L.ki_in || kj_in != L.kj_in;
+        // UN SOLO ANILLO POR FOTOGRAMA.
+        //
+        // Tejer un anillo cuesta unos milisegundos, y el presupuesto entero
+        // de un fotograma a 60 Hz son 16.7. Cuando varios vencian a la vez
+        // (y vencen a la vez a menudo, porque sus tamanos son multiplos unos
+        // de otros) se juntaban tres o cuatro en el mismo fotograma y el
+        // resultado era un tiron.
+        //
+        // Aplazar los demas al siguiente fotograma no se nota: los anillos
+        // exteriores cubren kilometros y en 16 ms el avion recorre cuatro
+        // metros. Se reparte el trabajo en vez de acumularlo.
+        if (stale && !rebuilt_this_frame) {
+            rebuild(k, ki, kj, ki_in, kj_in, tod, haze_col);
+            L.ki = ki; L.kj = kj; L.ki_in = ki_in; L.kj_in = kj_in;
+            rebuilt_this_frame = true;
         }
         if (L.has) DrawModel(L.model, Vector3{0, 0, 0}, 1.0f, WHITE);
     }
