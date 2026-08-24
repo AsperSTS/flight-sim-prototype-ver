@@ -88,6 +88,35 @@ struct Missile {
 };
 
 // --------------------------------------------------------------------------
+// Bola de fuego. No es fisica: es la vida y muerte de una explosion, que es
+// lo que hay que dibujar.
+//
+// Tres cosas ocurren a la vez y a ritmos distintos, y por eso una explosion
+// se reconoce aunque sea de mentira:
+//   1. La bola CRECE deprisa al principio y luego se frena, porque el frente
+//      de presion pierde fuerza contra el aire quieto.
+//   2. El color se ENFRIA de blanco a naranja a rojo y a humo, siguiendo la
+//      misma escala que un metal al rojo.
+//   3. El humo SUBE y se expande mientras la bola ya se apago.
+struct Blast {
+    Vec3 pos{0.0};
+    double t = 0.0;
+    double life = 2.4;
+    double power = 1.0;      // 1 = misil, ~0.15 = impacto de canon
+    bool alive = true;
+
+    void update(double dt) {
+        t += dt;
+        if (t >= life) alive = false;
+    }
+    // Radio en metros. Raiz cubica del tiempo: el frente se frena solo.
+    double radius() const {
+        return 26.0 * power * std::pow(clampd(t / 0.42, 0.0, 1.0), 0.34);
+    }
+    double fade() const { return clampd(1.0 - t / life, 0.0, 1.0); }
+};
+
+// --------------------------------------------------------------------------
 class WeaponSystem {
 public:
     static constexpr double GUN_RPM = 1500.0;   // GSh-30-1
@@ -96,6 +125,7 @@ public:
 
     std::vector<Bullet> bullets;
     std::vector<Missile> missiles;
+    std::vector<Blast> blasts;
     int rounds = GUN_ROUNDS;
     int missiles_left = MISSILE_COUNT;
     bool firing = false;

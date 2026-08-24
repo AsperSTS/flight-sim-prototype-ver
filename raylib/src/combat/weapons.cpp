@@ -153,12 +153,28 @@ void WeaponSystem::track(const FlightDynamics& dyn,
 void WeaponSystem::update(double dt, const Terrain& terrain) {
     for (Bullet& b : bullets) b.update(dt, terrain);
     for (Missile& m : missiles) m.update(dt, terrain);
+
+    // Un misil que muere por impacto o por chocar contra el suelo deja una
+    // explosion; uno que agota su vida sin llegar a nada, no. La diferencia
+    // es el tiempo: si se apaga antes del limite, es que ha chocado.
+    for (const Missile& m : missiles)
+        if (!m.alive && m.t < Missile::LIFE)
+            blasts.push_back(Blast{m.pos, 0.0, 2.4, 1.0, true});
+    // Las balas tambien levantan algo al dar, mucho mas pequeno.
+    for (const Bullet& b : bullets)
+        if (!b.alive && b.t < Bullet::LIFE)
+            blasts.push_back(Blast{b.pos, 0.0, 0.85, 0.13, true});
+
+    for (Blast& x : blasts) x.update(dt);
     bullets.erase(std::remove_if(bullets.begin(), bullets.end(),
                                  [](const Bullet& b) { return !b.alive; }),
                   bullets.end());
     missiles.erase(std::remove_if(missiles.begin(), missiles.end(),
                                   [](const Missile& m) { return !m.alive; }),
                    missiles.end());
+    blasts.erase(std::remove_if(blasts.begin(), blasts.end(),
+                                [](const Blast& x) { return !x.alive; }),
+                 blasts.end());
     event_t = std::max(0.0, event_t - dt);
 }
 
@@ -167,6 +183,7 @@ void WeaponSystem::reload() {
     missiles_left = MISSILE_COUNT;
     bullets.clear();
     missiles.clear();
+    blasts.clear();
     note("ARMAMENTO REPUESTO");
 }
 

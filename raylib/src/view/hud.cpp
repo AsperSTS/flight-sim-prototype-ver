@@ -878,10 +878,15 @@ void Hud::gloc_overlay(const Telemetry& t, Rectangle view) {
     const Vector2 c{view.x + view.width * 0.5f, view.y + view.height * 0.5f};
     const float maxr = std::hypot(view.width, view.height) * 0.5f;
     const float radius = maxr * (1.0f - static_cast<float>(g) * 0.95f);
-    const float band = std::max(3.0f, (maxr - radius) / 18.0f);
     BeginScissorMode(static_cast<int>(view.x), static_cast<int>(view.y),
                      static_cast<int>(view.width),
                      static_cast<int>(view.height));
+
+    // --- Cierre del campo --------------------------------------------------
+    // El emborronado va aparte, en `Simulator::draw`: el mundo se dibuja a
+    // una textura y se recompone desplazado antes de llegar aqui. Este trozo
+    // solo cierra el campo, que es lo que ocurre DESPUES de perder nitidez.
+    const float band = std::max(3.0f, (maxr - radius) / 18.0f);
     for (int i = 0; i < 18; ++i) {
         const float rr = radius + i * band;
         const int a = static_cast<int>(g * 255.0
@@ -890,6 +895,11 @@ void Hud::gloc_overlay(const Telemetry& t, Rectangle view) {
         DrawRing(c, rr, rr + band + 1.0f, 0.0f, 360.0f, 64,
                  Color{0, 0, 0, static_cast<unsigned char>(a)});
     }
+    // Velo gris: lo que queda del campo pierde saturacion y contraste antes
+    // de apagarse. Es literalmente lo que el piloto llama "grey-out".
+    const unsigned char veil =
+        static_cast<unsigned char>(clampd(g * 90.0, 0.0, 120.0));
+    if (veil > 2) DrawRectangleRec(view, Color{128, 130, 134, veil});
     if (g > 0.9) DrawRectangleRec(view, Color{0, 0, 0, 240});
     EndScissorMode();
 }

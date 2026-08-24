@@ -584,16 +584,29 @@ void Simulator::draw_weapons() {
 
     // --- Misiles ----------------------------------------------------------
     for (const Missile& m : weapons.missiles) {
-        for (std::size_t i = 0; i + 1 < m.trail.size(); ++i) {
-            // El humo se disipa hacia atras: el tramo mas viejo, mas tenue
-            const double f = static_cast<double>(i) / m.trail.size();
-            const unsigned char a = static_cast<unsigned char>(40 + 150 * f);
-            DrawLine3D(to_rl(m.trail[i]), to_rl(m.trail[i + 1]),
-                       Color{190, 190, 200, a});
+        // Estela con VOLUMEN. Una linea de un pixel no es humo: el humo es
+        // una columna que se ensancha al alejarse del misil, porque lleva mas
+        // tiempo expandiendose, y se desvanece a la vez. Dos cilindros por
+        // tramo, uno opaco al nucleo y otro ancho y tenue alrededor, bastan
+        // para que se lea como una columna y no como un alambre.
+        const std::size_t n = m.trail.size();
+        for (std::size_t i = 0; i + 1 < n; ++i) {
+            const double age = 1.0 - static_cast<double>(i) / n;  // 1 = viejo
+            const double r = 0.9 + 5.5 * age;      // se ensancha hacia atras
+            const unsigned char a =
+                static_cast<unsigned char>(clampd(150.0 * (1.0 - age), 8, 255));
+            const Vector3 p0 = to_rl(m.trail[i]), p1 = to_rl(m.trail[i + 1]);
+            DrawCylinderEx(p0, p1, static_cast<float>(r),
+                           static_cast<float>(r * 0.86), 6,
+                           Color{206, 206, 214, a});
+            DrawCylinderEx(p0, p1, static_cast<float>(r * 2.1),
+                           static_cast<float>(r * 1.8), 6,
+                           Color{188, 190, 200,
+                                 static_cast<unsigned char>(a / 3)});
         }
         if (!m.trail.empty())
-            DrawLine3D(to_rl(m.trail.back()), to_rl(m.pos),
-                       Color{230, 230, 240, 220});
+            DrawCylinderEx(to_rl(m.trail.back()), to_rl(m.pos), 0.9f, 0.5f, 6,
+                           Color{236, 236, 244, 210});
 
         const double v = glm::length(m.vel);
         if (v <= 1.0) continue;
@@ -628,6 +641,44 @@ void Simulator::draw_weapons() {
         glow_segment(m.pos - d * 1.7, m.pos + d * 1.5,
                      clampd(glm::length(m.pos - dyn.pos) * 0.0012, 0.22, 2.6),
                      Color{255, 190, 90, 200}, 2, 0.7);
+    }
+
+    // --- Explosiones ------------------------------------------------------
+    for (const Blast& x : weapons.blasts) {
+        const double r = x.radius();
+        const double f = x.fade();
+        const Vector3 c = to_rl(x.pos);
+
+        // La bola se enfria: blanco -> amarillo -> naranja -> rojo. Es la
+        // misma secuencia que un metal al rojo, y por el mismo motivo: lo que
+        // se ve es radiacion termica, y su color depende de la temperatura.
+        // Por eso el nucleo sigue blanco cuando el borde ya es rojo.
+        const double heat = std::pow(f, 0.55);
+        BeginBlendMode(BLEND_ADDITIVE);
+        for (int k = 3; k >= 1; --k) {
+            const double kf = k / 3.0;
+            const Color col{
+                255,
+                static_cast<unsigned char>(clampd(250 * heat - 60 * kf, 0, 255)),
+                static_cast<unsigned char>(clampd(210 * heat * heat - 90 * kf,
+                                                  0, 255)),
+                static_cast<unsigned char>(clampd(200 * f * (1.2 - 0.3 * kf),
+                                                  0, 255))};
+            DrawSphereEx(c, static_cast<float>(r * kf), 7, 10, col);
+        }
+        EndBlendMode();
+
+        // El humo sobrevive a la bola y SUBE: esta mas caliente que el aire
+        // de alrededor, asi que flota. Aparece cuando el fuego ya se apaga.
+        if (x.t > x.life * 0.35) {
+            const double s = (x.t - x.life * 0.35) / (x.life * 0.65);
+            const unsigned char a =
+                static_cast<unsigned char>(clampd(110 * (1.0 - s), 0, 255));
+            DrawSphereEx(Vector3{c.x, c.y + static_cast<float>(s * r * 1.4f),
+                                 c.z},
+                         static_cast<float>(r * (1.0 + 0.9 * s)), 6, 9,
+                         Color{58, 56, 54, a});
+        }
     }
     // Contactos del escenario: un rombo vertical sobre cada uno
     for (const Contact& c : contacts) {
@@ -692,10 +743,26 @@ void Simulator::draw_scene(Rectangle view) {
 }
 
 void Simulator::draw(int screen_w, int screen_h) {
-    draw_sky(tod, dyn.tel.altitude, env.cloud_cover, screen_w, screen_h);
     const Rectangle view{static_cast<float>(Hud::PANEL_W), 0.0f,
                          static_cast<float>(screen_w - Hud::PANEL_W),
                          static_cast<float>(screen_h)};
+
+    // --- El mundo va a una textura, no directo a la pantalla --------------
+    // Cuesta lo mismo dibujarlo y abre dos cosas que directo no se pueden:
+    // el desenfoque por G (que necesita releer lo pintado, y leerlo del
+    // framebuffer obligaria a traerlo a la CPU y devolverlo, ~7 MB por
+    // fotograma) y bajar la resolucion del mundo sin tocar la del HUD.
+    const double g = clampd(dyn.tel.gloc, 0.0, 1.0);
+    const double blur = clampd((g - 0.12) / 0.5, 0.0, 1.0);
+    if (!scene_ready_ || scene_tex_.texture.width != screen_w
+        || scene_tex_.texture.height != screen_h) {
+        if (scene_ready_) UnloadRenderTexture(scene_tex_);
+        scene_tex_ = LoadRenderTexture(screen_w, screen_h);
+        scene_ready_ = true;
+    }
+
+    BeginTextureMode(scene_tex_);
+    draw_sky(tod, dyn.tel.altitude, env.cloud_cover, screen_w, screen_h);
     // Sol, luna y estrellas van entre el degradado y el mundo: asi el terreno
     // los tapa al ponerse por delante, sin necesidad de compararlos en
     // profundidad con nada.
@@ -703,6 +770,33 @@ void Simulator::draw(int screen_w, int screen_h) {
     draw_scene(view);
     // El relampago va antes del HUD: ilumina el mundo, no los instrumentos.
     fx.draw_screen(env, view);
+    EndTextureMode();
+
+    // Una textura de render sale con la Y invertida respecto a la pantalla:
+    // OpenGL cuenta las filas de abajo arriba. La altura negativa en el
+    // rectangulo de origen es como se le dice a raylib que la voltee.
+    const Rectangle src{0.0f, 0.0f, static_cast<float>(screen_w),
+                        -static_cast<float>(screen_h)};
+    DrawTextureRec(scene_tex_.texture, src, Vector2{0.0f, 0.0f}, WHITE);
+
+    // Desenfoque por G: la misma imagen repetida con desplazamientos
+    // pequenos. Es un desenfoque de caja pobre, pero se comporta como el
+    // bueno, y bajo G la vision no se apaga de golpe, primero se emborrona:
+    // la presion de perfusion en la retina cae y los conos de la periferia
+    // dejan de resolver detalle antes de quedarse sin luz. De ahi que un
+    // piloto hable de "velo gris" y no de que se hiciera de noche.
+    if (blur > 0.01) {
+        const float amp = static_cast<float>(blur * 10.0);
+        static const float DX[6] = {1.0f, -1.0f, 0.0f, 0.0f, 0.7f, -0.7f};
+        static const float DY[6] = {0.0f, 0.0f, 1.0f, -1.0f, 0.7f, -0.7f};
+        const unsigned char a =
+            static_cast<unsigned char>(clampd(78.0 * blur, 0, 255));
+        for (int i = 0; i < 6; ++i)
+            DrawTextureRec(scene_tex_.texture, src,
+                           Vector2{DX[i] * amp, DY[i] * amp},
+                           Color{255, 255, 255, a});
+    }
+
     hud.draw(*this, screen_w, screen_h);
     // El mapa va por encima de TODO, incluido el HUD: mientras se consulta,
     // es lo unico que importa.

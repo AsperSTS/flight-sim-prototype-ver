@@ -50,6 +50,7 @@ struct Args {
     bool width_set = false, height_set = false;
     double throttle = -1.0;    // gas forzado, para medir prestaciones
     bool afterburner = false;
+    bool demo_weapons = false;
 };
 
 Args parse(int argc, char** argv) {
@@ -74,6 +75,7 @@ Args parse(int argc, char** argv) {
         else if (!std::strcmp(s, "--pantalla")) a.screen = next(i);
         else if (!std::strcmp(s, "--clima")) a.weather = std::atoi(next(i));
         else if (!std::strcmp(s, "--nubes")) a.clouds = true;
+        else if (!std::strcmp(s, "--demo-armas")) a.demo_weapons = true;
         else if (!std::strcmp(s, "--camara")) a.camera = std::atoi(next(i));
         else if (!std::strcmp(s, "--ayuda") || !std::strcmp(s, "-h")) {
             std::printf(
@@ -200,6 +202,7 @@ int main(int argc, char** argv) {
     // `--segundos` sin `--log` cierra la ventana sola: sirve para comprobar
     // que el render arranca y sostiene fotogramas sin tener que estar
     // delante de la maquina.
+    int demo_pico = 0, demo_total = 0;
     const double limite = a.seconds;
     long fotogramas = 0;
     const double t0 = GetTime();
@@ -217,6 +220,26 @@ int main(int argc, char** argv) {
         const double dt = std::min(static_cast<double>(GetFrameTime()), 0.10);
         if (limite > 0.0) marcos.push_back(GetFrameTime() * 1000.0);
         const int w = GetScreenWidth(), h = GetScreenHeight();
+
+        // Demostracion de armamento: lanza un misil pronto y dispara el
+        // canon un rato, para poder ver el impacto en una captura sin tener
+        // que estar delante pulsando teclas.
+        if (a.demo_weapons && state == su57::AppState::FLIGHT) {
+            const double te = GetTime() - t0;
+            static bool lanzado = false;
+            if (!lanzado && te > 0.6) {
+                sim.weapons.launch_missile(sim.dyn);
+                lanzado = true;
+            }
+            sim.weapons.trigger(te > 1.0 && te < 2.4, sim.dyn, dt);
+            static int pico_blasts = 0, total_blasts = 0, prev = 0;
+            const int nb = static_cast<int>(sim.weapons.blasts.size());
+            if (nb > prev) total_blasts += nb - prev;
+            prev = nb;
+            pico_blasts = std::max(pico_blasts, nb);
+            demo_pico = pico_blasts;
+            demo_total = total_blasts;
+        }
 
         switch (state) {
         case su57::AppState::LOADING:
@@ -314,6 +337,11 @@ int main(int argc, char** argv) {
     std::printf("%ld fotogramas en %.2f s · %.1f fps · vuelo de %.1f s\n",
                 fotogramas, transcurrido,
                 fotogramas / std::max(transcurrido, 1e-9), sim.dyn.t);
+    if (a.demo_weapons)
+        std::printf("  armas: %d balas y %d misiles restantes · %d explosiones "
+                    "(pico simultaneo %d)\n",
+                    sim.weapons.rounds, sim.weapons.missiles_left,
+                    demo_total, demo_pico);
     if (marcos.size() > 20) {
         // Se descartan los primeros: el primer fotograma teje los siete
         // anillos de golpe y no representa el vuelo.

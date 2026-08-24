@@ -97,6 +97,11 @@ public:
     double fps_physics() const { return SIM_HZ; }
 
 private:
+    // El mundo se dibuja aqui y no directo a la pantalla: hace falta para
+    // poder releerlo (desenfoque por G) sin traerlo a la CPU.
+    RenderTexture2D scene_tex_{};
+    bool scene_ready_ = false;
+
     std::vector<Vec3> trail_;
     double trail_acc_ = 0.0;
     double last_space_ = -9.9;
