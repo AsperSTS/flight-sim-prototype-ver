@@ -77,7 +77,12 @@ void Simulator::handle_input(double dt) {
     // cadencia la fija el arma (1 500 disparos por minuto), no el teclado ni
     // los fotogramas.
     weapons.track(dyn, contacts);
-    weapons.trigger(IsKeyDown(KEY_ENTER) || IsKeyDown(KEY_KP_ENTER), dyn, dt);
+    // Con MAYUS pulsada, ENTER es el misil y no el canon. Sin esta
+    // exclusion, cada lanzamiento soltaba ademas una rafaga mientras la tecla
+    // seguia abajo, y gastaba balas sin que nadie lo pidiera.
+    weapons.trigger((IsKeyDown(KEY_ENTER) || IsKeyDown(KEY_KP_ENTER))
+                        && !IsKeyDown(KEY_LEFT_SHIFT),
+                    dyn, dt);
 }
 
 void Simulator::key_events() {
@@ -176,7 +181,9 @@ void Simulator::key_events() {
     if (IsKeyPressed(KEY_ENTER) && IsKeyDown(KEY_LEFT_SHIFT))
         weapons.launch_missile(dyn);
     if (IsKeyPressed(KEY_L)) { weapons.reload(); notify("ARMAMENTO REPUESTO"); }
-    if (IsKeyPressed(KEY_TAB)) {
+    // Panel con la I (de informacion). Estaba en TAB, que ya cambiaba el
+    // alcance del radar: una pulsacion hacia las dos cosas a la vez.
+    if (IsKeyPressed(KEY_I)) {
         hud.show_panel = !hud.show_panel;
         notify(hud.show_panel ? "PANEL DE DATOS ON" : "PANEL DE DATOS OFF");
     }
@@ -743,49 +750,56 @@ void Simulator::draw_scene(Rectangle view) {
 }
 
 void Simulator::draw(int screen_w, int screen_h) {
-    const Rectangle view{static_cast<float>(Hud::PANEL_W), 0.0f,
-                         static_cast<float>(screen_w - Hud::PANEL_W),
-                         static_cast<float>(screen_h)};
+    const Rectangle view = hud.view_rect(panel_overlay, screen_w, screen_h);
 
-    // --- El mundo va a una textura, no directo a la pantalla --------------
-    // Cuesta lo mismo dibujarlo y abre dos cosas que directo no se pueden:
-    // el desenfoque por G (que necesita releer lo pintado, y leerlo del
-    // framebuffer obligaria a traerlo a la CPU y devolverlo, ~7 MB por
-    // fotograma) y bajar la resolucion del mundo sin tocar la del HUD.
+    // El mundo: cielo, astros, escena 3D y relampago, en ese orden. Sol, luna
+    // y estrellas van entre el degradado y el terreno, asi el terreno los
+    // tapa al ponerse por delante sin compararlos en profundidad con nada. El
+    // relampago va antes del HUD: ilumina el mundo, no los instrumentos.
+    auto draw_world = [&] {
+        draw_sky(tod, dyn.tel.altitude, env.cloud_cover, screen_w, screen_h);
+        draw_celestial(tod, cam.cam, dyn.tel.altitude, view);
+        draw_scene(view);
+        fx.draw_screen(env, view);
+    };
+
+    // --- Desenfoque por G ------------------------------------------------
+    // Bajo G la vision no se apaga de golpe: primero se emborrona. Cae la
+    // presion de perfusion en la retina y los conos de la periferia dejan de
+    // resolver detalle antes de quedarse sin luz; de ahi que un piloto hable
+    // de "velo gris" y no de que se hiciera de noche.
+    //
+    // Para emborronar hay que releer lo pintado, asi que SOLO en ese caso el
+    // mundo se dibuja en una textura. En vuelo normal va directo a pantalla,
+    // y no es un detalle: la textura no tiene antialiasing, en una Retina se
+    // crea a la mitad de resolucion, y el primer intento la usaba siempre.
+    // Ademas no se limpiaba: el color se repintaba entero con el cielo, pero
+    // la PROFUNDIDAD de los fotogramas anteriores se quedaba, y todo lo que
+    // alguna vez estuvo mas cerca tapaba lo nuevo como una figura invisible.
+    // Asi desaparecia el avion. Emborronando, la resolucion da igual.
     const double g = clampd(dyn.tel.gloc, 0.0, 1.0);
     const double blur = clampd((g - 0.12) / 0.5, 0.0, 1.0);
-    if (!scene_ready_ || scene_tex_.texture.width != screen_w
-        || scene_tex_.texture.height != screen_h) {
-        if (scene_ready_) UnloadRenderTexture(scene_tex_);
-        scene_tex_ = LoadRenderTexture(screen_w, screen_h);
-        scene_ready_ = true;
-    }
+    if (blur <= 0.01) {
+        draw_world();
+    } else {
+        if (!scene_ready_ || scene_tex_.texture.width != screen_w
+            || scene_tex_.texture.height != screen_h) {
+            if (scene_ready_) UnloadRenderTexture(scene_tex_);
+            scene_tex_ = LoadRenderTexture(screen_w, screen_h);
+            scene_ready_ = true;
+        }
+        BeginTextureMode(scene_tex_);
+        ClearBackground(theme::VOID_);      // color Y profundidad
+        draw_world();
+        EndTextureMode();
 
-    BeginTextureMode(scene_tex_);
-    draw_sky(tod, dyn.tel.altitude, env.cloud_cover, screen_w, screen_h);
-    // Sol, luna y estrellas van entre el degradado y el mundo: asi el terreno
-    // los tapa al ponerse por delante, sin necesidad de compararlos en
-    // profundidad con nada.
-    draw_celestial(tod, cam.cam, dyn.tel.altitude, view);
-    draw_scene(view);
-    // El relampago va antes del HUD: ilumina el mundo, no los instrumentos.
-    fx.draw_screen(env, view);
-    EndTextureMode();
-
-    // Una textura de render sale con la Y invertida respecto a la pantalla:
-    // OpenGL cuenta las filas de abajo arriba. La altura negativa en el
-    // rectangulo de origen es como se le dice a raylib que la voltee.
-    const Rectangle src{0.0f, 0.0f, static_cast<float>(screen_w),
-                        -static_cast<float>(screen_h)};
-    DrawTextureRec(scene_tex_.texture, src, Vector2{0.0f, 0.0f}, WHITE);
-
-    // Desenfoque por G: la misma imagen repetida con desplazamientos
-    // pequenos. Es un desenfoque de caja pobre, pero se comporta como el
-    // bueno, y bajo G la vision no se apaga de golpe, primero se emborrona:
-    // la presion de perfusion en la retina cae y los conos de la periferia
-    // dejan de resolver detalle antes de quedarse sin luz. De ahi que un
-    // piloto hable de "velo gris" y no de que se hiciera de noche.
-    if (blur > 0.01) {
+        // La textura sale con la Y invertida (OpenGL cuenta las filas de
+        // abajo arriba); la altura negativa le dice a raylib que la voltee.
+        const Rectangle src{0.0f, 0.0f, static_cast<float>(screen_w),
+                            -static_cast<float>(screen_h)};
+        DrawTextureRec(scene_tex_.texture, src, Vector2{0.0f, 0.0f}, WHITE);
+        // La misma imagen repetida con desplazamientos pequenos: un
+        // desenfoque de caja pobre, pero que se comporta como el bueno.
         const float amp = static_cast<float>(blur * 10.0);
         static const float DX[6] = {1.0f, -1.0f, 0.0f, 0.0f, 0.7f, -0.7f};
         static const float DY[6] = {0.0f, 0.0f, 1.0f, -1.0f, 0.7f, -0.7f};

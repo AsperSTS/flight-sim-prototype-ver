@@ -51,6 +51,7 @@ struct Args {
     double throttle = -1.0;    // gas forzado, para medir prestaciones
     bool afterburner = false;
     bool demo_weapons = false;
+    int page = -1;             // pagina del panel (0-3)
 };
 
 Args parse(int argc, char** argv) {
@@ -76,6 +77,7 @@ Args parse(int argc, char** argv) {
         else if (!std::strcmp(s, "--clima")) a.weather = std::atoi(next(i));
         else if (!std::strcmp(s, "--nubes")) a.clouds = true;
         else if (!std::strcmp(s, "--demo-armas")) a.demo_weapons = true;
+        else if (!std::strcmp(s, "--pagina")) a.page = std::atoi(next(i));
         else if (!std::strcmp(s, "--camara")) a.camera = std::atoi(next(i));
         else if (!std::strcmp(s, "--ayuda") || !std::strcmp(s, "-h")) {
             std::printf(
@@ -216,6 +218,7 @@ int main(int argc, char** argv) {
     if (a.weather >= 0) sim.env.set_weather(a.weather);
     if (a.clouds) sim.fx.clouds.enabled = true;
     if (a.hour >= 0.0) sim.tod.hour = a.hour;
+    if (a.page >= 0) sim.hud.page = a.page % 4;
     if (a.camera >= 0)
         sim.cam.mode = static_cast<su57::FlightCamera::Mode>(a.camera % 4);
     if (!a.log.empty()) sim.logger.open(a.log, a.decimation);

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdarg>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -27,11 +28,34 @@ void txt(int x, int y, const char* s, int size, Color c) {
 void txt_right(int right, int y, const char* s, int size, Color c) {
     DrawText(s, right - mt(s, size), y, size + g_fs, c);
 }
-std::string f1(const char* fmt, double a) {
-    char b[96]; std::snprintf(b, sizeof(b), fmt, a); return b;
+// Formateo con comprobacion del compilador.
+//
+// Antes eran f1(fmt, double) y f2(fmt, double, double): todo argumento se
+// convertia a double por el camino. Con un formato "%d" eso es un
+// comportamiento indefinido que el compilador no puede ver, porque el
+// formato no llega literal a snprintf. En ARM64 el double viaja en un
+// registro de coma flotante y "%d" lee uno entero, asi que el panel de
+// armamento marcaba "0 tiros" y "0 misiles" con el arma llena.
+//
+// Variadicas y con el atributo `format`, el tipo real de cada argumento se
+// conserva y clang comprueba cada llamada contra su formato.
+__attribute__((format(printf, 1, 2)))
+std::string f1(const char* fmt, ...) {
+    char b[128];
+    va_list ap;
+    va_start(ap, fmt);
+    std::vsnprintf(b, sizeof(b), fmt, ap);
+    va_end(ap);
+    return b;
 }
-std::string f2(const char* fmt, double a, double b_) {
-    char b[96]; std::snprintf(b, sizeof(b), fmt, a, b_); return b;
+__attribute__((format(printf, 1, 2)))
+std::string f2(const char* fmt, ...) {
+    char b[128];
+    va_list ap;
+    va_start(ap, fmt);
+    std::vsnprintf(b, sizeof(b), fmt, ap);
+    va_end(ap);
+    return b;
 }
 // raylib 5.0 no trae ColorIsEqual (llego en la 5.5) y aqui hace falta para
 // distinguir los avisos rojos, que parpadean, de los ambar, que no.
@@ -47,7 +71,10 @@ int Hud::row(int y, const char* label, const char* value, const char* unit,
     txt(16, y, label, 11, theme::STEEL);
     txt_right(W - 58, y - 1, value, 13, col);
     if (unit && unit[0]) txt(W - 52, y + 2, unit, 9, theme::STEEL_DIM);
-    return y + 15;
+    // El paso de linea CRECE con la letra. Era fijo en 15 px y el valor se
+    // escribe a 13 + aumento: con el aumento por defecto (+3) cada fila
+    // dibujaba 16 px de texto en 15 de sitio y pisaba a la siguiente.
+    return y + 15 + g_fs;
 }
 
 int Hud::vec_row(int y, Color c, const char* label, const char* value,
@@ -58,24 +85,25 @@ int Hud::vec_row(int y, Color c, const char* label, const char* value,
     txt(34, y, label, 11, theme::STEEL);
     txt_right(W - 58, y - 1, value, 13, c);
     if (unit && unit[0]) txt(W - 52, y + 2, unit, 9, theme::STEEL_DIM);
-    return y + 15;
+    return y + 15 + g_fs;
 }
 
 int Hud::section(int y, const char* num, const char* title) {
     // Bloque invertido: la marca visual mas fuerte del panel, y por eso solo
     // la llevan los encabezados de seccion.
     const int tw = mt(num, 12) + 8;
-    DrawRectangle(16, y, tw, 15, theme::PHOS);
+    const int bh = 15 + g_fs;      // el bloque tiene que contener la letra
+    DrawRectangle(16, y, tw, bh, theme::PHOS);
     txt(20, y + 1, num, 12, theme::VOID_);
     txt(16 + tw + 6, y + 1, title, 12, theme::PHOS);
     const int lx = 16 + tw + 6 + mt(title, 12) + 6;
-    DrawRectangle(lx, y + 7, W - 20 - lx, 1, theme::PHOS_LOW);
-    return y + 20;
+    DrawRectangle(lx, y + bh / 2, W - 20 - lx, 1, theme::PHOS_LOW);
+    return y + 20 + g_fs;
 }
 
 int Hud::note(int y, const char* line) {
     txt(16, y, line, 9, theme::PHOS_DIM);
-    return y + 11;
+    return y + 11 + g_fs;
 }
 
 void Hud::seg_bar(int x, int y, int w, double frac, Color col, double warn,
@@ -331,7 +359,7 @@ void Hud::page_systems(const Simulator& sim, int& y) {
     for (const CtrlRow& r : rows) {
         txt(16, y, r.n, 11, theme::STEEL);
         center_bar(W - 128, y + 4, 112, r.v / r.r, r.c);
-        y += 16;
+        y += 16 + g_fs;
     }
     y += 3;
     y = row(y, "LEY DE MANDO",
@@ -352,8 +380,7 @@ void Hud::page_systems(const Simulator& sim, int& y) {
     y = row(y, "MISILES R-77", f1("%8d", w.missiles_left).c_str(), "",
             w.missiles_left == 0 ? theme::RED_ : theme::PHOS);
     y = row(y, "EN VUELO  BALAS / MISILES",
-            f2("%4d %4d", static_cast<double>(w.bullets.size()),
-               static_cast<double>(w.missiles.size())).c_str(), "",
+            f2("%4zu %4zu", w.bullets.size(), w.missiles.size()).c_str(), "",
             theme::STEEL);
     y = row(y, "BLANCO ENGANCHADO",
             w.locked ? w.lock_label.c_str() : "SIN ENGANCHE", "",
@@ -382,16 +409,17 @@ void Hud::alerts(const Telemetry& t, int h) {
         msgs.push_back({"BARRERA DEL SONIDO", theme::CYAN_});
     if (msgs.empty()) return;
     const bool blink = (static_cast<int>(GetTime() * 3.0) % 2) == 0;
-    int y = h - 12 - 19 * static_cast<int>(msgs.size());
+    const int bh = 18 + g_fs, step = 19 + g_fs;
+    int y = h - 12 - step * static_cast<int>(msgs.size());
     for (const Msg& m : msgs) {
         const bool on = blink || !same(m.c, theme::RED_);
         const Color c = on ? m.c : theme::RED_DIM;
-        DrawRectangle(10, y - 2, W - 20, 18,
+        DrawRectangle(10, y - 2, W - 20, bh,
                       same(m.c, theme::RED_) ? theme::rgb(26, 4, 3)
                                              : theme::VOID_);
-        DrawRectangle(10, y - 2, 3, 18, c);
+        DrawRectangle(10, y - 2, 3, bh, c);
         txt(20, y, m.s, 12, c);
-        y += 19;
+        y += step;
     }
 }
 
@@ -406,27 +434,32 @@ void Hud::panel(const Simulator& sim, int h) {
     DrawRectangle(W - 1, 0, 2, h, theme::PHOS_DIM);
 
     // Cabecera
-    DrawRectangle(0, 0, W, 26, theme::PHOS);
+    // Cabecera. Todas las cotas crecen con la letra, o el titulo se sale
+    // de su franja y las pestanas pisan el subtitulo.
+    const int hb = 26 + g_fs;
+    DrawRectangle(0, 0, W, hb, theme::PHOS);
     txt(14, 4, "SUKHOI 57", 18, theme::VOID_);
-    txt(14 + mt("SUKHOI 57", 18) + 8, 9, "FELON", 11, theme::VOID_);
+    txt(14 + mt("SUKHOI 57", 18) + 8, 9 + g_fs / 2, "FELON", 11, theme::VOID_);
     const char* st = t.crashed ? "AVERIA" : (t.on_ground ? "TIERRA" : "EN VUELO");
     txt_right(W - 14, 7, st, 13, theme::VOID_);
-    txt(14, 30, "SISTEMA DE ANALISIS DE DINAMICA DE VUELO", 9, theme::PHOS_MID);
-    DrawRectangle(14, 43, W - 28, 1, theme::PHOS_LOW);
+    txt(14, hb + 4, "SISTEMA DE ANALISIS DE DINAMICA DE VUELO", 9, theme::PHOS_MID);
+    const int rule_y = hb + 17 + g_fs;
+    DrawRectangle(14, rule_y, W - 28, 1, theme::PHOS_LOW);
 
     // Pestanas
     static const char* PAGES[4] = {"1 FUERZAS", "2 AERO", "3 ENERGIA",
                                    "4 SISTEMAS"};
-    int x = 14, y = 50;
+    int x = 14, y = rule_y + 7;
+    const int th = 15 + g_fs;
     for (int i = 0; i < 4; ++i) {
         const bool act = (i == page);
         const int tw = mt(PAGES[i], 10) + 10;
-        DrawRectangle(x, y, tw, 15, act ? theme::PHOS : theme::INK_HI);
-        if (!act) DrawRectangleLines(x, y, tw, 15, theme::PHOS_LOW);
+        DrawRectangle(x, y, tw, th, act ? theme::PHOS : theme::INK_HI);
+        if (!act) DrawRectangleLines(x, y, tw, th, theme::PHOS_LOW);
         txt(x + 5, y + 2, PAGES[i], 10, act ? theme::VOID_ : theme::STEEL);
         x += tw + 3;
     }
-    y += 23;
+    y += th + 8;
 
     basics(t, *sim.units, y);
     if (page == 0) page_forces(t, y);
@@ -568,7 +601,7 @@ void Hud::help_overlay(Rectangle view) {
         "",
         "ARMAMENTO",
         "  ENTER        canon de 30 mm (mantener)",
-        "  M            lanzar misil R-77 al blanco enganchado",
+        "  SHIFT+ENTER  lanzar misil R-77 al blanco enganchado",
         "  L            reponer municion",
         "",
         "SISTEMAS",
@@ -581,6 +614,7 @@ void Hud::help_overlay(Rectangle view) {
         "  J  traza      F7 campo de viento     1-4  paginas del panel",
         "  F5 / F6  distancia de vision    F8  bruma de distancia",
         "  Y  radar        TAB  alcance del radar (SHIFT+TAB atras)",
+        "  M  mapa         I  panel de datos      U  nubes",
         "  O  ajustes en marcha",
         "  RUEDA  campo de vision      CTRL+RUEDA  acercar",
         "  RATON  mirilla / orbita",
@@ -590,7 +624,12 @@ void Hud::help_overlay(Rectangle view) {
         "  F1 esta ayuda            ESC  menu",
     };
     constexpr int N = sizeof(LINES) / sizeof(LINES[0]);
-    const int bw = 520, bh = 26 + 15 * N;
+    // La caja crece con la letra: con el aumento por defecto las lineas
+    // largas rozaban el borde, y con uno mayor se salian.
+    int longest = 0;
+    for (const char* l : LINES) longest = std::max(longest, mt(l, 11));
+    const int step = 15 + g_fs;
+    const int bw = std::max(520, longest + 40), bh = 26 + step * N;
     const int x = static_cast<int>(view.x + view.width * 0.5f) - bw / 2;
     const int y = static_cast<int>(view.y + view.height * 0.5f) - bh / 2;
     DrawRectangle(x, y, bw, bh, theme::rgb(3, 5, 4, 238));
@@ -600,7 +639,7 @@ void Hud::help_overlay(Rectangle view) {
         const bool head = LINES[i][0] != ' ' && LINES[i][0] != '\0';
         txt(x + 16, ly, LINES[i], head ? 12 : 11,
             head ? theme::PHOS : theme::STEEL);
-        ly += 15;
+        ly += step;
     }
 }
 
@@ -936,10 +975,7 @@ void Hud::draw(const Simulator& sim, int screen_w, int screen_h) {
 
     // Superpuesto, la simbologia usa la pantalla ENTERA y el panel flota
     // encima; partiendo la vista, empieza donde acaba el panel.
-    const float x0 = (sim.panel_overlay || !show_panel)
-                     ? 0.0f : static_cast<float>(W);
-    const Rectangle view{x0, 0.0f, static_cast<float>(screen_w) - x0,
-                         static_cast<float>(screen_h)};
+    const Rectangle view = view_rect(sim.panel_overlay, screen_w, screen_h);
     // El recorte evita que la simbologia invada el panel: la escalera se
     // extiende 26 grados a cada lado y a alabeos altos se sale de la ventana.
     BeginScissorMode(static_cast<int>(view.x), static_cast<int>(view.y),

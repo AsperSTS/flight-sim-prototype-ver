@@ -27,6 +27,17 @@ public:
     // El panel crece con la letra: si no, el texto ampliado se saldria por
     // el borde derecho justo donde estan los numeros.
     int panel_w() const { return PANEL_W + font_scale * 16; }
+    // La parte de la pantalla que es MUNDO y no panel. Un solo sitio la
+    // calcula. Antes el simulador usaba su propia cuenta con el ancho base
+    // del panel, sin sumar el aumento de letra, y el radar, el sol y los
+    // avisos se dibujaban 48 px dentro del panel; en modo superpuesto no se
+    // enteraban de que la vista ocupaba toda la pantalla.
+    Rectangle view_rect(bool overlay, int screen_w, int screen_h) const {
+        const float x0 = (overlay || !show_panel)
+                         ? 0.0f : static_cast<float>(panel_w());
+        return Rectangle{x0, 0.0f, static_cast<float>(screen_w) - x0,
+                         static_cast<float>(screen_h)};
+    }
 
     int page = 0;    // 0 fuerzas, 1 aero, 2 energia, 3 sistemas
     // Puntos que se suman a CADA tamano de texto. El panel se diseno con una
