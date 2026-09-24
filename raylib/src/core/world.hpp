@@ -18,6 +18,7 @@
 // 3 000 m parecia un mar liso. Sin variacion vertical no hay sensacion de
 // altura, y volar alto y volar bajo se ven igual.
 
+#include <algorithm>
 #include <array>
 #include <vector>
 
@@ -64,11 +65,25 @@ public:
                && north > -60.0 && north < CARRIER_LEN;
     }
 
-    // Altura de la cubierta si se esta sobre ella; si no, la del terreno.
-    // Esto es lo que hace que la cubierta sea SOLIDA para el tren.
+    // La superficie SOLIDA bajo un punto: la cubierta si se esta sobre ella,
+    // el AGUA si se esta sobre el mar, y el terreno en tierra.
+    //
+    // Antes devolvia la altura del terreno tambien en el mar, y en el mar el
+    // terreno es el FONDO. Con eso la altura sobre el suelo se media hasta el
+    // lecho marino (el panel marcaba mas AGL que altitud) y, peor, el avion
+    // podia hundirse: en una prueba bajo hasta -90 m, noventa metros bajo la
+    // superficie, y solo "choco" al tocar el fondo, reportado como un
+    // aterrizaje de panza. La intencion original, escrita en el Python, ya
+    // era "la del mar"; la implementacion no la cumplia.
     double deck_height(double north, double east) const {
         if (on_runway(north, east)) return CARRIER_DECK;
-        return height(north, east);
+        return std::max(height(north, east), SEA_LEVEL);
+    }
+
+    // Sobre agua abierta (y no sobre la cubierta). Tocarla es amerizar, y un
+    // caza no amariza: se destroza.
+    bool over_water(double north, double east) const {
+        return !on_runway(north, east) && height(north, east) < SEA_LEVEL;
     }
 
 private:

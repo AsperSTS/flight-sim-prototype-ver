@@ -87,16 +87,38 @@ Args parse(int argc, char** argv) {
     return a;
 }
 
+// Coloca el avion donde pide la linea de ordenes, pero nunca DENTRO del
+// terreno. Pedir 500 m de altitud a 20 km al norte es pedir estar enterrado
+// en la ladera del volcan, que alli se eleva a 2 300 m; la fisica lo detecta
+// como impacto en el primer paso, pero es un error del que lo pide, no del
+// vuelo, y merece un aviso claro en vez de un choque inexplicable.
+void place(su57::Simulator& sim, const Args& a) {
+    if (a.north < 1e29) sim.dyn.pos.x = a.north;
+    if (a.alt > 0.0) sim.dyn.pos.z = -a.alt;
+    const double ground =
+        sim.env.terrain.deck_height(sim.dyn.pos.x, sim.dyn.pos.y);
+    const double margin = 150.0;
+    if (-sim.dyn.pos.z < ground + margin) {
+        std::fprintf(stderr,
+                     "aviso: %.0f m queda por debajo del terreno (%.0f m) en "
+                     "ese punto; se sube a %.0f m\n",
+                     -sim.dyn.pos.z, ground, ground + margin);
+        sim.dyn.pos.z = -(ground + margin);
+    }
+    // La telemetria tiene que reflejar la posicion nueva antes del primer
+    // paso, o la ley de mandos arrancaria leyendo la altitud vieja.
+    sim.dyn.prime(sim.controls, sim.tvc);
+}
+
 // --------------------------------------------------------------------------
 // Corrida por lotes: sin ventana, sin dibujo, paso fijo. Es el modo que
 // produce el archivo que se compara con el Python.
 int batch(const Args& a) {
     su57::Simulator sim;
     sim.start(a.on_runway);
-    if (a.alt > 0.0) sim.dyn.pos.z = -a.alt;
-    if (a.north < 1e29) sim.dyn.pos.x = a.north;
     if (a.throttle >= 0.0) sim.controls.throttle = a.throttle;
     if (a.afterburner) sim.controls.afterburner = true;
+    if (a.alt > 0.0 || a.north < 1e29) place(sim, a);
     if (!sim.logger.open(a.log, a.decimation)) {
         std::fprintf(stderr, "no se pudo abrir %s\n", a.log.c_str());
         return 1;
@@ -190,8 +212,7 @@ int main(int argc, char** argv) {
     // Reposicionar DESPUES de start(): `prime` ya dejo la telemetria
     // coherente y mover el avion unos kilometros no la invalida, porque la
     // atmosfera y los mandos se recalculan en el primer paso.
-    if (a.alt > 0.0) sim.dyn.pos.z = -a.alt;
-    if (a.north < 1e29) sim.dyn.pos.x = a.north;
+    if (a.alt > 0.0 || a.north < 1e29) place(sim, a);
     if (a.weather >= 0) sim.env.set_weather(a.weather);
     if (a.clouds) sim.fx.clouds.enabled = true;
     if (a.hour >= 0.0) sim.tod.hour = a.hour;

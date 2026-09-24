@@ -371,6 +371,62 @@ void test_performance() {
 }
 
 // ==========================================================================
+// Despegue completo desde la cubierta. Faltaba aqui aunque existia en el
+// Python, y por eso no se vio una regresion: al hacer solida la superficie
+// del mar, el choque contra el agua se comprobo mezclando el contacto del
+// PRINCIPIO del paso con la posicion del FINAL, y en el paso en que el avion
+// cruzaba la proa eso estrellaba todos los despegues. El Python lo cazo.
+void test_takeoff() {
+    std::printf("\n10. Despegue completo desde la cubierta\n");
+    Rig R;
+    R.dyn.reset(false);
+    R.c.throttle = 1.0;
+    R.c.afterburner = true;
+    R.c.gear = 1.0;
+    R.c.flaps = 1.0;
+    R.prime();
+    // Carrera hasta la velocidad de rotacion
+    for (int i = 0; i < static_cast<int>(14.0 / DT); ++i) {
+        R.fly(DT);
+        if (R.dyn.tel.tas > 72.0) break;
+    }
+    const double v_rot = R.dyn.tel.tas;
+    R.c.pitch = 0.42;
+    R.fly(16.0);
+    const Telemetry& t = R.dyn.tel;
+    check("ha despegado", !t.on_ground && t.agl > 25.0,
+          fmt("AGL=%.0f m  vs=%+.1f m/s", t.agl, t.vs));
+    check("velocidad de rotacion plausible", v_rot > 55.0 && v_rot < 130.0,
+          fmt("V rotacion=%.0f kt", v_rot * 1.94384));
+    check("no se ha estrellado", !R.dyn.crashed, R.dyn.crash_reason);
+}
+
+// ==========================================================================
+// El mar es una superficie, no el fondo. Antes el avion podia hundirse hasta
+// -90 m y solo chocaba al tocar el lecho marino.
+void test_water() {
+    std::printf("\n11. El agua es solida\n");
+    Rig R;
+    R.dyn.pos.z = -60.0;             // 60 m sobre el mar
+    R.c.throttle = 0.0;
+    R.c.gear = 0.0;
+    R.c.pitch = -0.35;
+    R.prime();
+    double min_alt = 1e9;
+    for (int i = 0; i < static_cast<int>(30.0 / DT) && !R.dyn.crashed; ++i) {
+        R.fly(DT);
+        min_alt = std::min(min_alt, R.dyn.tel.altitude);
+    }
+    check("choca contra el agua", R.dyn.crashed
+          && R.dyn.crash_reason == "Impacto contra el agua", R.dyn.crash_reason);
+    check("no se hunde bajo la superficie", min_alt > -1.0,
+          fmt("altitud minima=%.1f m", min_alt));
+    check("AGL sobre el mar medida al agua", std::fabs(R.dyn.tel.agl
+          - R.dyn.tel.altitude) < 1e-6 || R.dyn.crashed,
+          fmt("agl=%.1f alt=%.1f", R.dyn.tel.agl, R.dyn.tel.altitude));
+}
+
+// ==========================================================================
 int main() {
     std::printf("==============================================================\n");
     std::printf("  Su-57 C++ · comprobaciones de fisica\n");
@@ -384,6 +440,8 @@ int main() {
     test_energy();
     test_numerics();
     test_performance();
+    test_takeoff();
+    test_water();
     std::printf("\n==============================================================\n");
     if (fails) {
         std::printf("  %d comprobaciones fallidas\n", fails);

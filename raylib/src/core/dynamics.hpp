@@ -127,6 +127,11 @@ private:
     Environment& env_;
     double lat_;
     Vec3 wind_ned_{0.0};
+    // Posicion del instante en que se registro la telemetria (la etapa k1
+    // del RK4, es decir, el PRINCIPIO del paso). El contacto con el suelo se
+    // mide ahi; para saber sobre que se estaba apoyando hay que mirar ahi
+    // tambien, no en la posicion del final del paso.
+    Vec3 rec_pos_{0.0};
     ThrustVectoring* tvc_ = nullptr;
     double g_exposure_ = 0.0;
 

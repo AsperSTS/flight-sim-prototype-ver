@@ -143,7 +143,11 @@ void Hud::page_forces(const Telemetry& t, int& y) {
     y = vec_row(y, theme::C_CENTRI, "CENTRIPETA    Fc", f1("%8.1f", t.centripetal / 1000).c_str(), "kN");
     y = vec_row(y, theme::C_NET,    "RESULTANTE    F", f1("%8.1f", t.net_force / 1000).c_str(), "kN");
     y += 3;
-    y = note(y, "L>W SUBE   ·   T>D ACELERA");
+    // "L>W sube" es falso en cuanto hay alabeo: a 60 grados L = 2W y el
+    // avion no sube, solo vira. Cuenta la parte VERTICAL de la sustentacion,
+    // y a lo largo de la trayectoria la gravedad tambien tira hacia atras.
+    y = note(y, "VERTICAL: L COS(ALABEO) CONTRA W");
+    y = note(y, "TRAYECTORIA: T CONTRA D + W SEN(GAMMA)");
     y = note(y, "Fc CURVA LA TRAYECTORIA");
     y += 5;
 
@@ -159,9 +163,11 @@ void Hud::page_forces(const Telemetry& t, int& y) {
     y = row(y, "LATERAL ny · DERRAPE", f1("%+6.2f", t.ny).c_str(), "g",
             std::fabs(t.ny) > 0.25 ? theme::AMBER : theme::PHOS);
     y += 2;
-    y = note(y, f1("A %+.1f G UN PILOTO DE 80 KG PESA", t.nz).c_str());
-    y = note(y, f1("%.0f KG. EL CUERPO NO DISTINGUE G DE GRAVEDAD",
-                   std::fabs(t.nz) * 80).c_str());
+    // "Pesa como": la masa sigue siendo 80 kg, lo que cambia es el peso
+    // aparente. Confundir las dos cosas es justo lo que la nota explica.
+    y = note(y, f2("A %+.1f G UN PILOTO DE 80 KG PESA COMO %.0f KG",
+                   t.nz, std::fabs(t.nz) * 80).c_str());
+    y = note(y, "EL CUERPO NO DISTINGUE G DE GRAVEDAD");
     y += 5;
 
     y = section(y, "04", "TIERRA EN ROTACION");
@@ -171,7 +177,18 @@ void Hud::page_forces(const Telemetry& t, int& y) {
     y = row(y, "GRAVEDAD LOCAL", f1("%8.5f", g_local).c_str(), "m/s2",
             theme::CYAN_);
     y = note(y, "CORIOLIS DESVIA A LA DERECHA EN EL HEMISFERIO N");
-    y = note(y, "SOBRE 1000 KM SON VARIOS KM DE ERROR");
+    {
+        // Sin corregir, la trayectoria es un arco de radio v / (2 Omega sen
+        // lat): a 900 km/h y 45 grados, unos 2 400 km. Lo que se aparta a lo
+        // largo de 1 000 km es r (1 - cos(L/r)). La nota antigua decia
+        // "varios km"; son cerca de doscientos, y dependen de la velocidad.
+        const double v = std::max(t.tas, 60.0);
+        const double r = v / (2.0 * 7.2921e-5 * std::sin(45.0 * D2R));
+        const double L = 1.0e6;
+        const double d = (L / r < M_PI) ? r * (1.0 - std::cos(L / r)) : 2.0 * r;
+        y = note(y, f1("SIN CORREGIR SE DESVIA %.0f KM CADA 1000 KM", d / 1000.0)
+                        .c_str());
+    }
 }
 
 void Hud::page_aero(const Telemetry& t, int& y) {
@@ -186,7 +203,7 @@ void Hud::page_aero(const Telemetry& t, int& y) {
             std::fabs(t.beta * R2D) > 8 ? theme::AMBER : theme::PHOS);
     y = row(y, "TRAYECTORIA  GAMMA", f1("%+6.2f", t.gamma * R2D).c_str(), "gr",
             theme::CYAN_);
-    y = note(y, "ALFA = ANGULO ENTRE EL MORRO Y EL AIRE");
+    y = note(y, "ALFA = ANGULO ENTRE EL MORRO Y EL VIENTO RELATIVO");
     y += 5;
 
     y = section(y, "03", "COEFICIENTES");
@@ -294,8 +311,13 @@ void Hud::page_systems(const Simulator& sim, int& y) {
             "C", t.over_temp ? theme::RED_ : theme::AMBER);
     seg_bar(16, y, W - 74, t.skin_temp / CFG.skin_temp_limit, theme::AMBER, 1.0);
     y += 12;
-    y = note(y, "A MACH 2 EL MORRO PASA DE 100 C SOLO POR");
-    y = note(y, "FRICCION. ESTO LIMITA LA VELOCIDAD MAXIMA.");
+    // No es friccion. En el punto de remanso el aire se frena contra el
+    // morro y se COMPRIME, y la compresion adiabatica lo calienta:
+    // T0 = T (1 + 0.2 M^2). La friccion calienta la capa limite a lo largo del
+    // fuselaje, pero el morro se calienta por compresion, y confundirlas es
+    // el error mas extendido sobre el calentamiento aerodinamico.
+    y = note(y, "EL AIRE FRENADO CONTRA EL MORRO SE COMPRIME:");
+    y = note(y, "A MACH 2 PASA DE 100 C. LIMITA LA VELOCIDAD.");
     y += 5;
 
     y = section(y, "05", "MANDOS  ·  POSICION REAL");

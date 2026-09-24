@@ -315,6 +315,7 @@ FlightDynamics::Deriv FlightDynamics::derivatives(const State& s,
     const Vec3 omega_dot{we(0), we(1), we(2)};
 
     if (record) {
+        rec_pos_ = s.pos;
         Telemetry& T = tel;
         T.alpha = alpha; T.beta = beta;
         T.tas = V; T.mach = mach; T.qbar = qbar;
@@ -397,24 +398,34 @@ void FlightDynamics::post(double dt, const Controls& c) {
                   : 0.0;
 
     // --- Viraje: centripeta vs centrifuga --------------------------------
-    // La componente HORIZONTAL Y PERPENDICULAR a la velocidad de la fuerza
-    // neta es la centripeta: la unica que curva la trayectoria. La
-    // "centrifuga" que siente el piloto es su reaccion en el marco no
-    // inercial del avion, y por eso no se calcula: no es una fuerza.
-    Vec3 Fh = T.F_net_ned;
-    Fh.z = 0.0;
-    const Vec3 vh{vel_ned.x, vel_ned.y, 0.0};
-    const double vh_n = glm::length(vh);
-    if (vh_n > 5.0) {
-        const Vec3 vhat = vh / vh_n;
+    // La componente de la fuerza neta PERPENDICULAR a la velocidad es la
+    // centripeta: la unica que curva la trayectoria. La "centrifuga" que
+    // siente el piloto es su reaccion en el marco no inercial del avion, y
+    // por eso no se calcula: no es una fuerza.
+    //
+    // Se mide en TRES dimensiones. Antes se tomaban solo las componentes
+    // horizontales y se dividia por la velocidad horizontal, lo que es
+    // correcto en un viraje nivelado y un disparate en cualquier otra cosa:
+    // al encabritar, la velocidad horizontal tiende a cero y el cociente
+    // explota. Un tiron de 7 g daba "659 gr/s" cuando la fisica dice 20.
+    // La curvatura de la trayectoria es |a_perp| / V con V la velocidad
+    // TOTAL, que en vuelo nunca se acerca a cero. En un viraje nivelado
+    // coincide exactamente con la formula antigua, porque ahi la aceleracion
+    // perpendicular ya es horizontal.
+    if (speed > 5.0) {
+        const Vec3 vhat = vel_ned / speed;
         // Proyeccion ortogonal: quita la parte que acelera o frena
-        const Vec3 F_perp = Fh - vhat * glm::dot(Fh, vhat);
+        const Vec3 F_perp = T.F_net_ned - vhat * glm::dot(T.F_net_ned, vhat);
         T.centripetal = glm::length(F_perp);
         T.F_centripetal_ned = F_perp;
         const double a_c = T.centripetal / std::max(T.mass, 1.0);
-        T.turn_radius = (a_c > 0.01) ? (vh_n * vh_n / a_c) : 1e30;
-        T.turn_rate = a_c / vh_n;
-        T.bank_required = std::atan2(a_c, G0);
+        T.turn_radius = (a_c > 0.01) ? (speed * speed / a_c) : 1e30;
+        T.turn_rate = a_c / speed;
+        // El alabeo "necesario" solo tiene sentido para un viraje en el
+        // plano horizontal, asi que usa la parte horizontal de la centripeta.
+        const double a_h = std::hypot(F_perp.x, F_perp.y)
+                           / std::max(T.mass, 1.0);
+        T.bank_required = std::atan2(a_h, G0);
     } else {
         T.centripetal = 0.0;
         T.turn_radius = 1e30;
@@ -454,7 +465,27 @@ void FlightDynamics::post(double dt, const Controls& c) {
 
     // --- Colision y rotura ---------------------------------------------------
     if (!crashed) {
-        if (T.agl < 0.0 && !T.on_ground) set_crash("Impacto contra el terreno");
+        // El centro de gravedad por debajo de la superficie es SIEMPRE un
+        // impacto, toque lo que toque. Antes se exigia ademas no estar "en
+        // tierra", y como algun punto de contacto casi siempre penetra
+        // cuando el CG ya lo ha hecho, la comprobacion no saltaba nunca en
+        // ese caso: el choque se dejaba al muelle del tren, que respondia en
+        // proporcion a la penetracion. Con el CG 1 800 m bajo el suelo eso
+        // eran 18 000 g antes de declarar "tren colapsado".
+        const bool water = env_.terrain.over_water(pos.x, pos.y);
+        if (T.agl < 0.0)
+            set_crash(water ? "Impacto contra el agua" : "Impacto contra el terreno");
+        // Tocar el agua es el fin del vuelo a cualquier velocidad: el tren
+        // no rueda sobre ella, se clava, y el avion vuelca de morro.
+        //
+        // `on_ground` se registra al PRINCIPIO del paso RK4, asi que el agua
+        // hay que buscarla en esa misma posicion. Mezclarlo con la del final
+        // estrellaba cada despegue: en el paso en que el avion cruza la proa,
+        // el contacto aun es la cubierta pero la posicion final ya esta sobre
+        // el mar. Y un umbral de altura tampoco sirve: con el morro picado
+        // lo primero que toca es el punto de roce de la nariz, no las ruedas.
+        else if (T.on_ground && env_.terrain.over_water(rec_pos_.x, rec_pos_.y))
+            set_crash("Impacto contra el agua");
         else if (T.on_ground && c.gear < 0.5 && T.tas > 30.0)
             set_crash("Aterrizaje sin tren");
         else if (T.gear_load > 2.4e6) set_crash("Tren de aterrizaje colapsado");
