@@ -1,7 +1,7 @@
 #pragma once
 // Sistema de mandos electricos (fly-by-wire).
 //
-// Traduccion de pygame/src/control/fbw.py. Ver docs/vol-08-control-fly-by-wire.md
+// Traduccion de notocar/pygame/src/control/fbw.py. Ver docs/vol-08-control-fly-by-wire.md
 // para el desarrollo completo, incluido el registro de la depuracion.
 //
 // POR QUE EXISTE: el Su-57 tiene estabilidad relajada y un amortiguamiento

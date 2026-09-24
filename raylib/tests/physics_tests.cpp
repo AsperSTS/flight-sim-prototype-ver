@@ -1,12 +1,12 @@
 // Pruebas de fisica del simulador en C++.
 //
-// Son las MISMAS que pygame/tests/smoke.py, con los mismos umbrales. No
-// verifican implementacion sino fisica: que en un viraje a 60 grados salga
+// Nacieron como copia de notocar/pygame/tests/smoke.py, y ahora son LA
+// referencia: el Python esta congelado y no se mantiene. No verifican
+// implementacion sino fisica: que en un viraje a 60 grados salga
 // n = 1/cos(60), que la energia se conserve con el motor apagado, que el
-// limitador de alfa aguante.
+// limitador de alfa aguante, que el agua sea solida.
 //
-// Si estas pruebas pasan aqui y alla con los mismos numeros, las dos
-// implementaciones son la misma fisica.
+// Si un cambio las rompe, el cambio altero la fisica.
 
 #include <cmath>
 #include <cstdio>

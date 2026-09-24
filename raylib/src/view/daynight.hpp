@@ -1,7 +1,7 @@
 #pragma once
 // Ciclo dia/noche e iluminacion procedural.
 //
-// Traduccion de pygame/src/view/daynight.py.
+// Traduccion de notocar/pygame/src/view/daynight.py.
 //
 // La fisica de la luz que se modela, simplificada pero con la forma correcta:
 //

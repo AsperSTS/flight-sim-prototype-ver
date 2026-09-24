@@ -1,7 +1,7 @@
 #pragma once
 // Cuaterniones y matrices de rotacion.
 //
-// Traduccion de pygame/src/core/vecmath.py. Se usa GLM para los tipos, pero
+// Traduccion de notocar/pygame/src/core/vecmath.py. Se usa GLM para los tipos, pero
 // las FORMULAS se escriben a mano en vez de delegarlas en GLM, por una razon
 // concreta: GLM ordena el cuaternion como (x,y,z,w) mientras que el codigo
 // Python usa (w,x,y,z). La conversion silenciosa entre ambos convenios es una

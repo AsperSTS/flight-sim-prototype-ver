@@ -262,7 +262,7 @@ if margin < 1.0:
 A 7° del límite empieza a intervenir; en el límite, `q_cmd = 0`. Es una
 **rampa**, no un muro: un corte brusco excitaría el modo de periodo corto.
 
-Verificación: [test 4](../tests/smoke.py) tira de la palanca a fondo durante
+Verificación: [test 4](../raylib/tests/physics_tests.cpp) tira de la palanca a fondo durante
 14 s y comprueba el pico de α:
 
 ```

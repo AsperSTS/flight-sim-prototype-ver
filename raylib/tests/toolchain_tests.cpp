@@ -9,9 +9,8 @@
 //   Eigen  -> resolver un sistema lineal 3x3 (el tensor de inercia)
 //
 // La prueba de Eigen es la importante: `dynamics` resuelve I*w_dot = M en
-// cada subpaso, cuatro veces por paso, 240 veces por segundo. Si esa
-// resolucion no coincide con la de numpy.linalg.solve, las trayectorias
-// divergen y toda la validacion se cae.
+// cada subpaso, cuatro veces por paso, 240 veces por segundo. Un error ahi
+// no da un fallo ruidoso: da un avion que gira mal.
 
 #include <cstdio>
 #include <cmath>

@@ -1,7 +1,7 @@
 #pragma once
 // Simulador de vuelo: un aparato en un mundo.
 //
-// Traduccion de pygame/src/app/sim.py. El bucle y la ventana viven en
+// Traduccion de notocar/pygame/src/app/sim.py. El bucle y la ventana viven en
 // `App`; aqui solo esta la simulacion y su dibujo.
 
 #include <raylib.h>
@@ -84,7 +84,7 @@ public:
     void handle_input(double dt);
     void update(double frame_dt);
     void draw(int screen_w, int screen_h);
-    // Avanzan solo la fisica: son publicas porque la corrida de validacion
+    // Avanzan solo la fisica: son publicas porque la corrida por lotes
     // las usa sin ventana, sin mandos y sin dibujo. `step_once` integra con
     // el paso que se le da; `physics` reparte un dt de fotograma en subpasos.
     void step_once(double h);

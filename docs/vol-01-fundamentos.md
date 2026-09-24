@@ -47,7 +47,7 @@ altitude = -pos[2]        # la altitud es MENOS la coordenada z
 vs = -vel_ned[2]          # subir es velocidad z NEGATIVA
 ```
 
-En [`core/dynamics.py`](../su57/core/dynamics.py) la posición se guarda así:
+En [`core/dynamics.cpp`](../raylib/src/core/dynamics.cpp) la posición se guarda así:
 
 ```python
 self.pos = np.array([0.0, 0.0, -120.0 - CFG.gear_static_height])
@@ -107,7 +107,7 @@ Sólo para dibujar (Volumen 11):
 ```
 
 Aquí la **y sí apunta arriba**, porque es lo que espera la geometría
-proyectiva. La conversión está en [`view/render.py`](../su57/view/render.py):
+proyectiva. La conversión está en [`view/renderer.cpp`](../raylib/src/view/renderer.cpp):
 
 ```python
 self.M = np.array([C[1], -C[2], C[0]])
@@ -143,7 +143,7 @@ dónde apunta el morro y el círculo verde hacia dónde te mueves. La separació
 **vertical** entre ambos *es* α. La **horizontal** es β (más la deriva por
 viento, ver Volumen 09).
 
-→ [`core/dynamics.py`](../su57/core/dynamics.py) `_aero_angles()`
+→ [`core/dynamics.cpp`](../raylib/src/core/dynamics.cpp) `_aero_angles()`
 
 ```python
 def _aero_angles(self, vel_rel):
@@ -223,7 +223,7 @@ $$\begin{aligned}
 
 Doce multiplicaciones y ninguna función trascendente.
 
-→ [`core/vecmath.py`](../su57/core/vecmath.py) `quat_derivative()`
+→ [`core/vecmath.hpp`](../raylib/src/core/vecmath.hpp) `quat_derivative()`
 
 ### La corrección de deriva
 
@@ -237,7 +237,7 @@ self.quat = quat_normalize(self.quat)
 ```
 
 Es una raíz cuadrada y cuatro divisiones. Barato y resuelve el problema para
-siempre. El [test de robustez](../tests/smoke.py) comprueba que tras 60 s de
+siempre. El [test de robustez](../raylib/tests/physics_tests.cpp) comprueba que tras 60 s de
 maniobras violentas `|q| − 1 < 10⁻⁶`.
 
 ### Del cuaternión a la matriz de rotación

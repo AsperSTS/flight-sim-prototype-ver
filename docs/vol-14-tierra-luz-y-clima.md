@@ -127,7 +127,7 @@ morro se hundiría y el avión daría un latigazo.
 
 ## 14.2 Luz: el ciclo día/noche
 
-→ [`view/daynight.py`](../su57/view/daynight.py)
+→ [`view/daynight.cpp`](../raylib/src/view/daynight.cpp)
 
 ### Posición solar
 
@@ -255,7 +255,7 @@ Dos lecciones, ambas generales:
 
 ## 14.4 Meteorología visible
 
-→ [`view/weather_fx.py`](../su57/view/weather_fx.py)
+→ [`view/weather_fx.cpp`](../raylib/src/view/weather_fx.cpp)
 
 Cuatro capas, todas alimentadas del `Environment` real:
 
@@ -433,7 +433,7 @@ cuando esta protección está actuando.
 
 ## 14.7 Unidades configurables
 
-→ [`view/units.py`](../su57/view/units.py)
+→ [`view/units.hpp`](../raylib/src/view/units.hpp)
 
 **La física trabaja siempre en SI.** Este módulo traduce sólo en el último
 momento, al dibujar. Nunca al revés: una conversión colada hacia dentro del

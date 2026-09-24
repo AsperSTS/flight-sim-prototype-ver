@@ -171,9 +171,7 @@ class Legend:
         y = self._vec(s, y, C_CENTRI, "CENTRIPETA    Fc", f"{t.centripetal/kN:8.1f}", "kN")
         y = self._vec(s, y, C_NET, "RESULTANTE    F", f"{t.net_force/kN:8.1f}", "kN")
         y += 3
-        # "L>W sube" es falso con alabeo: a 60 grados L = 2W y no se sube.
-        y = self._note(s, y, "VERTICAL: L COS(ALABEO) CONTRA W",
-                       "TRAYECTORIA: T CONTRA D + W SEN(GAMMA)",
+        y = self._note(s, y, "L>W SUBE   ·   T>D ACELERA",
                        "Fc CURVA LA TRAYECTORIA")
 
         y = self._sec(s, y, "03", "FACTOR DE CARGA   n = F/W")
@@ -186,7 +184,7 @@ class Legend:
         y = self._row(s, y, "LATERAL ny  ·  DERRAPE", f"{t.ny:+6.2f}", "g",
                       AMBER if abs(t.ny) > 0.25 else PHOS)
         y += 2
-        y = self._note(s, y, f"A {nz:+.1f} G UN PILOTO DE 80 KG PESA COMO {abs(nz)*80:.0f} KG",
+        y = self._note(s, y, f"A {nz:+.1f} G UN PILOTO DE 80 KG PESA {abs(nz)*80:.0f} KG",
                        "EL CUERPO NO DISTINGUE G DE GRAVEDAD")
 
         y = self._sec(s, y, "04", "TIERRA EN ROTACION")
@@ -196,7 +194,7 @@ class Legend:
         y = self._row(s, y, "PESO PERDIDO POR ALTURA",
                       f"{t.mass*(G0-g_local):8.1f}", "N", CYAN_DIM)
         y = self._note(s, y, "CORIOLIS DESVIA A LA DERECHA EN EL HEMISFERIO N",
-                       "SIN CORREGIR, ~200 KM CADA 1000 A 900 KM/H",
+                       "SOBRE 1000 KM SON VARIOS KM DE ERROR",
                        "POR ESO LA NAVEGACION INERCIAL LO CORRIGE")
         return y
 
@@ -210,7 +208,7 @@ class Legend:
         y = self._row(s, y, "DERRAPE  BETA", f"{math.degrees(t.beta):+6.2f}", "gr",
                       AMBER if abs(math.degrees(t.beta)) > 8 else PHOS)
         y = self._row(s, y, "TRAYECTORIA  GAMMA", f"{math.degrees(t.gamma):+6.2f}", "gr", CYAN)
-        y = self._note(s, y, "ALFA = ANGULO ENTRE EL MORRO Y EL VIENTO RELATIVO",
+        y = self._note(s, y, "ALFA = ANGULO ENTRE EL MORRO Y EL AIRE",
                        "GAMMA = ANGULO ENTRE TRAYECTORIA Y HORIZONTE")
 
         y = self._sec(s, y, "03", "COEFICIENTES")
@@ -327,11 +325,9 @@ class Legend:
                       RED if t.over_temp else AMBER,
                       bar=(t.skin_temp / CFG.skin_temp_limit, 1.0, AMBER))
         y = self._row(s, y, "FLUJO DE CALOR", f"{t.heat_flux/1000:8.1f}", "kW/m2", AMBER)
-        # No es friccion: el aire frenado en el punto de remanso se COMPRIME
-        # y la compresion adiabatica lo calienta, T0 = T (1 + 0.2 M^2).
-        y = self._note(s, y, "EL AIRE FRENADO CONTRA EL MORRO SE COMPRIME:",
-                       "A MACH 2 PASA DE 100 C. ESTO, Y NO EL EMPUJE,",
-                       "LIMITA LA VELOCIDAD MAXIMA SOSTENIDA.")
+        y = self._note(s, y, "A MACH 2 EL MORRO PASA DE 100 C SOLO POR",
+                       "FRICCION. ESTO, Y NO EL EMPUJE, LIMITA",
+                       "LA VELOCIDAD MAXIMA SOSTENIDA.")
 
         y = self._sec(s, y, "05", "MANDOS  ·  POSICION REAL")
         fbw = sim.fbw

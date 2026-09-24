@@ -50,14 +50,8 @@ class Su57Config:
     engines = 2
     thrust_mil = 88_000.0    # empuje militar por motor a nivel del mar [N]
     thrust_ab = 147_000.0    # empuje con postcombustion por motor [N]
-    # Consumo especifico. Los 0.79 y 1.95 son los valores de catalogo del
-    # AL-41F1 en la unidad tradicional de la aviacion, kg/(kgf*h): kilos de
-    # combustible por hora y por KILOPONDIO de empuje. El modelo trabaja en
-    # kg/(N s), asi que hay que dividir por 3600 Y POR g. Faltaba lo segundo,
-    # y el avion consumia 9.8 veces de mas: vaciaba los 8 240 kg en 38 s de
-    # postcombustion y se quedaba sin empuje a mitad de trayecto.
-    tsfc_mil = 0.79 / (3600.0 * 9.80665)  # consumo militar [kg/(N s)]
-    tsfc_ab = 1.95 / (3600.0 * 9.80665)   # con postcombustion
+    tsfc_mil = 0.79 / 3600.0 # consumo especifico militar [kg/(N s)]
+    tsfc_ab = 1.95 / 3600.0  # consumo especifico con postcombustion
     spool_time = 2.6         # constante de tiempo de aceleracion del motor [s]
     engine_rotor_inertia = 6.0   # inercia del rotor [kg m^2], efecto giroscopico
     engine_rpm_max = 1450.0      # velocidad angular del rotor [rad/s]

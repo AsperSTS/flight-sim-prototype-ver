@@ -109,7 +109,8 @@ set(SU57_CORE_SOURCES
 
 # NOTA SOBRE -ffast-math. Se aplica al render pero NUNCA al nucleo de fisica:
 # reordena operaciones de coma flotante y destruye la reproducibilidad bit a
-# bit, que es justo lo que permite validar la migracion contra Python.
+# bit: dos corridas iguales tienen que dar el mismo archivo, o no hay forma
+# de saber si un cambio altero la fisica.
 set_source_files_properties(${SU57_CORE_SOURCES}
 	PROPERTIES COMPILE_OPTIONS "-fno-fast-math")
 

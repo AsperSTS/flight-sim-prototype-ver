@@ -1,7 +1,7 @@
 #pragma once
 // El mundo alrededor del avion: viento, cortante, turbulencia y terreno.
 //
-// Traduccion de pygame/src/core/environment.py.
+// Traduccion de notocar/pygame/src/core/environment.py.
 //
 // El avion nunca vuela en aire quieto. Lo que genera sustentacion es la
 // velocidad RELATIVA al aire, no respecto al suelo. Toda la diferencia entre

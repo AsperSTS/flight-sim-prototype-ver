@@ -1,7 +1,7 @@
 #pragma once
 // Terreno como anillos concentricos de detalle, subidos a la GPU.
 //
-// Traduccion de pygame/src/view/terrain_mesh.py, con una diferencia de
+// Traduccion de notocar/pygame/src/view/terrain_mesh.py, con una diferencia de
 // estrategia: alli cada cara se rasterizaba en la CPU con pygame.draw.polygon
 // y habia que ordenarlas de lejos a cerca (algoritmo del pintor) porque no
 // habia z-buffer. Aqui la malla se sube como VBO y el z-buffer por hardware

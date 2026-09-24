@@ -40,7 +40,7 @@ punto en que ni con α máximo hay sustentación suficiente.
 
 La atmósfera real cambia cada día. Para poder comparar aviones, en 1952 se
 definió una atmósfera de referencia. El simulador la implementa hasta 32 km en
-[`core/atmosphere.py`](../su57/core/atmosphere.py).
+[`core/atmosphere.cpp`](../raylib/src/core/atmosphere.cpp).
 
 ### Las capas
 
@@ -76,7 +76,7 @@ Y en ambos casos la densidad sale de los gases ideales:
 
 $$\rho = \frac{p}{R\,T}$$
 
-→ [`core/atmosphere.py`](../su57/core/atmosphere.py) `atmosphere()`
+→ [`core/atmosphere.cpp`](../raylib/src/core/atmosphere.cpp) `atmosphere()`
 
 ```python
 for (h0, T0, p0, L) in _LAYERS:
@@ -167,7 +167,7 @@ que aplicar la relación de **Rayleigh**:
 
 $$\frac{p_t}{p} = \left[\frac{(\gamma+1)^2M^2}{4\gamma M^2 - 2(\gamma-1)}\right]^{\frac{\gamma}{\gamma-1}}\cdot\frac{1-\gamma+2\gamma M^2}{\gamma+1}$$
 
-→ [`core/atmosphere.py`](../su57/core/atmosphere.py) `cas_from_tas()`
+→ [`core/atmosphere.cpp`](../raylib/src/core/atmosphere.cpp) `cas_from_tas()`
 
 ```python
 def cas_from_tas(tas, atm):
@@ -254,7 +254,7 @@ Un 8 % menos de aire. Efectos en cadena, todos malos:
 3. **Más distancia de despegue**: acelerar más despacio hasta una velocidad
    mayor. La carrera puede alargarse un 20-25 %.
 
-→ [`core/environment.py`](../su57/core/environment.py) `Environment.atmo()`
+→ [`core/environment.cpp`](../raylib/src/core/environment.cpp) `Environment.atmo()`
 
 ```python
 T = a.T + self.temperature_offset

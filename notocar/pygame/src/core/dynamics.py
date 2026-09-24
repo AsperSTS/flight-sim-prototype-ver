@@ -306,9 +306,6 @@ class FlightDynamics:
         dquat = quat_derivative(quat, omega)
 
         if record:
-            # Posicion del instante en que se registra el contacto: el agua
-            # hay que buscarla aqui, no en la posicion del final del paso.
-            self._rec_pos = np.array(pos, dtype=float)
             self._record(locals())
 
         return dpos, acc, dquat, omega_dot
@@ -618,28 +615,24 @@ class FlightDynamics:
         t.gamma = math.asin(clamp(-vel_ned[2] / speed, -1, 1)) if speed > 1 else 0.0
 
         # --- Viraje: relacion centripeta / centrifuga -----------------------
-        # La componente de la fuerza neta PERPENDICULAR a la velocidad es la
-        # centripeta: la unica que curva la trayectoria. La "centrifuga" que
-        # siente el piloto es su reaccion en el sistema no inercial del avion.
-        #
-        # Se mide en 3D. Antes se usaban solo las componentes horizontales y
-        # se dividia por la velocidad horizontal: correcto en un viraje
-        # nivelado y un disparate al encabritar, donde esa velocidad tiende a
-        # cero y el cociente explota (un tiron de 7 g daba 659 gr/s). La
-        # curvatura de la trayectoria es |a_perp| / V con V la velocidad
-        # TOTAL; en un viraje nivelado coincide con la formula antigua.
-        if speed > 5.0:
-            vhat = vel_ned / speed
-            F_perp = t.F_net_ned - vhat * float(t.F_net_ned @ vhat)
+        # La componente HORIZONTAL de la fuerza neta es la fuerza centripeta.
+        # Es la que curva la trayectoria; la "centrifuga" que siente el piloto
+        # es su reaccion en el sistema de referencia no inercial del avion.
+        Fh = t.F_net_ned.copy()
+        Fh[2] = 0.0
+        vh = np.array([vel_ned[0], vel_ned[1], 0.0])
+        vh_n = float(np.linalg.norm(vh))
+        if vh_n > 5.0:
+            vhat = vh / vh_n
+            # Solo la parte perpendicular a la velocidad curva la trayectoria
+            F_perp = Fh - vhat * float(Fh @ vhat)
             t.centripetal = float(np.linalg.norm(F_perp))
             t.F_centripetal_ned = F_perp
             a_c = t.centripetal / max(t.mass, 1.0)
-            t.turn_radius = speed * speed / a_c if a_c > 0.01 else float('inf')
-            t.turn_rate = a_c / speed
-            # Alabeo para un viraje HORIZONTAL con esta curvatura: solo la
-            # parte horizontal de la centripeta tiene sentido aqui.
-            a_h = math.hypot(F_perp[0], F_perp[1]) / max(t.mass, 1.0)
-            t.bank_required = math.atan2(a_h, G0)
+            t.turn_radius = vh_n * vh_n / a_c if a_c > 0.01 else float('inf')
+            t.turn_rate = a_c / vh_n
+            # Alabeo teorico para un viraje coordinado con este radio
+            t.bank_required = math.atan2(a_c, G0)
         else:
             t.centripetal = 0.0
             t.turn_radius = float('inf')
@@ -682,19 +675,8 @@ class FlightDynamics:
 
         # --- Colision / rotura ----------------------------------------------
         if not self.crashed:
-            # El CG por debajo de la superficie es SIEMPRE un impacto, toque
-            # lo que toque. Exigir ademas "no en tierra" dejaba el choque al
-            # muelle del tren, que daba miles de g antes de colapsar.
-            water = self.env.terrain.over_water(self.pos[0], self.pos[1])
-            if t.agl < 0.0:
-                self._crash("Impacto contra el agua" if water
-                            else "Impacto contra el terreno")
-            # El contacto se registra al principio del paso: el agua se busca
-            # en esa misma posicion. Mezclarla con la del final estrellaba
-            # cada despegue al cruzar la proa del portaaviones.
-            elif t.on_ground and self.env.terrain.over_water(
-                    self._rec_pos[0], self._rec_pos[1]):
-                self._crash("Impacto contra el agua")
+            if t.agl < 0.0 and not t.on_ground:
+                self._crash("Impacto contra el terreno")
             elif t.on_ground and controls.gear < 0.5 and t.tas > 30.0:
                 self._crash("Aterrizaje sin tren")
             elif t.gear_load > 2.4e6:
@@ -746,7 +728,6 @@ class FlightDynamics:
 
     # ------------------------------------------------------------------
     def reset(self, in_air=True):
-        self._rec_pos = np.zeros(3)
         self.crashed = False
         self.crash_reason = ""
         self._g_exposure = 0.0

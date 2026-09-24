@@ -1,7 +1,7 @@
 #pragma once
 // Radar circular de situacion, al estilo del minimapa de un GTA.
 //
-// Traduccion de pygame/src/view/radar.py.
+// Traduccion de notocar/pygame/src/view/radar.py.
 //
 // CONVENIO: el radar gira con el avion, de modo que ARRIBA es siempre "hacia
 // donde apunto". Es lo que hace util un minimapa: no obliga a traducir

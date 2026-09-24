@@ -224,19 +224,11 @@ def test_ground():
 
 
 def test_takeoff():
-    print("\n8. Despegue completo desde la cubierta")
+    print("\n8. Despegue completo desde la pista")
     env, dyn, fbw, tvc = build()
     dyn.reset(in_air=False)
     c = Controls(throttle=1.0, afterburner=True, gear=1.0, flaps=1.0)
-    # Carrera hasta la velocidad de ROTACION, no durante un tiempo fijo.
-    # La prueba se escribio para una pista en tierra: 14 s acelerando son
-    # unos 950 m, y la cubierta del portaaviones mide 300. El avion caia por
-    # la proa, se hundia en el mar sin chocar (el agua no era solida) y
-    # salia volando. Pasaba gracias a ese bug.
-    for _ in range(int(14.0 / DT)):
-        fly(dyn, fbw, tvc, c, DT)
-        if dyn.tel.tas > 72.0:
-            break
+    fly(dyn, fbw, tvc, c, 14.0)          # carrera de aceleracion
     v_rot = dyn.tel.tas
     c.pitch = 0.42                       # rotacion
     t = fly(dyn, fbw, tvc, c, 16.0)
@@ -288,11 +280,6 @@ def test_energy():
         rho = 0.0; T = 288.15; p = 0.0; a = 340.0; mu = 1.8e-5
 
     dyn.env.atmo = lambda h: Vac()
-    # Alto de sobra para que la parabola de 30 s no llegue al mar. Desde
-    # 2600 m terminaba a -3 m, BAJO el agua: pasaba solo porque el agua no
-    # era solida, y ahora el choque del ultimo paso contaminaba la medida.
-    # Lo que se mide aqui es el integrador en vuelo libre, no un impacto.
-    dyn.pos[2] = -8000.0
     dyn.vel = np.array([300.0, 0.0, -60.0])
     e0 = None
     err = [0.0]

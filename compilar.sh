@@ -4,7 +4,6 @@
 #   ./compilar.sh              compila
 #   ./compilar.sh volar        compila y vuela
 #   ./compilar.sh pruebas      compila y pasa las pruebas de fisica
-#   ./compilar.sh validar      compara la fisica de C++ contra la de Python
 #   ./compilar.sh limpiar      borra la carpeta de compilacion
 #
 # `set -e` no es una formalidad: sin el, un fallo de compilacion seguiria
@@ -52,14 +51,10 @@ case "${1:-compilar}" in
         cmake --build "$BUILD" -j"$NUCLEOS" --target physics_test toolchain_test
         ( cd "$BUILD" && ctest --output-on-failure )
         ;;
-    validar)
-        compilar
-        python3 "$DIR/tools/validar.py" "${@:2}"
-        ;;
     limpiar) rm -rf "$BUILD"; verde "· Borrado $BUILD" ;;
     *)
         rojo "Orden desconocida: $1"
-        echo "Usa: compilar | volar | pruebas | validar | limpiar"
+        echo "Usa: compilar | volar | pruebas | limpiar"
         exit 1
         ;;
 esac

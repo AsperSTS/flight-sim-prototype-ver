@@ -1,7 +1,7 @@
 #pragma once
 // HUD y panel lateral.
 //
-// Traduccion de pygame/src/view/hud.py, con la misma jerarquia visual y los
+// Traduccion de notocar/pygame/src/view/hud.py, con la misma jerarquia visual y los
 // mismos simbolos.
 //
 // Los tres simbolos que importan:

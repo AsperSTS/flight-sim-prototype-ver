@@ -1,9 +1,9 @@
 #pragma once
 // Constantes fisicas y geometricas del Su-57.
 //
-// Traduccion literal de la clase Su57Config de pygame/src/vehicles/su57.py.
-// Ni un valor redondeado: la comparacion de trayectorias entre las dos
-// implementaciones solo tiene sentido si parten de los mismos numeros.
+// Traduccion literal de la clase Su57Config de notocar/pygame/src/vehicles/su57.py,
+// sin redondear un valor, salvo el consumo especifico, que alli tenia un
+// error de unidades (ver tsfc_mil).
 //
 // Honestidad sobre los datos: los coeficientes aerodinamicos son
 // estimaciones razonadas a partir de la geometria publica del aparato y de

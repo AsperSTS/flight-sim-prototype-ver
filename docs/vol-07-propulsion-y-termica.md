@@ -136,18 +136,32 @@ y lo acelera.
 | Métrica | Militar | Con postcombustión |
 |---------|---------|--------------------|
 | Empuje por motor | 88 kN | 147 kN (**+67 %**) |
-| Consumo específico | 0,79 kg/(N·h) | 1,95 kg/(N·h) (**×2,5**) |
+| Consumo específico | 0,79 kg/(kgf·h) | 1,95 kg/(kgf·h) (**×2,5**) |
 
 **Empuje ×1,67 a cambio de consumo ×2,5.** Es un intercambio pésimo en
 eficiencia, y por eso sólo se usa para despegar, cruzar Mach 1 y combatir.
 
 **Cálculo de autonomía en postcombustión:**
 
-$$\dot m_f = T\cdot\text{TSFC} = 294\,000 \times \frac{1{,}95}{3600} = 159\ \text{kg/s}$$
+El consumo específico viene en la unidad tradicional de la aviación, kilos de
+combustible por hora y por **kilopondio** de empuje. Un kilopondio (kgf) es el
+peso de un kilogramo: 9,81 N. Para usarlo con el empuje en newtons hay que
+dividir por 3600 (horas a segundos) **y por g**:
 
-Con 10 300 kg de combustible: **65 segundos**. Poco más de un minuto a plena
-potencia. En el simulador puedes verlo en la página 4, `AUTONOMIA RESTANTE`:
-con PC baja en picado.
+$$\dot m_f = T\cdot\text{TSFC} = 294\,000\ \text{N} \times \frac{1{,}95}{3600 \times 9{,}81}\ \frac{\text{kg}}{\text{N·s}} = 16{,}2\ \text{kg/s}$$
+
+Con 10 300 kg de combustible: unos **640 segundos**, algo más de diez minutos a
+plena potencia. En el simulador lo ves en la página 4 del panel, `CONSUMO`:
+al meter postcombustión se multiplica por dos y medio.
+
+> **La trampa del kilopondio.** Olvidar el factor g da 159 kg/s: diez veces
+> de más, y los depósitos vacíos en un minuto. El simulador tuvo exactamente
+> este error, y no se delató como un error de consumo: el avión llegaba seco
+> a mitad de trayecto, perdía el empuje y desde la cabina parecía que tenía
+> un tope de 600 km/h. Un error de unidades no lanza excepciones ni produce
+> NaN; produce un avión que vuela, pero mal. La única defensa es comparar el
+> resultado con la realidad: dos AL-41F1 a tope gastan del orden de
+> 15-20 kg/s, no 160.
 
 ---
 

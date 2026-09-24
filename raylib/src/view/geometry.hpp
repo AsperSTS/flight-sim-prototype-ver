@@ -1,7 +1,7 @@
 #pragma once
 // Infraestructura generica de mallas alambricas.
 //
-// Traduccion de pygame/src/view/geometry.py. Aqui NO vive ningun avion
+// Traduccion de notocar/pygame/src/view/geometry.py. Aqui NO vive ningun avion
 // concreto: solo el contenedor de vertices y aristas y las primitivas de
 // seccion. La malla de cada aparato vive junto a su fisica, en `vehicles`.
 //

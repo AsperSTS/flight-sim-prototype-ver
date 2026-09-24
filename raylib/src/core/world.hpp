@@ -1,7 +1,7 @@
 #pragma once
 // Escenario: costa, bosque de pinos, volcan y cordillera.
 //
-// Traduccion de pygame/src/core/world.py. La geografia esta compuesta a mano
+// Traduccion de notocar/pygame/src/core/world.py. La geografia esta compuesta a mano
 // con primitivas, no sacada de un mapa: un escenario disenado se lee mejor
 // que uno realista, y aqui lo que importa es tener referencias visuales de
 // escala mientras se vuela.

@@ -51,38 +51,57 @@ introduce cada herramienta con la pregunta física que la hizo necesaria.
 - Los ejemplos numéricos usan el Su-57 del simulador: masa 28 000 kg,
   superficie alar 78,8 m², envergadura 14,1 m.
 - Cada fórmula importante lleva al lado el archivo y la función donde está
-  implementada, así:  → [`vehicles/su57.py`](../su57/vehicles/su57.py) `lift_coefficient()`
+  implementada, así:  → [`vehicles/su57_aero.cpp`](../raylib/src/vehicles/su57_aero.cpp) `Aerodynamics::lift_coefficient()`
 
 ## Mapa del código
 
 ```
-su57/
-  core/                     FÍSICA GENÉRICA (no conoce ningún aparato)
-    vecmath.py       Cuaterniones y matrices de rotación         → Vol 00, 01, 05
-    atmosphere.py    Atmósfera estándar, velocidades, q dinámica → Vol 02
-    dynamics.py      Newton-Euler 6DOF, RK4, contacto con suelo  → Vol 05, 06, 09
-    environment.py   Viento, turbulencia, térmicas, terreno      → Vol 09
-  vehicles/                 LOS APARATOS (uno por módulo)
-    __init__.py      Registro y VehicleProfile                   → Vol 13
-    su57.py          Aerodinámica, motor y térmica del Su-57     → Vol 03, 04, 07
-    su57_mesh.py     Malla alámbrica                             → Vol 11
+raylib/src/
+  core/                          FÍSICA GENÉRICA (no conoce ningún aparato)
+    vecmath.hpp        Cuaterniones y matrices de rotación         → Vol 00, 01, 05
+    constants.hpp      Constantes físicas                          → Vol 01
+    atmosphere.cpp     Atmósfera estándar, velocidades, q dinámica → Vol 02
+    dynamics.cpp       Newton-Euler 6DOF, RK4, contacto con suelo  → Vol 05, 06, 09
+    environment.cpp    Viento, turbulencia, térmicas               → Vol 09
+    world.cpp          Terreno procedural, mar, portaaviones       → Vol 09, 14
+    logging.cpp        Registro binario de vuelo                   → Vol 13
+  vehicles/                      EL SU-57
+    su57_config.hpp    Masas, inercias, motor, tren                → Vol 03, 07, 09
+    su57_aero.cpp      Aerodinámica, motor y térmica               → Vol 03, 04, 07
+    su57_mesh.cpp      Malla alámbrica                             → Vol 11
   control/
-    fbw.py           Fly-by-wire por inversión dinámica          → Vol 08
-  view/                     PRESENTACIÓN (no modifica la física)
-    theme.py         Paleta y primitivas de estilo               → Vol 11
-    geometry.py      Contenedor genérico de mallas               → Vol 11
-    render.py        Cámara, proyección, recorte                 → Vol 11
-    sky.py           Cielo, estrellas, color del terreno         → Vol 11, 14
-    daynight.py      Ciclo solar e iluminacion procedural         → Vol 14
-    weather_fx.py    Nubes, lluvia, rayos, viento visible         → Vol 14
-    units.py         Sistemas de unidades para la pantalla        → Vol 14
-    radar.py         Minimapa circular                           → Vol 11, 13
-    hud.py           HUD y leyenda lateral                       → Vol 11
+    fbw.cpp            Fly-by-wire por inversión dinámica, toberas → Vol 08
+  combat/
+    weapons.cpp        Cañón, misil R-77, explosiones              → Vol 16
+    ai.cpp             IA de combate (esqueleto, desconectada)     → Vol 13
+  sound/
+    sound.cpp          Sonido (esqueleto, desconectado)            → Vol 13
+  view/                          PRESENTACIÓN (no modifica la física)
+    theme.hpp          Paleta y primitivas de estilo               → Vol 11
+    geometry.hpp       Contenedor genérico de mallas               → Vol 11
+    renderer.cpp       Cámara, proyección, planos de recorte       → Vol 11, 15
+    terrain_mesh.cpp   Terreno en anillos de detalle, en GPU       → Vol 15
+    scenery.cpp        Bosque de pinos                             → Vol 15
+    airfields.cpp      Pistas, luces de pista, torres              → Vol 14
+    sky.cpp            Sol, luna, estrellas                        → Vol 14
+    daynight.cpp       Ciclo solar e iluminación procedural        → Vol 14
+    weather_fx.cpp     Nubes, lluvia, relámpagos                   → Vol 14
+    units.hpp          Sistemas de unidades para la pantalla       → Vol 14
+    radar.cpp          Minimapa holográfico                        → Vol 11, 13
+    worldmap.cpp       Mapa desplegable                            → Vol 13
+    hud.cpp            HUD y panel lateral                         → Vol 11
   app/
-    app.py           Ventana, máquina de estados, bucle          → Vol 13
-    states.py        Carga, menú, ajustes                        → Vol 13
-    sim.py           Simulador de vuelo                          → Vol 05 (§ paso fijo)
+    sim_loop.cpp       Simulador de vuelo, paso fijo               → Vol 05
+    states.cpp         Carga, menú, ajustes                        → Vol 13
+    config.cpp         Ajustes persistentes (JSON)                 → Vol 13
+  main.cpp             Ventana, bucle, modo por lotes              → Vol 13
+raylib/tests/
+  physics_tests.cpp    Pruebas de física                           → todos
 ```
+
+Los volúmenes 11 y 13 se escribieron para la primera versión, en Python
+(congelada en `notocar/`), y describen su render por software y su estructura
+de módulos. El C++ dibuja con la GPU y organiza el código como arriba.
 
 Ver [Volumen 13](vol-13-arquitectura.md) para las reglas de dependencia y cómo
 añadir un aparato nuevo.

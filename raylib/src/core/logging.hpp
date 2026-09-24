@@ -21,7 +21,7 @@
 
 namespace su57 {
 
-// Disposicion identica al dtype que espera el script de validacion.
+// Disposicion identica al dtype de numpy con que se lee (ejemplo arriba).
 // `pragma pack` quita el relleno que el compilador insertaria: sin el, el
 // tamano del registro en C++ y el de numpy no coinciden y todo se desalinea.
 #pragma pack(push, 1)
@@ -50,7 +50,7 @@ struct FlightRecord {
 // script de Python, donde el sintoma habria sido "los datos se ven raros".
 static_assert(sizeof(FlightRecord) == 37 * 8,
               "FlightRecord debe medir 37 palabras de 8 bytes: si cambia, "
-              "hay que actualizar el dtype del script de validacion");
+              "hay que actualizar el dtype de quien lea el registro");
 
 class FlightLogger {
 public:
@@ -58,7 +58,7 @@ public:
     ~FlightLogger();
 
     // `decimation`: guarda 1 de cada N pasos. A 240 Hz, N=4 da 60 Hz, que es
-    // de sobra para validar y reduce el archivo cuatro veces.
+    // de sobra para analizar y reduce el archivo cuatro veces.
     bool open(const std::string& path, int decimation = 4);
     void close();
     bool is_open() const { return file_ != nullptr; }

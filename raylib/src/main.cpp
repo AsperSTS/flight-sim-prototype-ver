@@ -8,13 +8,14 @@
 //
 //   su57-sim                      vuela, con ventana
 //   su57-sim --log v.bin --segundos 20
-//                                 corre la fisica sin ventana y escribe el
-//                                 registro binario que valida la migracion
-//                                 contra el Python (numpy.fromfile)
+//                                 corre la fisica sin ventana y escribe un
+//                                 registro binario que se lee de un tiron
+//                                 con numpy.fromfile
 //
-// El modo por lotes existe para que la validacion sea REPRODUCIBLE con el
-// mismo binario que se vuela, y no con un programa auxiliar que podria
-// haberse quedado atras.
+// El modo por lotes existe para que cualquier analisis de la fisica sea
+// REPRODUCIBLE con el mismo binario que se vuela, y no con un programa
+// auxiliar que podria haberse quedado atras. Con el se valido la migracion
+// contra el Python (1.7e-13 %) antes de congelarlo en notocar/.
 
 #include <raylib.h>
 

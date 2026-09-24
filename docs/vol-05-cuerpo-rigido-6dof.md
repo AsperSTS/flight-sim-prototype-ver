@@ -47,7 +47,7 @@ $$\dot{\mathbf{p}}_{NED} = C^{T}\mathbf{v}_b$$
 
 $$\dot q = \tfrac12\, q\otimes(0,\boldsymbol\omega)$$
 
-Cuatro ecuaciones vectoriales. Eso es todo. → [`core/dynamics.py`](../su57/core/dynamics.py)
+Cuatro ecuaciones vectoriales. Eso es todo. → [`core/dynamics.cpp`](../raylib/src/core/dynamics.cpp)
 `derivatives()`
 
 ```python
@@ -215,7 +215,7 @@ confunda con un límite real del avión.
 
 ## 5.7 El orden dentro de un paso
 
-El orden importa. En [`core/dynamics.py`](../su57/core/dynamics.py) `step()`:
+El orden importa. En [`core/dynamics.cpp`](../raylib/src/core/dynamics.cpp) `step()`:
 
 ```
 1. Leer atmósfera y estado previo (V, Mach)
@@ -328,7 +328,7 @@ Superado ese límite, derrapa. Que es exactamente lo que pasa en la realidad.
 
 ## 5.10 Verificación: la batería de tests
 
-El simulador incluye [`tests/smoke.py`](../tests/smoke.py) con diez pruebas.
+El simulador incluye [`tests/physics_tests.cpp`](../raylib/tests/physics_tests.cpp) con diez pruebas.
 No comprueban que el modelo sea el Su-57 real (imposible, no hay datos
 públicos); comprueban que **hace lo que la física obliga**:
 

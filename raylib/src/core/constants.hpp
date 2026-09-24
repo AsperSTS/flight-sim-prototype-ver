@@ -1,5 +1,5 @@
 #pragma once
-// Constantes fisicas. Copiadas literalmente de pygame/src/core/atmosphere.py:
+// Constantes fisicas. Copiadas literalmente de notocar/pygame/src/core/atmosphere.py:
 // cualquier discrepancia aqui invalida la comparacion de trayectorias entre
 // las dos implementaciones, asi que NO se redondean ni se "limpian".
 

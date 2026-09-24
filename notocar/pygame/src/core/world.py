@@ -166,16 +166,7 @@ class Terrain:
                 and -60.0 < north < self.CARRIER_LEN)
 
     def deck_height(self, north: float, east: float) -> float:
-        """Superficie solida: la cubierta, el AGUA en el mar, o el terreno.
-
-        Devolvia el terreno tambien en el mar, es decir el FONDO: el avion
-        podia hundirse hasta -90 m y solo chocaba contra el lecho marino.
-        """
+        """Altura de la cubierta si se esta sobre ella, si no la del mar."""
         if self.on_runway(north, east):
             return self.CARRIER_DECK
-        return max(self.height(north, east), SEA_LEVEL)
-
-    def over_water(self, north: float, east: float) -> bool:
-        """Agua abierta. Tocarla es amerizar, y un caza no amariza."""
-        return (not self.on_runway(north, east)
-                and self.height(north, east) < SEA_LEVEL)
+        return self.height(north, east)

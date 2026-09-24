@@ -93,7 +93,7 @@ un avión con las alas verticales **no vira, cae**.
 
 ### Verificación numérica en el simulador
 
-El [test 2](../tests/smoke.py) hace exactamente esto: alabea a 60°, deja que
+El [test 2](../raylib/tests/physics_tests.cpp) hace exactamente esto: alabea a 60°, deja que
 se estabilice y compara contra las fórmulas:
 
 ```
@@ -114,7 +114,7 @@ Que salga exacta es la mejor prueba de que todo está bien.
 
 No usa la fórmula. Extrae la componente perpendicular de la fuerza neta real:
 
-→ [`core/dynamics.py`](../su57/core/dynamics.py) `_post()`
+→ [`core/dynamics.cpp`](../raylib/src/core/dynamics.cpp) `_post()`
 
 ```python
 Fh = t.F_net_ned.copy()
@@ -252,7 +252,7 @@ else:
 ```
 
 Y se dibuja como un oscurecimiento circular que se cierra desde los bordes
-(→ [`view/hud.py`](../su57/view/hud.py) `_gloc()`). No es un efecto decorativo: es
+(→ [`view/hud.cpp`](../raylib/src/view/hud.cpp) `_gloc()`). No es un efecto decorativo: es
 literalmente lo que ve el piloto.
 
 **Experimento:** página 3 de la leyenda, `TOLERANCIA A G RESTANTE`. Mantén

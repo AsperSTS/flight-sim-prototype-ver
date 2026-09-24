@@ -80,7 +80,7 @@ $$C_{L\alpha} = \frac{2\pi\,AR}{2 + \sqrt{\dfrac{AR^2\beta^2}{\kappa^2}\left(1+\
 con $\beta^2 = |1 - M^2|$ (la **corrección de Prandtl-Glauert**) y Λ la flecha
 del borde de ataque (48°).
 
-→ [`vehicles/su57.py`](../su57/vehicles/su57.py) `lift_curve_slope()`
+→ [`vehicles/su57_aero.cpp`](../raylib/src/vehicles/su57_aero.cpp) `lift_curve_slope()`
 
 ```python
 if mach < 0.95:

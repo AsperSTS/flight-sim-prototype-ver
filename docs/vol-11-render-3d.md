@@ -250,7 +250,7 @@ visible el concepto que más cuesta entender.
 
 ## 11.9 La estética: terminal de fósforo
 
-El estilo está centralizado en [`view/theme.py`](../su57/view/theme.py) bajo cinco
+El estilo está centralizado en [`view/theme.hpp`](../raylib/src/view/theme.hpp) bajo cinco
 reglas:
 
 1. Negro absoluto de fondo. **La luz sólo la emiten los datos.**

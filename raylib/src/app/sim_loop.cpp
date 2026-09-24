@@ -231,9 +231,9 @@ Rectangle Simulator::settings_button() const {
 
 // --------------------------------------------------------------------------
 // Un paso de integracion y su registro. Se aisla del reparto de subpasos
-// porque la validacion tiene que poder conducir la fisica con un h EXACTO:
-// si el paso lo decidiera el reloj de la ventana, no habria nada que
-// comparar con el Python.
+// porque el modo por lotes tiene que poder conducir la fisica con un h
+// EXACTO: si el paso lo decidiera el reloj de la ventana, dos corridas
+// iguales no darian el mismo archivo.
 void Simulator::step_once(double h) {
     fbw.update(h, controls.pitch, controls.roll, controls.yaw,
                dyn.control_state(), dyn.tel.on_ground);

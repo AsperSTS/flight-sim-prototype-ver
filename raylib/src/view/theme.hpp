@@ -1,7 +1,7 @@
 #pragma once
 // Tema visual: terminal de fosforo, brutalismo sovietico.
 //
-// Traduccion de pygame/src/view/theme.py. Los valores RGB son identicos.
+// Traduccion de notocar/pygame/src/view/theme.py. Los valores RGB son identicos.
 //
 // Reglas del estilo, para que todo el programa las respete:
 //   1. Negro absoluto de fondo. La luz solo la emiten los datos.

@@ -1,7 +1,7 @@
 #pragma once
 // Vegetacion del escenario.
 //
-// Traduccion de pygame/src/view/scenery.py.
+// Traduccion de notocar/pygame/src/view/scenery.py.
 //
 // Los pinos no se colocan a mano ni se guardan en una lista: se GENERAN a
 // partir de su posicion, con una funcion de hash determinista. El bosque es
