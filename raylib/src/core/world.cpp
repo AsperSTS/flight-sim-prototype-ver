@@ -14,17 +14,10 @@ Terrain::Terrain(unsigned seed) {
     (void)seed;
     // Octavas TABULADAS, no sorteadas.
     //
-    // El Python las genera con numpy.random.default_rng(3), que usa el
-    // motor PCG64. Reimplementarlo en C++ para obtener la misma secuencia
-    // seria absurdo, y usar cualquier otro generador pondria las montanas
-    // en otro sitio: entonces ninguna comparacion de trayectorias cerca del
-    // suelo tendria sentido, porque los dos aviones volarian sobre
-    // orografias distintas.
-    //
-    // La solucion correcta es reconocer que el terreno es un DATO del
-    // escenario, no algo que deba variar entre implementaciones. Estos son
-    // los valores exactos que produce el Python, extraidos con
-    // "%.17g" para no perder ni un bit.
+    // El terreno es un DATO del escenario: si cambiara el generador de numeros
+    // aleatorios, cambiarian las montanas, y con ellas la geografia de cada
+    // vuelo. Estos son los valores exactos, extraidos con "%.17g" para no
+    // perder ni un bit.
     //
     // Formato: {amplitud, frecuencia, cos(angulo), sin(angulo), fase_x, fase_y}
     octaves_ = {{

@@ -9,13 +9,11 @@
 //   su57-sim                      vuela, con ventana
 //   su57-sim --log v.bin --segundos 20
 //                                 corre la fisica sin ventana y escribe un
-//                                 registro binario que se lee de un tiron
-//                                 con numpy.fromfile
+//                                 registro binario de tamano fijo (logging.hpp)
 //
 // El modo por lotes existe para que cualquier analisis de la fisica sea
 // REPRODUCIBLE con el mismo binario que se vuela, y no con un programa
-// auxiliar que podria haberse quedado atras. Con el se valido la migracion
-// contra el Python (1.7e-13 %) antes de congelarlo en notocar/.
+// auxiliar que podria haberse quedado atras.
 
 #include <raylib.h>
 
@@ -115,7 +113,7 @@ void place(su57::Simulator& sim, const Args& a) {
 
 // --------------------------------------------------------------------------
 // Corrida por lotes: sin ventana, sin dibujo, paso fijo. Es el modo que
-// produce el archivo que se compara con el Python.
+// produce el archivo de registro para analisis externo.
 int batch(const Args& a) {
     su57::Simulator sim;
     sim.start(a.on_runway);
@@ -127,9 +125,8 @@ int batch(const Args& a) {
         return 1;
     }
     // Paso fijo exacto a 240 Hz: nada de reloj de pared, y nada del reparto
-    // de subpasos del bucle de fotogramas. El Python se conduce igual, asi
-    // que las dos integraciones ven el mismo h y la comparacion significa
-    // algo. Dos corridas con los mismos argumentos dan el mismo archivo.
+    // de subpasos del bucle de fotogramas. Dos corridas con los mismos
+    // argumentos dan el mismo archivo.
     while (sim.dyn.t < a.seconds && !sim.dyn.crashed) {
         // El gas forzado se mantiene: `step_once` no lee teclado, pero la
         // ley de control puede tocar los mandos y hay que reafirmarlo.

@@ -14,9 +14,8 @@ namespace {
 // cuadro: a 300 m/s son unos ocho segundos entre reconstrucciones.
 constexpr double BLOCK = 2400.0;
 
-// Ruido determinista en [0,1) a partir de coordenadas enteras. Es la version
-// escalar de la funcion de numpy del Python, con las mismas constantes, para
-// que el bosque salga en los mismos sitios en los dos programas.
+// Ruido determinista en [0,1) a partir de coordenadas enteras. Asi el bosque
+// sale siempre en los mismos sitios.
 double hash2(long i, long j, long salt) {
     long h = (i * 73856093L) ^ (j * 19349663L) ^ (salt * 83492791L);
     h = (h ^ (h >> 13)) * 1274126177L;

@@ -1,15 +1,11 @@
 #pragma once
 // Terreno como anillos concentricos de detalle, subidos a la GPU.
 //
-// Traduccion de notocar/pygame/src/view/terrain_mesh.py, con una diferencia de
-// estrategia: alli cada cara se rasterizaba en la CPU con pygame.draw.polygon
-// y habia que ordenarlas de lejos a cerca (algoritmo del pintor) porque no
-// habia z-buffer. Aqui la malla se sube como VBO y el z-buffer por hardware
-// resuelve la visibilidad.
+// Cada anillo es una malla de celdas subida como VBO. El z-buffer de la GPU
+// resuelve la visibilidad, sin ordenar caras de lejos a cerca.
 //
-// LO QUE SE CONSERVA EXACTAMENTE es la funcion de textura: el color de cada
-// vertice sale de altura, pendiente, ruido y orientacion, con los mismos
-// biomas y los mismos umbrales. Ver la cabecera del modulo Python.
+// La funcion de textura da el color de cada vertice a partir de altura,
+// pendiente, ruido y orientacion, con biomas y umbrales fijos.
 //
 // --------------------------------------------------------------------------
 // POR QUE ANILLOS Y NO UNA REJILLA UNICA

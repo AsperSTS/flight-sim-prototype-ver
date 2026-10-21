@@ -1,7 +1,7 @@
 #pragma once
 // Simulador de vuelo: un aparato en un mundo.
 //
-// Traduccion de notocar/pygame/src/app/sim.py. El bucle y la ventana viven en
+// El bucle y la ventana viven en
 // `App`; aqui solo esta la simulacion y su dibujo.
 
 #include <raylib.h>
@@ -101,12 +101,17 @@ private:
     // poder releerlo (desenfoque por G) sin traerlo a la CPU.
     RenderTexture2D scene_tex_{};
     bool scene_ready_ = false;
+    // Tubo de rayos catodicos: se regenera solo si cambia el tamano de la vista.
+    Texture2D crt_tex_{};
+    bool crt_ready_ = false;
 
     std::vector<Vec3> trail_;
     double trail_acc_ = 0.0;
     double last_space_ = -9.9;
 
     void draw_scene(Rectangle view);
+    void draw_status_bar(Rectangle view, int screen_h);
+    void draw_crash_banner(Rectangle view);
     void draw_forces();
     void draw_wind_field();
     void draw_carrier();

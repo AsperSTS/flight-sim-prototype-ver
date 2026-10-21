@@ -99,9 +99,9 @@ raylib/tests/
   physics_tests.cpp    Pruebas de física                           → todos
 ```
 
-Los volúmenes 11 y 13 se escribieron para la primera versión, en Python
-(congelada en `notocar/`), y describen su render por software y su estructura
-de módulos. El C++ dibuja con la GPU y organiza el código como arriba.
+Los volúmenes 11 y 13 están pendientes de reescribir: describen un render por
+software y una estructura de módulos que ya no existen. El código actual dibuja
+con la GPU y se organiza como arriba.
 
 Ver [Volumen 13](vol-13-arquitectura.md) para las reglas de dependencia y cómo
 añadir un aparato nuevo.

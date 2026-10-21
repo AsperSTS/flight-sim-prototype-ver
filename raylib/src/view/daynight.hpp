@@ -1,8 +1,6 @@
 #pragma once
 // Ciclo dia/noche e iluminacion procedural.
 //
-// Traduccion de notocar/pygame/src/view/daynight.py.
-//
 // La fisica de la luz que se modela, simplificada pero con la forma correcta:
 //
 //   1. POSICION SOLAR con las formulas astronomicas reales (declinacion,

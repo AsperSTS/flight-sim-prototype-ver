@@ -1,8 +1,6 @@
 #pragma once
 // Sistema de armas: canon de 30 mm y misiles R-77.
 //
-// Traduccion de notocar/pygame/src/combat/weapons.py.
-//
 // Los proyectiles son objetos fisicos de pleno derecho, no efectos visuales:
 // tienen masa, sufren gravedad y resistencia, y se integran con el MISMO paso
 // que el avion. Una trazadora que se dibuja donde no esta no ensena nada; una

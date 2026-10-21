@@ -1,18 +1,14 @@
 #pragma once
 // Vegetacion del escenario.
 //
-// Traduccion de notocar/pygame/src/view/scenery.py.
-//
 // Los pinos no se colocan a mano ni se guardan en una lista: se GENERAN a
 // partir de su posicion, con una funcion de hash determinista. El bosque es
 // infinito, ocupa cero memoria y siempre es el mismo arbol en el mismo sitio,
 // sin sembrar el mundo entero al arrancar.
 //
-// DIFERENCIA CON EL PYTHON. Alli cada pino eran cuatro segmentos rasterizados
-// en la CPU, y el presupuesto obligaba a 420 arboles a 2.4 km: mas alla, 47 ms
-// por cuadro. Aqui el bosque entero se cose en una malla y se sube a la GPU
-// una vez por bloque, asi que caben decenas de miles a varios kilometros por
-// el mismo precio.
+// Cada pino es geometria fija subida a la GPU. El bosque de un bloque se
+// cose en una sola malla y se sube una vez, asi que caben decenas de miles de
+// arboles a varios kilometros por el mismo precio.
 //
 // Y hacen mas falta de lo que parece: la sensacion de VELOCIDAD es paralaje,
 // y el paralaje lo dan los objetos cercanos. Un relieve liso a 300 m/s se ve

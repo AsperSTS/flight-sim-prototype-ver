@@ -1,7 +1,9 @@
 #include "app/sim_loop.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstddef>
 
 #include "view/theme.hpp"
 
@@ -171,6 +173,11 @@ void Simulator::key_events() {
         radar.cycle_scale(IsKeyDown(KEY_LEFT_SHIFT) ? -1 : 1);
         notify(TextFormat("RADAR %.1f km", radar.range_m() / 1000.0));
     }
+    // Alcance del radar con , y . TAB hace lo mismo.
+    if (IsKeyPressed(KEY_COMMA) || IsKeyPressed(KEY_PERIOD)) {
+        radar.cycle_scale(IsKeyPressed(KEY_COMMA) ? -1 : 1);
+        notify(TextFormat("RADAR %.1f km", radar.range_m() / 1000.0));
+    }
     if (IsKeyPressed(KEY_Y)) {
         show_radar = !show_radar;
         notify(show_radar ? "RADAR ON" : "RADAR OFF");
@@ -210,8 +217,8 @@ void Simulator::key_events() {
         else if (IsKeyDown(KEY_LEFT_CONTROL)) cam.zoom(wheel * 0.5);
         else cam.zoom_fov(-wheel * 0.5);
     }
-    // Ajustes en marcha: tecla O, o el boton de arriba a la derecha.
-    if (IsKeyPressed(KEY_O)) open_settings = true;
+    // Ajustes en marcha: F2 u O, o el boton de arriba a la derecha.
+    if (IsKeyPressed(KEY_O) || IsKeyPressed(KEY_F2)) open_settings = true;
     const Rectangle btn = settings_button();
     const bool on_btn = CheckCollisionPointRec(GetMousePosition(), btn);
     if (on_btn && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) open_settings = true;
@@ -266,9 +273,8 @@ void Simulator::step_once(double h) {
     weapons.update(h, env.terrain);
 }
 
-// Reparto de subpasos del bucle de fotogramas. Identico al del Python
-// (`steps = int(dt/PHYS_DT) + 1`), para que un mismo dt produzca la misma
-// division a los dos lados de la migracion.
+// Reparto de subpasos del bucle de fotogramas: `steps = int(dt/SIM_DT) + 1`,
+// acotado a MAX_SUBSTEPS.
 void Simulator::physics(double dt) {
     int steps = static_cast<int>(dt / SIM_DT) + 1;
     steps = std::min(steps, MAX_SUBSTEPS);
@@ -749,6 +755,89 @@ void Simulator::draw_scene(Rectangle view) {
     cam.end_3d();
 }
 
+// Tubo de rayos catodicos: dos capas. Una rejilla de
+// lineas oscuras cada 3 pixeles, y un oscurecimiento de bordes hecho de anillos
+// concentricos. Se calcula una vez por tamano de vista, no por fotograma.
+static Texture2D make_crt(int w, int h) {
+    constexpr int SPACING = 3;       // una linea oscura cada 3 pixeles
+    constexpr int SCAN_A = 18;       // opacidad de cada linea
+    constexpr int RINGS = 30;        // anillos del borde
+    constexpr double VIG_A = 74.0;   // oscurecimiento maximo en el borde
+    const int band = std::max(1, static_cast<int>(std::min(w, h) * 0.22 / RINGS));
+    Image img = GenImageColor(w, h, BLANK);
+    auto* px = static_cast<unsigned char*>(img.data);
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            // Anillo del pixel: distancia al borde mas cercana, en grosores de anillo.
+            const int d = std::min(std::min(x, w - 1 - x), std::min(y, h - 1 - y));
+            const int ring = d / band;
+            int a_v = 0;
+            if (ring < RINGS && 2 * ring * band < std::min(w, h))
+                a_v = static_cast<int>(VIG_A * std::pow(1.0 - ring / 30.0, 2.2));
+            // Linea de barrido encima: composicion de negro sobre negro.
+            const int a_s = (y % SPACING == 0) ? SCAN_A : 0;
+            const int a = a_s + a_v - a_s * a_v / 255;
+            unsigned char* p = px + 4 * (static_cast<std::size_t>(y) * w + x);
+            p[0] = p[1] = p[2] = 0;
+            p[3] = static_cast<unsigned char>(a);
+        }
+    }
+    Texture2D tex = LoadTextureFromImage(img);
+    UnloadImage(img);
+    return tex;
+}
+
+// Pie de teletipo: FPS, fisica, tiempo de vuelo, escala, clima y masa, en la
+// franja baja de la vista. Es lo primero que se mira al pausar o al cambiar la
+// escala de tiempo, por eso va siempre visible.
+void Simulator::draw_status_bar(Rectangle view, int screen_h) {
+    const int y = screen_h - 21;
+    const int x0 = static_cast<int>(view.x);
+    const int w = static_cast<int>(view.width);
+    DrawRectangle(x0, y, w, 21, theme::INK);
+    DrawRectangle(x0, y, w, 1, theme::PHOS_LOW);
+    struct Bit { std::string text; Color col; };
+    std::vector<Bit> bits = {
+        {TextFormat("%3d FPS", GetFPS()), theme::STEEL},
+        {TextFormat("FISICA %.0f HZ", PHYS_HZ), theme::STEEL},
+        {TextFormat("T+%07.1f S", dyn.tel.t), theme::PHOS_MID},
+        {TextFormat("ESCALA x%g", time_scale),
+         time_scale < 1.0 ? theme::AMBER : theme::STEEL},
+        {env.weather_name(), theme::CYAN_},
+        {TextFormat("MASA %.0f KG", dyn.tel.mass), theme::STEEL},
+    };
+    if (paused) bits.push_back({"== PAUSA ==", theme::AMBER});
+    int x = x0 + 14;
+    for (const Bit& b : bits) {
+        DrawText(b.text.c_str(), x, y + 5, 13, b.col);
+        x += MeasureText(b.text.c_str(), 13) + 8;
+        DrawRectangle(x, y + 5, 1, 9, theme::PHOS_LOW);
+        x += 9;
+    }
+}
+
+// Banner de perdida: con el avion caido, la escena muestra la causa y como
+// volver a empezar. Sin el, el piloto no sabe si el simulador se ha colgado.
+void Simulator::draw_crash_banner(Rectangle view) {
+    const char* title = "PERDIDA DEL JET";
+    std::string sub = dyn.tel.crash_reason;
+    for (char& c : sub) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    sub += "   -   [R] REINICIAR";
+    const int tw = MeasureText(title, 44);
+    const int sw = MeasureText(sub.c_str(), 18);
+    const int bw = std::max(tw, sw) + 60;
+    const int bh = 88;
+    const int cx = static_cast<int>(view.x + view.width / 2.0f);
+    const int cy = static_cast<int>(view.y + view.height / 2.0f);
+    DrawRectangle(cx - bw / 2, cy - 44, bw, bh, theme::VOID_);
+    DrawRectangleLinesEx(Rectangle{static_cast<float>(cx - bw / 2),
+                                   static_cast<float>(cy - 44),
+                                   static_cast<float>(bw), static_cast<float>(bh)},
+                         2.0f, theme::RED_);
+    DrawText(title, cx - tw / 2, cy - 30, 44, theme::RED_);
+    DrawText(sub.c_str(), cx - sw / 2, cy + 12, 18, theme::BONE);
+}
+
 void Simulator::draw(int screen_w, int screen_h) {
     const Rectangle view = hud.view_rect(panel_overlay, screen_w, screen_h);
 
@@ -811,6 +900,18 @@ void Simulator::draw(int screen_w, int screen_h) {
                            Color{255, 255, 255, a});
     }
 
+    // Tubo de rayos catodicos sobre la escena y debajo de los instrumentos.
+    const int vw = static_cast<int>(view.width);
+    const int vh = static_cast<int>(view.height);
+    if (vw > 0 && vh > 0 && (!crt_ready_ || crt_tex_.width != vw
+                             || crt_tex_.height != vh)) {
+        if (crt_ready_) UnloadTexture(crt_tex_);
+        crt_tex_ = make_crt(vw, vh);
+        crt_ready_ = true;
+    }
+    if (crt_ready_)
+        DrawTexture(crt_tex_, static_cast<int>(view.x), static_cast<int>(view.y), WHITE);
+
     hud.draw(*this, screen_w, screen_h);
     // El mapa va por encima de TODO, incluido el HUD: mientras se consulta,
     // es lo unico que importa.
@@ -820,12 +921,14 @@ void Simulator::draw(int screen_w, int screen_h) {
     if (show_radar)
         radar.draw(view, dyn.tel, dyn.pos, env.terrain, contacts,
                    weapons.locked, weapons.lock_pos);
+    draw_status_bar(view, screen_h);
     if (message_t > 0.0) {
         const int tw = MeasureText(message.c_str(), 14);
         const int x = static_cast<int>(view.x + view.width / 2) - tw / 2;
         DrawRectangle(x - 12, 84, tw + 24, 24, theme::PHOS);
         DrawText(message.c_str(), x, 89, 14, theme::VOID_);
     }
+    if (dyn.tel.crashed) draw_crash_banner(view);
 }
 
 }  // namespace su57

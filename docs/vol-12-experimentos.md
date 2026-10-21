@@ -4,7 +4,7 @@
 > tocar, qué mirar y qué deberías observar. Si lo que ves no coincide, o has
 > hecho algo distinto o has encontrado un error: ambas cosas son interesantes.
 
-Ejecuta con `python3 main.py`, elige el escenario en el menú, y ten a mano
+Ejecuta con `./compilar.sh volar`, elige el escenario en el menú, y ten a mano
 `F1` para el manual de mandos.
 
 ---
@@ -412,16 +412,16 @@ Es la mejor forma de estudiar transitorios rápidos. `]` vuelve al tiempo real.
 **Qué hacer:** en la terminal:
 
 ```bash
-python3 tests/smoke.py
+./compilar.sh pruebas
 ```
 
-**Qué deberías ver:** diez bloques de comprobaciones, todas `[OK]`. En
+**Qué deberías ver:** once grupos de comprobaciones, todas `[OK]`. En
 particular:
 
 ```
 [OK] n concuerda con 1/cos(alabeo)    -> nz=2.01  teorico=2.01
-[OK] R concuerda con v^2/(g tan phi)  -> R=6096  teorico=6141
-[OK] energia conservada mejor que 0.5% -> deriva max=0.0662 %
+[OK] R concuerda con v^2/(g tan phi)  -> R=6140  teorico=6182
+[OK] energia conservada mejor que 0.5% -> deriva max=0.0861 %
 ```
 
 **Por qué importa:** el primero compara integrar las ecuaciones completas

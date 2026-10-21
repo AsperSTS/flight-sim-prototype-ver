@@ -83,8 +83,7 @@ void FlightCamera::update(double dt, const Vec3& ac_pos, const Quat& ac_quat,
 
     // --- Sacudida ---------------------------------------------------------
     // Dos fuentes, ambas reales: la carga estructural bajo G y la vibracion
-    // aerodinamica, que crece con la presion dinamica. El Python no la tenia
-    // y por eso "no habia sensacion de altura ni de fuerzas G".
+    // aerodinamica, que crece con la presion dinamica.
     shake_t_ += dt;
     const double g_ex = std::max(std::fabs(shake_nz_) - 2.0, 0.0) * 0.020;
     const double q_ex = std::max(shake_q_ - 25000.0, 0.0) / 60000.0 * 0.035;

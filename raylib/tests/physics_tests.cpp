@@ -1,7 +1,6 @@
 // Pruebas de fisica del simulador en C++.
 //
-// Nacieron como copia de notocar/pygame/tests/smoke.py, y ahora son LA
-// referencia: el Python esta congelado y no se mantiene. No verifican
+// Son la referencia de la fisica del simulador. No verifican
 // implementacion sino fisica: que en un viraje a 60 grados salga
 // n = 1/cos(60), que la energia se conserve con el motor apagado, que el
 // limitador de alfa aguante, que el agua sea solida.
@@ -262,8 +261,7 @@ static void test_numerics() {
     const int n = static_cast<int>(60.0 / DT);
     for (int i = 0; i < n; ++i) {
         if (i % 60 == 0) {
-            // Generador propio: no hace falta que coincida con Python, aqui
-            // solo se comprueba que nada explota.
+            // Generador propio: solo se comprueba que nada explota.
             seed = seed * 1103515245u + 12345u;
             R.c.pitch = ((seed >> 16) & 0x7FFF) / 16383.5 - 1.0;
             seed = seed * 1103515245u + 12345u;
@@ -371,11 +369,10 @@ void test_performance() {
 }
 
 // ==========================================================================
-// Despegue completo desde la cubierta. Faltaba aqui aunque existia en el
-// Python, y por eso no se vio una regresion: al hacer solida la superficie
-// del mar, el choque contra el agua se comprobo mezclando el contacto del
+// Despegue completo desde la cubierta. Al hacer solida la superficie del
+// mar, el choque contra el agua se comprobo mezclando el contacto del
 // PRINCIPIO del paso con la posicion del FINAL, y en el paso en que el avion
-// cruzaba la proa eso estrellaba todos los despegues. El Python lo cazo.
+// cruzaba la proa eso estrellaba todos los despegues. Esta prueba lo caza.
 void test_takeoff() {
     std::printf("\n10. Despegue completo desde la cubierta\n");
     Rig R;

@@ -6,8 +6,8 @@ namespace su57 {
 namespace {
 
 // Capas de la atmosfera: (altura_base_geopotencial, T_base, p_base, gradiente).
-// El gradiente (lapse rate) es dT/dh en K/m. Valores identicos a los del
-// Python: son datos de la norma, no parametros ajustables.
+// El gradiente (lapse rate) es dT/dh en K/m. Son datos de la norma, no
+// parametros ajustables.
 struct Layer { double hb, Tb, pb, lapse; };
 
 constexpr std::array<Layer, 7> LAYERS = {{
@@ -27,12 +27,11 @@ constexpr std::array<Layer, 7> LAYERS = {{
 // densidad era del 0.3 %, muy por debajo de la incertidumbre de los
 // coeficientes aerodinamicos.
 //
-// El problema es otro. El Python NO cachea, asi que la version C++ cometia
-// un error de discretizacion que el original no comete. Peor aun: el valor
+// El problema es otro: el valor
 // guardado para cada escalon dependia de QUE altura se consultase primero,
 // asi que dos trayectorias casi identicas podian usar atmosferas distintas
-// y separarse mas. Medido, esa era la mayor fuente de divergencia entre las
-// dos implementaciones (0.18 % en alfa a los 20 s).
+// y separarse mas. Medido, era la mayor fuente de error de la trayectoria
+// (0.18 % en alfa a los 20 s).
 //
 // Calcular la atmosfera son dos pow y una exp: ~40 ns. A 960 llamadas por
 // segundo son 38 microsegundos por segundo simulado. No merece la pena

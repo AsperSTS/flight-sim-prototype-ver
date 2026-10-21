@@ -410,14 +410,14 @@ $$e = \tfrac12 v^2 + g\,h$$
 integrador:
 
 ```
-[OK] energia conservada mejor que 0.5%  ->  deriva max=0.0662 %
+[OK] energia conservada mejor que 0.5%  ->  deriva max=0.0861 %
 ```
 
-**0,066 % en 30 segundos de vuelo.** Ese número es el certificado de calidad
+**0,086 % en 30 segundos de vuelo.** Ese número es el certificado de calidad
 del integrador, y lo puedes reproducir tú:
 
 ```bash
-python3 tests/smoke.py
+./compilar.sh pruebas
 ```
 
 ---

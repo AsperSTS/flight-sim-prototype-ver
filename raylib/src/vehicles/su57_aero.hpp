@@ -1,9 +1,9 @@
 #pragma once
 // Aerodinamica, propulsion y modelo termico del Su-57.
 //
-// Traduccion literal de notocar/pygame/src/vehicles/su57.py. Todas las formulas
-// mantienen los mismos nombres de variable que el original para poder
-// compararlas linea a linea.
+// Todas las formulas
+// usan los nombres de variable de la documentacion, para seguirlas
+// linea a linea.
 //
 // Ver docs/vol-03-aerodinamica.md y docs/vol-07-propulsion-y-termica.md.
 

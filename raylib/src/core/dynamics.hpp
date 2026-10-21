@@ -1,7 +1,7 @@
 #pragma once
 // Dinamica de solido rigido con 6 grados de libertad.
 //
-// Traduccion de notocar/pygame/src/core/dynamics.py. Ver docs/vol-05-cuerpo-rigido-6dof.md
+// Ver docs/vol-05-cuerpo-rigido-6dof.md
 //
 // Se resuelven las ecuaciones de Newton-Euler en ejes cuerpo:
 //

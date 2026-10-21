@@ -614,7 +614,7 @@ void Settings::handle_keys() {
         || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER))
         rows_[sel].cycle(+1);
     if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A)) rows_[sel].cycle(-1);
-    if (IsKeyPressed(KEY_ESCAPE)) close = true;
+    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACKSPACE)) close = true;
 
     // --- Raton ------------------------------------------------------------
     const int w = GetScreenWidth(), h = GetScreenHeight();

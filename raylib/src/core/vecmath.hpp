@@ -1,12 +1,10 @@
 #pragma once
 // Cuaterniones y matrices de rotacion.
 //
-// Traduccion de notocar/pygame/src/core/vecmath.py. Se usa GLM para los tipos, pero
-// las FORMULAS se escriben a mano en vez de delegarlas en GLM, por una razon
-// concreta: GLM ordena el cuaternion como (x,y,z,w) mientras que el codigo
-// Python usa (w,x,y,z). La conversion silenciosa entre ambos convenios es una
-// fuente clasica de rotaciones invertidas. Manteniendo el orden del original,
-// los dos codigos se comparan linea a linea.
+// Se usa GLM para los tipos, pero las FORMULAS se escriben a mano en vez de
+// delegarlas en GLM, por una razon concreta: GLM ordena el cuaternion como
+// (x,y,z,w) y aqui se usa (w,x,y,z). La conversion silenciosa entre ambos
+// convenios es una fuente clasica de rotaciones invertidas.
 
 #include <cmath>
 #include <glm/glm.hpp>
@@ -18,7 +16,7 @@ namespace su57 {
 using Vec3 = glm::dvec3;
 using Mat3 = glm::dmat3;
 
-// Cuaternion en el MISMO orden que el Python: (w, x, y, z)
+// Cuaternion en orden (w, x, y, z)
 struct Quat {
     double w = 1.0, x = 0.0, y = 0.0, z = 0.0;
 };
@@ -59,8 +57,8 @@ inline Quat quat_derivative(const Quat& q, const Vec3& om) {
 inline Mat3 quat_to_dcm(const Quat& q) {
     const double w = q.w, x = q.x, y = q.y, z = q.z;
     Mat3 C;
-    // glm::dmat3 se indexa [columna][fila]; se rellena por filas a mano para
-    // que la disposicion coincida exactamente con la matriz del Python.
+    // glm::dmat3 se indexa [columna][fila]; se rellena a mano para que la
+    // disposicion sea exactamente la de la matriz de rotacion.
     C[0][0] = 1.0 - 2.0 * (y * y + z * z);
     C[1][0] = 2.0 * (x * y + w * z);
     C[2][0] = 2.0 * (x * z - w * y);

@@ -1,8 +1,6 @@
 #pragma once
 // Meteorologia visible.
 //
-// Traduccion de notocar/pygame/src/view/weather_fx.py.
-//
 // El entorno YA simula nubes, lluvia y tormenta: cada preset de
 // `Environment::WEATHER` trae cobertura, base, intensidad de lluvia y
 // actividad electrica, y todos ellos afectan al viento, la turbulencia y la

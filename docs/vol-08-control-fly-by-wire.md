@@ -210,7 +210,7 @@ Resultado inmediato:
 ```
 [OK] mantiene 60 gr de alabeo        -> alabeo=60.2 gr
 [OK] n concuerda con 1/cos(alabeo)   -> nz=2.01  teorico=2.01
-[OK] R concuerda con v^2/(g tan phi) -> R=6096  teorico=6141
+[OK] R concuerda con v^2/(g tan phi) -> R=6140  teorico=6182
 [OK] altitud casi mantenida          -> vs=-1.9 m/s
 ```
 
@@ -266,10 +266,10 @@ Verificación: [test 4](../raylib/tests/physics_tests.cpp) tira de la palanca a 
 14 s y comprueba el pico de α:
 
 ```
-[OK] alfa por debajo de 28+3 gr  ->  alfa pico=26.1 gr
+[OK] alfa por debajo de 28+3 gr  ->  alfa pico=26.0 gr
 ```
 
-**26,1° con un límite de 28°.** El limitador funciona con margen.
+**26,0° con un límite de 28°.** El limitador funciona con margen.
 
 ### El limitador de factor de carga
 
@@ -283,7 +283,7 @@ A baja velocidad no hay 9 G disponibles por mucho que se pida: la palanca
 manda el máximo *que el ala puede dar aquí y ahora*.
 
 ```
-[OK] nz por debajo de 10.5 g  ->  nz pico=8.72 g
+[OK] nz por debajo de 10.5 g  ->  nz pico=8.75 g
 ```
 
 ### Compensación de viraje

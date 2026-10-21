@@ -1,7 +1,7 @@
 #pragma once
 // Tema visual: terminal de fosforo, brutalismo sovietico.
 //
-// Traduccion de notocar/pygame/src/view/theme.py. Los valores RGB son identicos.
+// Colores RGB fijos.
 //
 // Reglas del estilo, para que todo el programa las respete:
 //   1. Negro absoluto de fondo. La luz solo la emiten los datos.
@@ -77,7 +77,7 @@ constexpr Color RUNWAY_COL = rgb(226, 230, 214);
 constexpr Color STRUCTURE  = rgb(0, 112, 136);
 
 // Escala un color por un factor [0,1]. Se usa para la atenuacion por
-// distancia y para el sombreado, igual que en el Python.
+// distancia y para el sombreado.
 inline Color scale(Color c, double k) {
     auto f = [k](unsigned char v) -> unsigned char {
         double x = v * k;

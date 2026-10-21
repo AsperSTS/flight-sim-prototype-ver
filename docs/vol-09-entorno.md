@@ -269,7 +269,7 @@ def height_grid(self, north, east):
 ```
 
 Con 35×35 = 1 225 vértices por fotograma a 60 fps son 73 500 evaluaciones por
-segundo. En un bucle Python costaría más que toda la escena 3D; con numpy son
+segundo. En un bucle escalar costaría más que toda la escena 3D; por bloques son
 microsegundos. **Es la optimización más rentable de todo el proyecto.**
 
 ---

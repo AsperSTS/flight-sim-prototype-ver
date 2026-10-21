@@ -1,7 +1,7 @@
 #pragma once
 // Escenario: costa, bosque de pinos, volcan y cordillera.
 //
-// Traduccion de notocar/pygame/src/core/world.py. La geografia esta compuesta a mano
+// La geografia esta compuesta a mano
 // con primitivas, no sacada de un mapa: un escenario disenado se lee mejor
 // que uno realista, y aqui lo que importa es tener referencias visuales de
 // escala mientras se vuela.
@@ -73,8 +73,8 @@ public:
     // lecho marino (el panel marcaba mas AGL que altitud) y, peor, el avion
     // podia hundirse: en una prueba bajo hasta -90 m, noventa metros bajo la
     // superficie, y solo "choco" al tocar el fondo, reportado como un
-    // aterrizaje de panza. La intencion original, escrita en el Python, ya
-    // era "la del mar"; la implementacion no la cumplia.
+    // aterrizaje de panza. La intencion era que fuera la superficie del mar;
+    // la implementacion no la cumplia.
     double deck_height(double north, double east) const {
         if (on_runway(north, east)) return CARRIER_DECK;
         return std::max(height(north, east), SEA_LEVEL);

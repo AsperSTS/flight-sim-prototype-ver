@@ -145,10 +145,10 @@ $$e = \tfrac12 v^2 + g h$$
 
 ```
 10. Conservacion de energia (motor y aire apagados)
-  [OK] energia conservada mejor que 0.5%  ->  deriva max=0.0662 %
+  [OK] energia conservada mejor que 0.5%  ->  deriva max=0.0861 %
 ```
 
-**0,066 % en 30 segundos.** Ese número es el certificado de calidad del
+**0,086 % en 30 segundos.** Ese número es el certificado de calidad del
 integrador. Con Euler explícito y el mismo paso, la deriva sería de varios por
 ciento y siempre en el mismo sentido.
 
@@ -328,22 +328,23 @@ Superado ese límite, derrapa. Que es exactamente lo que pasa en la realidad.
 
 ## 5.10 Verificación: la batería de tests
 
-El simulador incluye [`tests/physics_tests.cpp`](../raylib/tests/physics_tests.cpp) con diez pruebas.
+El simulador incluye [`tests/physics_tests.cpp`](../raylib/tests/physics_tests.cpp) con once grupos de pruebas.
 No comprueban que el modelo sea el Su-57 real (imposible, no hay datos
 públicos); comprueban que **hace lo que la física obliga**:
 
 ```
-1.  Vuelo estabilizado            nz=1.001, L≈W
-2.  Viraje nivelado a 60°         n=2.01 vs 1/cos(60°)=2.01  ✓
-                                  R=6096 m vs v²/(g·tan φ)=6141 m  ✓
+1.  Vuelo estabilizado            nz=1.001, L=271 kN frente a W=273 kN
+2.  Viraje nivelado a 60°         n=2.01 vs 1/cos(60°)=2.01
+                                  R=6140 m vs v²/(g·tan φ)=6182 m
 3.  Entrada en pérdida            alfa supera el ángulo crítico, cae
-4.  Limitador de alfa             pico 26.1° < límite 28°
-5.  Limitador de G                pico 8.72 g < 9 g estructural
-6.  Aceleración transónica        M máx 1.82, aparece resistencia de onda
-7.  Reposo en pista               no se hunde, el tren aguanta el peso
-8.  Despegue completo             rota y sube
-9.  Robustez numérica             60 s de mandos aleatorios: sin NaN
-10. Conservación de energía       deriva 0.066 %
+4.  Limitador de alfa             pico 26.0° < límite 28°
+5.  Limitador de G                pico 8.75 g < 9 g estructural
+6.  Reposo en cubierta            no se hunde, el tren aguanta el peso
+7.  Conservación de energía       deriva 0.086 % en 30 s
+8.  Robustez numérica             mandos agresivos: sin NaN, |q| = 1
+9.  Prestaciones                  Mach 1.70 horizontal a 11 km; 13.5 kg/s
+10. Despegue desde la cubierta    rota a 140 kt y sube
+11. El agua es sólida             el avión se detiene en la superficie
 ```
 
 **El test 2 es el más valioso.** Compara el resultado de integrar las
@@ -354,7 +355,7 @@ rotaciones, el integrador y la ley de control están todos bien a la vez.
 Ejecútalos:
 
 ```bash
-python3 tests/smoke.py
+./compilar.sh pruebas
 ```
 
 ---

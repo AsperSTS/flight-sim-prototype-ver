@@ -1,7 +1,7 @@
 #pragma once
 // Malla alambrica del Su-57.
 //
-// Traduccion de notocar/pygame/src/vehicles/su57_mesh.py. Dimensiones reales:
+// Dimensiones reales:
 // 20,1 m de largo y 14,1 m de envergadura. El origen esta en el centro de
 // gravedad; el morro queda en x = +9,9 m.
 //

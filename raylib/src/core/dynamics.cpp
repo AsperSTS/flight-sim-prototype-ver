@@ -304,8 +304,8 @@ FlightDynamics::Deriv FlightDynamics::derivatives(const State& s,
     // NO basta con multiplicar componente a componente.
     const Vec3 Iw = dcm_mul(I, s.omega);
     const Vec3 rhs = M_total - cross3(s.omega, Iw);
-    // Se resuelve con Eigen (LU con pivoteo parcial), que es lo que hace
-    // numpy.linalg.solve por dentro: mismos digitos.
+    // Se resuelve con Eigen (LU con pivoteo parcial), el metodo estandar
+    // para sistemas densos de 3x3.
     Eigen::Matrix3d Ie;
     Ie << I[0][0], I[1][0], I[2][0],
           I[0][1], I[1][1], I[2][1],

@@ -81,8 +81,7 @@ if(MSVC) # If using the VS compiler...
 endif()
 
 target_include_directories("${CMAKE_PROJECT_NAME}" PUBLIC
-	"${CMAKE_CURRENT_SOURCE_DIR}/include/"
-	"${CMAKE_CURRENT_SOURCE_DIR}/src/")   # rutas de modulo, como los imports del Python
+	"${CMAKE_CURRENT_SOURCE_DIR}/src/")   # rutas de modulo: #include "core/..."
 
 # --- Dependencias de la migracion ------------------------------------------
 # GLM para vectores y cuaterniones, Eigen para resolver I*w_dot = M.

@@ -1,8 +1,6 @@
 #pragma once
 // Maquina de estados de la aplicacion: CARGA -> MENU -> (AJUSTES) -> VUELO.
 //
-// Traduccion de notocar/pygame/src/app/states.py.
-//
 // Cada estado sabe actualizarse y dibujarse, y nada mas. El bucle principal
 // solo pregunta cual esta activo. Anadir pantallas nuevas (seleccion de jet,
 // informe de mision, editor de escenario) es escribir una clase mas, sin

@@ -1,8 +1,6 @@
 #pragma once
 // Sistema de unidades para la presentacion.
 //
-// Traduccion de notocar/pygame/src/view/units.py.
-//
 // La fisica trabaja SIEMPRE en unidades del sistema internacional. Este
 // modulo solo traduce en el ultimo momento, al dibujar. Nunca al reves: si
 // una conversion se colara hacia dentro del modelo, apareceria un error

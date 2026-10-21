@@ -1,20 +1,9 @@
 #pragma once
 // Camara y dibujo de la escena.
 //
-// DIFERENCIA DELIBERADA CON EL PYTHON. El original implementa a mano la
-// proyeccion perspectiva, el recorte contra el plano cercano y el algoritmo
-// del pintor, porque pygame no tiene 3D. raylib SI lo tiene, con z-buffer
-// por hardware.
-//
-// Portar esa proyeccion linea a linea seria fiel al codigo pero infiel al
-// proposito: daria un render mas lento, en la CPU, y con los artefactos de
-// ordenacion que el z-buffer no tiene. El Volumen 11 de la documentacion
-// explica esa proyeccion precisamente como "lo que hay que hacer cuando no
-// tienes 3D".
-//
-// Lo que SI se conserva exactamente: la geometria, los colores, los cuatro
-// modos de camara, el suavizado de la persecucion, el campo de vision y el
-// comportamiento de la mirilla.
+// La proyeccion la hace la GPU: el z-buffer de raylib sustituye al algoritmo
+// del pintor. Se conservan la geometria, los colores, los cuatro modos de
+// camara, el suavizado de la persecucion, el campo de vision y la mirilla.
 //
 // --------------------------------------------------------------------------
 // CONVENIO DE COORDENADAS
@@ -96,9 +85,8 @@ public:
     void update(double dt, const Vec3& ac_pos, const Quat& ac_quat,
                 const Vec3& vel_ned);
 
-    // Sacudida por factor de carga y por presion dinamica. No esta en el
-    // Python: se anade porque en el original faltaba sensacion de G y de
-    // velocidad, y la camara es donde el piloto la sentiria.
+    // Sacudida por factor de carga y por presion dinamica: sin ella no hay
+    // sensacion de G ni de velocidad, y la camara es donde el piloto la sentiria.
     void set_shake(double nz, double qbar) { shake_nz_ = nz; shake_q_ = qbar; }
 
     // Campo de vision dinamico. Al acelerar, el encuadre se abre unos grados

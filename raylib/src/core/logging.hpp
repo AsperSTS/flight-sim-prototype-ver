@@ -2,17 +2,14 @@
 // Registrador binario de vuelo.
 //
 // Escribe un registro de tamano fijo por muestra, sin cabecera ni
-// separadores, de modo que Python lo lee de un tiron:
-//
-//     import numpy as np
-//     dt = np.dtype([('t','<f8'), ('pos_n','<f8'), ...])
-//     a = np.fromfile('vuelo.bin', dtype=dt)
+// separadores, de modo que cualquier lector que conozca el orden de los
+// campos lo carga de un tiron. El orden esta en FlightRecord, mas abajo.
 //
 // Por que binario y no CSV: a 240 Hz con 30 campos, una hora de vuelo son
 // 26 millones de numeros. En texto eso es ~600 MB y varios segundos de
 // parseo; en binario, 200 MB y una llamada a fromfile. Ademas el texto
-// pierde precision al formatear, y aqui la comparacion con Python necesita
-// los bits exactos.
+// pierde precision al formatear, y las comparaciones entre corridas
+// necesitan los bits exactos.
 
 #include <cstdint>
 #include <cstdio>
@@ -21,9 +18,9 @@
 
 namespace su57 {
 
-// Disposicion identica al dtype de numpy con que se lee (ejemplo arriba).
+// Disposicion plana: todos los campos son double y no hay relleno.
 // `pragma pack` quita el relleno que el compilador insertaria: sin el, el
-// tamano del registro en C++ y el de numpy no coinciden y todo se desalinea.
+// tamano del registro no coincidiria con el que espera un lector externo.
 #pragma pack(push, 1)
 struct FlightRecord {
     double t;                       // tiempo de simulacion [s]
@@ -46,8 +43,8 @@ struct FlightRecord {
 
 // 36 doubles + (flags, _pad) que ocupan otros 8 bytes = 37 palabras de 8.
 // Esta comprobacion ya ha servido una vez: la cuenta a mano decia 39 y el
-// compilador la corrigio antes de que un archivo mal alineado llegara al
-// script de Python, donde el sintoma habria sido "los datos se ven raros".
+// compilador la corrigio antes de que un archivo mal alineado llegara a un
+// lector externo, donde el sintoma habria sido "los datos se ven raros".
 static_assert(sizeof(FlightRecord) == 37 * 8,
               "FlightRecord debe medir 37 palabras de 8 bytes: si cambia, "
               "hay que actualizar el dtype de quien lea el registro");

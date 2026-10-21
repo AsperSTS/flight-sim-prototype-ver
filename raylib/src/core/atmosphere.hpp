@@ -1,7 +1,7 @@
 #pragma once
 // Atmosfera Estandar Internacional (ISA / U.S. Standard Atmosphere 1976).
 //
-// Traduccion literal de notocar/pygame/src/core/atmosphere.py. Modela como cambian
+// Modela como cambian
 // temperatura, presion, densidad y velocidad del sonido con la altitud. Es la
 // base de TODA la aerodinamica: sin densidad no hay sustentacion y sin
 // velocidad del sonido no hay numero de Mach.

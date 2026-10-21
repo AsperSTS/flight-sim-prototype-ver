@@ -101,7 +101,7 @@ se estabilice y compara contra las fórmulas:
   [OK] mantiene 60 gr de alabeo         -> alabeo=60.2 gr
   [OK] hay fuerza centripeta            -> Fc=461 kN
   [OK] n concuerda con 1/cos(alabeo)    -> nz=2.01  teorico=2.01
-  [OK] R concuerda con v^2/(g tan phi)  -> R=6096  teorico=6141
+  [OK] R concuerda con v^2/(g tan phi)  -> R=6140  teorico=6182
   [OK] viraje coordinado                -> beta=-0.00 gr
   [OK] altitud casi mantenida           -> vs=-1.9 m/s
 ```

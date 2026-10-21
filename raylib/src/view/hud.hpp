@@ -1,8 +1,7 @@
 #pragma once
 // HUD y panel lateral.
 //
-// Traduccion de notocar/pygame/src/view/hud.py, con la misma jerarquia visual y los
-// mismos simbolos.
+// Jerarquia visual y simbolos del panel.
 //
 // Los tres simbolos que importan:
 //   CRUZ FIJA        hacia donde APUNTA el morro

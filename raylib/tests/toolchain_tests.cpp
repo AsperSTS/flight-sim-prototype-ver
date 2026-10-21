@@ -72,8 +72,7 @@ int main() {
               -3100.0,      0.0, 202000.0;
         Eigen::Vector3d M(50000.0, -120000.0, 8000.0);
 
-        // LU con pivoteo parcial: es lo que hace numpy.linalg.solve por
-        // dentro, asi que da los mismos digitos.
+        // LU con pivoteo parcial, el metodo estandar para sistemas densos.
         const Eigen::Vector3d w = I.partialPivLu().solve(M);
         const double residual = (I * w - M).norm() / M.norm();
         char buf[128];

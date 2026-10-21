@@ -1,8 +1,8 @@
 # Volumen 15 — Terreno en GPU: muestreo, aliasing y profundidad
 
 > Este volumen trata tres problemas que sólo aparecen cuando el mundo se dibuja
-> de verdad, y que en la versión Python no existían porque no había mundo que
-> dibujar más allá del horizonte. Los tres son matemáticos, no artísticos: el
+> de verdad, y que no aparecen hasta que hay un mundo que dibujar más allá del
+> horizonte. Los tres son matemáticos, no artísticos: el
 > **teorema del muestreo**, la **precisión del buffer de profundidad** y la
 > **dispersión atmosférica**.
 >

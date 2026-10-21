@@ -110,7 +110,7 @@ std::array<SkyColor, 72> sky_column(const TimeOfDay& tod, double altitude) {
     //     cielo = transmitancia_solar  x  eficiencia_Rayleigh
     // Los dos factores tiran en sentidos opuestos y por eso el MISMO
     // calculo da el azul del mediodia y el rojo del ocaso. Aplicar Rayleigh
-    // a los dos factores (un error que tuvo el Python) atenua el azul dos
+    // a los dos factores atenua el azul dos
     // veces y deja un cielo casi negro a mediodia.
     const double sr = tr * RAYLEIGH_R;
     const double sg = tg * RAYLEIGH_G;

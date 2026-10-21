@@ -1,23 +1,16 @@
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
+# Compilacion
 build/
-dist/
-*.egg-info/
-.eggs/
-venv/
-.venv/
-env/
+*.o
+*.dSYM
+compile_commands.json
 
-# Herramientas
+# Caches
+__pycache__/
+*.pyc
+.cache/
 .pytest_cache/
 .mypy_cache/
-.ruff_cache/
-.coverage
-htmlcov/
+.ipynb_checkpoints/
 
 # Editores
 .vscode/
@@ -32,3 +25,5 @@ capturas/
 !docs/img/*.png
 grabaciones/
 *.log
+
+# El grafo de conocimiento se versiona a proposito (repositorio privado)

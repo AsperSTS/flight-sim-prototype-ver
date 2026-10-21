@@ -19,7 +19,7 @@ namespace {
 // colores: un proyector de cabina emite en un solo color, y la unica forma de
 // representar altura con un solo color es la luminancia.
 //
-// Devuelve el color ya convertido a fosforo, con la luminancia del original.
+// Devuelve el color ya convertido a fosforo, con su luminancia.
 Color to_phosphor(Color c, double gain) {
     // Luminancia perceptual: el ojo es mucho mas sensible al verde que al
     // azul, y usar la media aritmetica aplanaria el mar contra la montana.
