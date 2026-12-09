@@ -200,30 +200,30 @@ double Propulsion::update(double dt, double throttle, bool afterburner,
     // La forma exponencial es la solucion EXACTA del sistema de primer orden
     // para cualquier dt y es incondicionalmente estable; la version lineal
     // dt/tau diverge si dt > 2 tau. Cuesta lo mismo escribir la buena.
-    const double tau = CFG.spool_time;
+    const double tau = arcade_mode ? 0.45 : CFG.spool_time;
     spool += (throttle - spool) * (1.0 - std::exp(-dt / tau));
     const double ab_target = (afterburner && throttle > 0.9) ? 1.0 : 0.0;
-    ab_spool += (ab_target - ab_spool) * (1.0 - std::exp(-dt / 1.1));
+    const double ab_tau = arcade_mode ? 0.28 : 1.1;
+    ab_spool += (ab_target - ab_spool) * (1.0 - std::exp(-dt / ab_tau));
 
     // Lapso con altitud: el empuje escala casi con la densidad. El exponente
     // 0.85 (y no 1.0) recoge que la caida de temperatura mejora el ciclo.
     const double sigma = clampd(atm.rho / 1.225, 1e-4, 1.4);
-    const double alt_factor = std::pow(sigma, 0.85);
+    const double alt_factor = std::pow(sigma, arcade_mode ? 0.72 : 0.85);
 
     // Efecto ram: al volar rapido la propia velocidad comprime el aire en la
     // toma. A Mach 2 la toma comprime casi 8 veces antes del compresor, y por
     // eso hay MAS empuje a Mach 1.8 que parado.
     double ram = 1.0 + 0.44 * std::pow(mach, 1.55);
-    if (mach > 2.1) {
-        // Mas alla la toma se ahoga: el sistema de choques deja de funcionar
-        // y el empuje se derrumba. Es lo que limita a casi todos los cazas a
-        // Mach ~2.2, no la falta de empuje.
-        ram *= std::exp(-2.5 * (mach - 2.1));
+    const double mach_choke = arcade_mode ? 2.55 : 2.1;
+    if (mach > mach_choke) {
+        ram *= std::exp(-2.5 * (mach - mach_choke));
     }
 
-    const double mil = CFG.thrust_mil * alt_factor * ram;
+    const double thrust_scale = arcade_mode ? 1.45 : 1.0;
+    const double mil = CFG.thrust_mil * thrust_scale * alt_factor * ram;
     const double ab_extra =
-        (CFG.thrust_ab - CFG.thrust_mil) * std::pow(sigma, 0.75) * ram;
+        (CFG.thrust_ab - CFG.thrust_mil) * thrust_scale * std::pow(sigma, 0.75) * ram;
 
     int n_ok = 0;
     for (bool f : failed) if (!f) ++n_ok;
@@ -231,8 +231,9 @@ double Propulsion::update(double dt, double throttle, bool afterburner,
     const double per_engine = mil * (0.05 + 0.95 * core) + ab_extra * ab_spool;
     thrust = per_engine * static_cast<double>(n_ok);
 
-    // Consumo
-    const double sfc = CFG.tsfc_mil + (CFG.tsfc_ab - CFG.tsfc_mil) * ab_spool;
+    // Consumo (en Arcade dura ~5.5x mas para volar con AB sin preocuparse)
+    const double sfc = (CFG.tsfc_mil + (CFG.tsfc_ab - CFG.tsfc_mil) * ab_spool)
+                       * (arcade_mode ? 0.18 : 1.0);
     fuel_flow = thrust * sfc * (0.85 + 0.15 * mach);
 
     // Temperatura de gases: el indicador de salud del motor

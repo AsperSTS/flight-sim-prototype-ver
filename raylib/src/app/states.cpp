@@ -8,46 +8,17 @@
 #include <cstdio>
 
 #include "view/theme.hpp"
+#include "view/ui.hpp"
 #include "view/units.hpp"
 
 namespace su57 {
 namespace {
 
-void txt(int x, int y, const char* s, int size, Color c) {
-    DrawText(s, x, y, size, c);
-}
-void txt_center(int cx, int y, const char* s, int size, Color c) {
-    DrawText(s, cx - MeasureText(s, size) / 2, y, size, c);
-}
-void txt_right(int right, int y, const char* s, int size, Color c) {
-    DrawText(s, right - MeasureText(s, size), y, size, c);
-}
 std::string fmt(const char* f, double a) {
     char b[128]; std::snprintf(b, sizeof(b), f, a); return b;
 }
 std::string fmt2(const char* f, int a, int b_) {
     char b[128]; std::snprintf(b, sizeof(b), f, a, b_); return b;
-}
-
-// Regla horizontal, la separacion mas discreta del tema.
-void rule(int x0, int x1, int y, Color c) {
-    DrawRectangle(x0, y, x1 - x0, 1, c);
-}
-
-// Barra de segmentos discretos, como el vumetro de diodos del panel.
-void seg_bar(int x, int y, int w, double frac, Color col, int segments = 46,
-             int h = 8) {
-    // El hueco entre segmentos es lo que hace que la barra se LEA como
-    // diodos y no como una linea de color. Sin el, los rectangulos se tocan
-    // y el efecto se pierde.
-    constexpr int GAP = 2;
-    const double sw = (w - GAP * (segments - 1)) / static_cast<double>(segments);
-    const int lit = static_cast<int>(std::round(clampd(frac, 0.0, 1.0) * segments));
-    for (int i = 0; i < segments; ++i) {
-        const int px = x + static_cast<int>(i * (sw + GAP));
-        DrawRectangle(px, y, std::max(1, static_cast<int>(sw)), h,
-                      i < lit ? col : theme::PHOS_LOW);
-    }
 }
 
 // Indice del elemento mas proximo a `v` dentro de una tabla. Los ajustes
@@ -77,70 +48,189 @@ void LoadingScreen::update(double dt) {
     }
 }
 
+void LoadingScreen::run_all() {
+    while (done_ < tasks_.size()) {
+        tasks_[done_].fn();
+        ++done_;
+    }
+    finished_ = true;
+}
+
+namespace {
+// Fondo de las pantallas de aplicacion: gradiente casi negro, una rejilla
+// apenas visible y un halo frio. El negro plano se lee como un fallo de
+// video; el degradado da profundidad sin competir con el contenido.
+void screen_bg(int w, int h) {
+    const Color top = theme::rgb(9, 13, 18), bot = theme::rgb(3, 5, 8);
+    constexpr int BANDS = 32;
+    for (int i = 0; i < BANDS; ++i) {
+        const double t = BANDS > 1 ? i / static_cast<double>(BANDS - 1) : 0.0;
+        const Color c = theme::mix(top, bot, t);
+        DrawRectangle(0, i * h / BANDS, w, h / BANDS + 1, c);
+    }
+    DrawCircleGradient(static_cast<int>(w * 0.76f), static_cast<int>(h * 0.42f),
+                       static_cast<float>(h) * 0.62f,
+                       theme::with_alpha(theme::PHOS, 9), BLANK);
+    const Color g = theme::with_alpha(theme::BONE, 8);
+    for (int x = 0; x < w; x += 96) ui::vline(static_cast<float>(x), 0.0f,
+                                              static_cast<float>(h), g);
+    for (int y = 0; y < h; y += 96) ui::hline(0.0f, static_cast<float>(w),
+                                              static_cast<float>(y), g);
+}
+
+// Silueta del aparato vista desde arriba, en lineas. Es el unico dibujo
+// "tecnico" de la interfaz y sirve para llenar la pantalla de carga sin una
+// foto: un plano de tres cuartos, como la referencia.
+void jet_top_view(float cx, float cy, float length, Color c) {
+    // Mitad de estribor, de morro a tobera. x hacia delante, y hacia fuera.
+    static const float HALF[][2] = {
+        {11.8f, 0.00f}, {8.0f, 0.50f},  {5.2f, 0.85f},  {1.6f, 1.15f},
+        {2.2f, 2.10f},  {-2.6f, 6.90f}, {-3.4f, 7.00f}, {-2.3f, 2.80f},
+        {-4.6f, 1.80f}, {-5.6f, 4.70f}, {-8.0f, 4.70f}, {-7.2f, 1.90f},
+        {-8.4f, 1.20f}, {-8.6f, 0.45f}};
+    constexpr int N = sizeof(HALF) / sizeof(HALF[0]);
+    constexpr float SPAN_UNITS = 20.6f;
+    const float k = length / SPAN_UNITS;
+    std::vector<Vector2> pts;
+    pts.reserve(2 * N + 1);
+    for (int i = 0; i < N; ++i)
+        pts.push_back(Vector2{cx + HALF[i][0] * k, cy - HALF[i][1] * k});
+    for (int i = N - 1; i >= 0; --i)
+        pts.push_back(Vector2{cx + HALF[i][0] * k, cy + HALF[i][1] * k});
+    pts.push_back(pts.front());
+    DrawLineStrip(pts.data(), static_cast<int>(pts.size()), c);
+    DrawLineEx(Vector2{cx + 13.0f * k, cy}, Vector2{cx - 9.2f * k, cy}, 1.0f, c);
+    // Cabina: una elipse de lineas sobre el morro
+    const float ax = cx + 4.4f * k, ay = cy, rx = 1.6f * k, ry = 0.55f * k;
+    for (int i = 0; i < 24; ++i) {
+        const float a0 = 2.0f * PI * i / 24.0f, a1 = 2.0f * PI * (i + 1) / 24.0f;
+        DrawLineEx(Vector2{ax + rx * std::cos(a0), ay + ry * std::sin(a0)},
+                   Vector2{ax + rx * std::cos(a1), ay + ry * std::sin(a1)}, 1.0f,
+                   c);
+    }
+}
+}  // namespace
+
 void LoadingScreen::draw(int w, int h) const {
-    const int cx = w / 2, cy = h / 2;
-    // Isla central: el contenido se agrupa en un bloque con borde en vez de
-    // flotar suelto sobre el negro. Una pantalla de carga sin marco parece
-    // un error del programa, no una pantalla.
-    const int bw = 720, bh = 470;
-    const int bx = cx - bw / 2, by = cy - bh / 2;
-    DrawRectangle(bx, by, bw, bh, theme::INK);
-    DrawRectangleLines(bx, by, bw, bh, theme::PHOS_LOW);
-    DrawRectangle(bx, by, bw, 6, theme::PHOS);
+    screen_bg(w, h);
+    const float x0 = 56.0f, x1 = static_cast<float>(w) - 56.0f;
 
-    txt_center(cx, by + 42, "SUKHOI 57", 62, theme::PHOS);
-    txt_center(cx, by + 112, "SIMULADOR DE DINAMICA DE VUELO", 17,
-               theme::PHOS_MID);
-    rule(bx + 60, bx + bw - 60, by + 146, theme::PHOS_LOW);
+    // --- Plano del aparato, al fondo --------------------------------------
+    // Silueta de tres cuartos entre el centro y la derecha, muy tenue: da
+    // materia a la pantalla sin competir con los datos.
+    jet_top_view(static_cast<float>(w) * 0.58f, static_cast<float>(h) * 0.47f,
+                 static_cast<float>(h) * 0.56f,
+                 theme::with_alpha(theme::PHOS, 20));
+    ui::text(static_cast<float>(w) * 0.58f - ui::width("VISTA SUPERIOR", 10.0f, 2.0f) * 0.5f,
+             static_cast<float>(h) * 0.47f + static_cast<float>(h) * 0.36f,
+             "VISTA SUPERIOR", 10.0f, theme::with_alpha(theme::PHOS, 55),
+             2.0f, ui::Weight::SemiBold);
 
+    // --- Bloque de mision, arriba a la izquierda ---------------------------
+    const Rectangle head{x0, 40.0f, 640.0f, 96.0f};
+    ui::glass(head, 0.34f, 4.0f);
+    ui::brackets(head, 14.0f, theme::with_alpha(theme::PHOS, 100));
+    ui::text(x0 + 22.0f, 54.0f, "OPERACION: PRUEBA DE VUELO // SECTOR 04",
+             18.0f, theme::BONE, 1.6f, ui::Weight::SemiBold);
+    ui::hline(x0 + 22.0f, x0 + 618.0f, 80.0f, theme::HAIRLINE);
+    ui::text(x0 + 22.0f, 87.0f,
+             "SU-57 FELON   /   DINAMICA 6 GDL   /   FISICA 240 HZ   /   "
+             "MUNDO 256 KM",
+             11.0f, theme::STEEL_DIM, 1.2f);
+
+    // --- Progreso ----------------------------------------------------------
     const double frac = tasks_.empty()
                         ? 1.0
                         : static_cast<double>(done_) / tasks_.size();
-    seg_bar(bx + 60, by + 176, bw - 120, frac, theme::PHOS, 40, 12);
-    txt_center(cx, by + 198, fmt("%3.0f %%", frac * 100).c_str(), 26,
-               theme::BONE);
+    const float bar_y = static_cast<float>(h) - 118.0f;
 
-    // Lista de tareas, como el arranque de un sistema
-    int y = by + 246;
-    const std::size_t start = (done_ > 7) ? done_ - 7 : 0;
-    for (std::size_t i = start; i < tasks_.size() && i <= done_; ++i) {
-        const bool ok = i < done_;
-        txt(bx + 60, y, ok ? "[ OK ]" : "[ .. ]", 15,
-            ok ? theme::PHOS_DIM : theme::AMBER);
-        txt(bx + 128, y, tasks_[i].label.c_str(), 15,
-            ok ? theme::PHOS_DIM : theme::AMBER);
-        y += 21;
+    // Ultimas tareas: solo las que caben, de la mas vieja a la actual.
+    const int shown = 5;
+    const std::size_t last = tasks_.empty() ? 0 : done_;
+    const std::size_t first = (last > static_cast<std::size_t>(shown))
+                              ? last - shown : 0;
+    float ty = bar_y - 30.0f - 20.0f * static_cast<float>(last - first);
+    for (std::size_t i = first; i < last; ++i) {
+        const bool current = (i + 1 == done_) && !finished_;
+        const Color c = current ? theme::AMBER : theme::STEEL;
+        ui::text(x0, ty, current ? ">>" : "+", 10.5f, c, 1.2f,
+                 ui::Weight::SemiBold);
+        ui::text(x0 + 30.0f, ty, tasks_[i].label.c_str(), 10.5f, c, 0.8f);
+        ty += 20.0f;
     }
 
+    // Carril y relleno. El punto del extremo es el cursor de carga, no un
+    // adorno: marca exactamente hasta donde ha llegado el trabajo.
+    const Rectangle track{x0, bar_y, x1 - x0, 3.0f};
+    ui::bar(track, frac, theme::PHOS, theme::with_alpha(theme::PHOS_LOW, 170));
+    const float px = x0 + static_cast<float>(frac) * track.width;
+    DrawCircleV(Vector2{px, bar_y + 1.5f}, 4.0f, theme::BONE);
+
+    ui::text(x0, bar_y + 18.0f, "CARGANDO DATOS DE MISION", 12.0f,
+             theme::STEEL, 2.4f, ui::Weight::SemiBold);
+    ui::text_right(x1, bar_y + 8.0f, TextFormat("%3.0f %%", frac * 100.0),
+                   24.0f, theme::BONE, 1.0f, ui::Weight::Medium);
+
+    // --- Indicador radial, abajo a la derecha ------------------------------
+    const Vector2 rc{x1 - 52.0f, bar_y - 62.0f};
+    constexpr float rr = 32.0f;
+    DrawRing(rc, rr, rr + 2.0f, 0.0f, 360.0f, 48,
+             theme::with_alpha(theme::PHOS_LOW, 200));
+    DrawRing(rc, rr, rr + 2.0f, -90.0f,
+             -90.0f + 360.0f * static_cast<float>(frac), 48, theme::PHOS);
+    ui::text_center(rc.x, rc.y - 10.0f,
+                    TextFormat("%.0f", frac * 100.0), 17.0f, theme::BONE, 0.5f,
+                    ui::Weight::Medium);
+    ui::text_center(rc.x, rc.y + 12.0f, "%", 9.0f, theme::STEEL_DIM, 1.0f);
+
     if (finished_ && (static_cast<int>(GetTime() * 2.5) % 2) == 0)
-        txt_center(cx, by + bh - 44, "LISTO · PULSA UNA TECLA O HAZ CLIC", 20,
-                   theme::PHOS);
+        ui::text_center(static_cast<float>(w) * 0.5f,
+                        static_cast<float>(h) - 56.0f,
+                        "PULSA UNA TECLA O HAZ CLIC PARA CONTINUAR", 13.0f,
+                        theme::PHOS, 2.2f, ui::Weight::SemiBold);
 }
 
 // ==========================================================================
 namespace {
-constexpr int MENU_ITEMS = 3;
-const char* MENU_LABEL[MENU_ITEMS] = {"INICIO EN CUBIERTA", "INICIO EN EL AIRE",
-                                      "AJUSTES"};
+constexpr int MENU_ITEMS = 6;
+const char* MENU_LABEL[MENU_ITEMS] = {
+    "CONTINUAR VUELO", "CUBIERTA", "EN VUELO", "MULTIJUGADOR", "AJUSTES", "SALIR"};
 const char* MENU_HINT[MENU_ITEMS] = {
-    "Arranque en la cubierta del portaaviones. Motores al ralenti.",
-    "En vuelo a 2 600 m y 220 m/s, configuracion limpia.",
-    "Meteorologia, ayudas de pilotaje y opciones de visualizacion."};
+    "Retomar la ultima partida guardada o autoguardada.",
+    "Arranque en la cubierta del portaaviones.",
+    "En vuelo a 2 600 m y 220 m/s, limpio.",
+    "Servidores tacticos en linea (vista previa).",
+    "Meteorologia, mundo, mando, interfaz y audio.",
+    "Cerrar el simulador."};
 const char* MENU_DESC[MENU_ITEMS][2] = {
+    {"Restaura posicion exacta, altitud, combustible, armamento y hora",
+     "del ultimo guardado manual (F9 / Pausa) o autoguardado."},
     {"Motores al ralenti, tren fuera, flaps desplegados y freno de",
      "estacionamiento puesto. Para practicar el despegue."},
     {"Configuracion limpia y gas al 65 %. Para ir directo a la fisica",
      "sin gastar dos minutos en despegar."},
+    {"Navegador de servidores simulado. La red multijugador y los bots",
+     "IA estan planificados en PENDIENTES.md."},
     {"Todo se puede cambiar tambien en vuelo, sin volver aqui.",
-     "Los ajustes escriben directamente en el simulador."}};
+     "Los ajustes escriben directamente en el simulador."},
+    {"Se guardan los ajustes y se cierra la ventana.", ""}};
 }  // namespace
+
+void Menu::refresh_save() {
+    saved = peek_save();
+    if (saved.valid) {
+        if (sel == START_AIR) sel = CONTINUE_SAVE;
+    } else if (sel == CONTINUE_SAVE) {
+        sel = START_AIR;
+    }
+}
 
 void Menu::update(double dt) {
     t_ += dt;
     // El jet gira solo: una vuelta cada catorce segundos.
     const double yaw = 0.45 * t_;
-    const double pitch = -24.0 * D2R;
-    const double dist = 27.0;
+    const double pitch = -16.0 * D2R;
+    const double dist = 23.0;
     // Camara en coordenadas de raylib directamente: aqui no hay fisica, no
     // hace falta pasar por NED.
     cam_.position = Vector3{
@@ -149,7 +239,7 @@ void Menu::update(double dt) {
         static_cast<float>(dist * std::cos(pitch) * std::sin(yaw))};
     cam_.target = Vector3{0.0f, 0.0f, 0.0f};
     cam_.up = Vector3{0.0f, 1.0f, 0.0f};
-    cam_.fovy = 42.0f;
+    cam_.fovy = 34.0f;
     cam_.projection = CAMERA_PERSPECTIVE;
 }
 
@@ -158,28 +248,92 @@ void Menu::unload() {
 }
 
 // Rectangulo de una opcion. Igual al dibujar y al pulsar.
+Rectangle Menu::jet_pill_rect(int idx, int w, int h) const {
+    const float fx = static_cast<float>(w) - 360.0f - 56.0f;
+    const float fy = 46.0f;
+    const float pw = 176.0f;
+    return Rectangle{idx == 1 ? (fx + pw + 8.0f) : fx, fy, pw, 32.0f};
+}
+
+Rectangle Menu::mode_pill_rect(bool arcade, int w, int h) const {
+    const float x = static_cast<float>(std::max(56, w / 22));
+    const float top = std::max(114.0f, static_cast<float>(h) * 0.5f - 208.0f);
+    const float pw = 190.0f;
+    return Rectangle{arcade ? (x + pw + 8.0f) : x, top, pw, 32.0f};
+}
+
 Rectangle Menu::item_rect(int i, int w, int h) const {
-    const int bw = 560, bh = 62;
-    return Rectangle{static_cast<float>(w / 2 - bw / 2),
-                     static_cast<float>(h / 2 - 96 + i * (bh + 14)),
-                     static_cast<float>(bw), static_cast<float>(bh)};
+    const float bw = 388.0f, bh = 46.0f;
+    const float x = static_cast<float>(std::max(56, w / 22));
+    const float top = std::max(158.0f, static_cast<float>(h) * 0.5f - 164.0f);
+    return Rectangle{x, top + static_cast<float>(i) * bh, bw, bh};
 }
 
 void Menu::handle_keys() {
-    if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W))
-        sel = wrap(sel - 1, MENU_ITEMS);
-    if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S))
-        sel = wrap(sel + 1, MENU_ITEMS);
+    const bool gp = IsGamepadAvailable(0);
+    auto step_sel = [&](int dir) {
+        sel = wrap(sel + dir, MENU_ITEMS);
+        if (!saved.valid && sel == CONTINUE_SAVE) sel = wrap(sel + dir, MENU_ITEMS);
+    };
+    if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)
+        || (gp && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_UP)))
+        step_sel(-1);
+    if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)
+        || (gp && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_DOWN)))
+        step_sel(1);
+    // Selector Realista / Arcade con IZQ/DER, A/D, TAB o LB/RB del mando
+    if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A)
+        || (gp && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_TRIGGER_1))) {
+        if (arcade_mode) { arcade_mode = false; mode_changed = true; }
+    }
+    if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D)
+        || (gp && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_TRIGGER_1))) {
+        if (!arcade_mode) { arcade_mode = true; mode_changed = true; }
+    }
+    if (IsKeyPressed(KEY_TAB)) {
+        arcade_mode = !arcade_mode;
+        mode_changed = true;
+    }
+    if (IsKeyPressed(KEY_Q)) {
+        if (aircraft != 0) { aircraft = 0; aircraft_changed = true; }
+    }
+    if (IsKeyPressed(KEY_E)) {
+        if (aircraft != 1) { aircraft = 1; aircraft_changed = true; }
+    }
     if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)
-        || IsKeyPressed(KEY_SPACE))
-        action = static_cast<Action>(sel);
+        || IsKeyPressed(KEY_SPACE)
+        || (gp && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_DOWN))) {
+        if (sel != CONTINUE_SAVE || saved.valid)
+            action = static_cast<Action>(sel);
+    }
     for (int k = 0; k < MENU_ITEMS; ++k)
-        if (IsKeyPressed(KEY_ONE + k)) { sel = k; action = static_cast<Action>(k); }
+        if (IsKeyPressed(KEY_ONE + k) && (k != CONTINUE_SAVE || saved.valid)) {
+            sel = k; action = static_cast<Action>(k);
+        }
 
-    // Raton: el foco sigue al puntero y el clic entra.
+    // Raton: selector de modo + lista de opciones
     const Vector2 m = GetMousePosition();
     const int w = GetScreenWidth(), h = GetScreenHeight();
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        if (CheckCollisionPointRec(m, mode_pill_rect(false, w, h))) {
+            if (arcade_mode) { arcade_mode = false; mode_changed = true; }
+            return;
+        }
+        if (CheckCollisionPointRec(m, mode_pill_rect(true, w, h))) {
+            if (!arcade_mode) { arcade_mode = true; mode_changed = true; }
+            return;
+        }
+        if (CheckCollisionPointRec(m, jet_pill_rect(0, w, h))) {
+            if (aircraft != 0) { aircraft = 0; aircraft_changed = true; }
+            return;
+        }
+        if (CheckCollisionPointRec(m, jet_pill_rect(1, w, h))) {
+            if (aircraft != 1) { aircraft = 1; aircraft_changed = true; }
+            return;
+        }
+    }
     for (int i = 0; i < MENU_ITEMS; ++i) {
+        if (i == CONTINUE_SAVE && !saved.valid) continue;
         if (!CheckCollisionPointRec(m, item_rect(i, w, h))) continue;
         sel = i;
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
@@ -188,129 +342,170 @@ void Menu::handle_keys() {
     }
 }
 
-void Menu::draw(const WireMesh& jet, int w, int h) {
-    const int cx = w / 2;
-
+void Menu::draw(const WireMesh& jet, Su57Model& model, int w, int h) {
+    screen_bg(w, h);
     const Vector2 mouse = GetMousePosition();
 
-    // --- Cabecera ---------------------------------------------------------
-    DrawRectangle(0, 0, w, 6, theme::PHOS);
-    txt_center(cx, 54, "SUKHOI 57", 72, theme::PHOS);
-    txt_center(cx, 132, "Su-57 FELON  ·  CAZA DE QUINTA GENERACION", 20,
-               theme::BONE);
-    txt_center(cx, 162, "SIMULADOR DE DINAMICA DE VUELO", 15, theme::PHOS_MID);
+    // --- Jet, a la derecha ------------------------------------------------
+    // En su propia textura con fondo transparente: asi flota sobre el
+    // degradado en vez de quedar dentro de un rectangulo negro.
+    const float dest_x = static_cast<float>(w) * 0.40f;
+    const float dest_w = static_cast<float>(w) - dest_x;
+    const int rw = std::max(320, std::min(820, static_cast<int>(dest_w)));
+    const int rh = std::max(240, std::min(
+        h, static_cast<int>(rw * static_cast<float>(h) / std::max(dest_w, 1.0f))));
+    if (!has_tex_ || tex_.texture.width != rw || tex_.texture.height != rh) {
+        if (has_tex_) UnloadRenderTexture(tex_);
+        tex_ = LoadRenderTexture(rw, rh);
+        has_tex_ = true;
+    }
+    BeginTextureMode(tex_);
+    ClearBackground(BLANK);
+    BeginMode3D(cam_);
+    // BeginMode3D calcula la relacion de aspecto con el tamano de la
+    // VENTANA, que aqui no es el del destino, y su plano lejano son 1 000 m.
+    rlSetMatrixProjection(MatrixPerspective(
+        cam_.fovy * DEG2RAD, static_cast<double>(rw) / rh, 0.5, 500.0));
+    if (model.ensure_loaded()) {
+        Su57Pose demo{};
+        demo.elevator    = 0.25 * std::sin(t_ * 0.9);
+        demo.aileron     = 0.30 * std::sin(t_ * 0.6);
+        demo.rudder      = 0.25 * std::cos(t_ * 0.7);
+        demo.tvc_pitch   = 0.14 * std::sin(t_ * 0.9);
+        demo.throttle    = 0.95;
+        demo.afterburner = 0.45 + 0.25 * std::sin(t_ * 1.5);
+        demo.gear        = 0.0;
+        demo.time        = t_;
+        TimeOfDay showcase_tod(14.0);
+        model.draw_exterior(demo, cam_, showcase_tod, 200.0f, 500.0f);
+    } else {
+        draw_wire_mesh(jet, Vec3{0.0, 0.0, 0.0}, Quat{});
+    }
+    EndMode3D();
+    EndTextureMode();
+    DrawTexturePro(tex_.texture,
+                   Rectangle{0.0f, 0.0f, static_cast<float>(rw),
+                             -static_cast<float>(rh)},
+                   Rectangle{dest_x, 0.0f, dest_w, static_cast<float>(h)},
+                   Vector2{0.0f, 0.0f}, 0.0f, WHITE);
+
+    // --- Encabezado + selector de aeronave (Su-57 Felon / F-22 Raptor) ----
+    const bool is_f22 = (aircraft == 1);
+    const float mx = static_cast<float>(std::max(56, w / 22));
+    const char* jet_main = is_f22 ? "F-22" : "SU-57";
+    const char* jet_sub  = is_f22 ? "RAPTOR" : "FELON";
+    ui::text(mx, 46.0f, jet_main, 31.0f, theme::BONE, 3.4f,
+             ui::Weight::SemiBold);
+    ui::text(mx + ui::width(jet_main, 31.0f, 3.4f, ui::Weight::SemiBold) + 11.0f,
+             58.0f, jet_sub, 12.0f, is_f22 ? theme::CYAN_ : theme::PHOS_MID, 3.2f,
+             ui::Weight::SemiBold);
+    ui::text(mx, 86.0f, "SIMULADOR DE DINAMICA DE VUELO", 10.5f, theme::STEEL,
+             2.6f);
+
+    // Selector de caza arriba a la derecha (clic o teclas Q / E)
+    for (int j = 0; j < 2; ++j) {
+        const Rectangle jr = jet_pill_rect(j, w, h);
+        const bool active = (aircraft == j);
+        const bool hover = CheckCollisionPointRec(mouse, jr);
+        ui::glass(jr, active ? 0.75f : (hover ? 0.45f : 0.25f), 4.0f);
+        const Color jc = (j == 1) ? theme::CYAN_ : theme::PHOS;
+        ui::outline(jr, active ? jc : theme::HAIRLINE, 4.0f);
+        ui::text_center(jr.x + jr.width * 0.5f, jr.y + 9.0f,
+                        j == 1 ? "F-22 RAPTOR [E]" : "SU-57 FELON [Q]",
+                        10.5f, active ? jc : theme::STEEL, 1.3f,
+                        active ? ui::Weight::SemiBold : ui::Weight::Regular);
+    }
+
+    // --- Selector de modo de vuelo (Realista vs Arcade) -------------------
+    for (int m_idx = 0; m_idx < 2; ++m_idx) {
+        const bool is_arc = (m_idx == 1);
+        const Rectangle pr = mode_pill_rect(is_arc, w, h);
+        const bool active = (arcade_mode == is_arc);
+        const bool hover = CheckCollisionPointRec(mouse, pr);
+        ui::glass(pr, active ? 0.72f : (hover ? 0.42f : 0.24f), 4.0f);
+        const Color ac = is_arc ? theme::AMBER : theme::PHOS;
+        ui::outline(pr, active ? ac : theme::HAIRLINE, 4.0f);
+        ui::text_center(pr.x + pr.width * 0.5f, pr.y + 9.0f,
+                        is_arc ? "MODO ARCADE" : "SIMULACION",
+                        10.5f, active ? ac : theme::STEEL, 1.3f,
+                        active ? ui::Weight::SemiBold : ui::Weight::Regular);
+    }
 
     // --- Opciones ---------------------------------------------------------
-    // Islas grandes, con numero, titulo y una linea de que hace cada una.
-    // El estado activo invierte el bloque entero: es el contraste maximo que
-    // permite el tema, y no depende de distinguir dos verdes parecidos.
+    // Lista vertical pegada al borde izquierdo, como la referencia: el peso
+    // visual esta en la palabra activa, no en cuatro cajas compitiendo.
     for (int i = 0; i < MENU_ITEMS; ++i) {
         const Rectangle r = item_rect(i, w, h);
-        const bool act = (i == sel);
-        const bool hover = CheckCollisionPointRec(mouse, r);
-        if (act) {
-            DrawRectangleRec(r, theme::PHOS);
-            DrawRectangle(static_cast<int>(r.x) + 5, static_cast<int>(r.y) + 5,
-                          6, static_cast<int>(r.height) - 10, theme::VOID_);
-        } else {
-            DrawRectangleRec(r, hover ? theme::INK_HI : theme::INK);
-            DrawRectangleLinesEx(r, hover ? 2.0f : 1.0f,
-                                 hover ? theme::PHOS_MID : theme::PHOS_LOW);
+        const bool disabled = (i == CONTINUE_SAVE && !saved.valid);
+        const bool act = (i == sel) && !disabled;
+        const bool hover = !disabled && CheckCollisionPointRec(mouse, r);
+        if (act || hover) {
+            ui::glass(r, act ? 0.55f : 0.30f, 3.0f);
+            DrawRectangle(static_cast<int>(r.x), static_cast<int>(r.y) + 4, 2,
+                          static_cast<int>(r.height) - 8,
+                          act ? theme::AMBER : theme::with_alpha(theme::AMBER, 90));
         }
-        const Color cl = act ? theme::VOID_
-                             : (hover ? theme::BONE : theme::STEEL);
-        const Color cd = act ? theme::rgb(0, 62, 27) : theme::STEEL_DIM;
-        txt(static_cast<int>(r.x) + 24, static_cast<int>(r.y) + 12,
-            TextFormat("%d", i + 1), 18, cd);
-        txt(static_cast<int>(r.x) + 56, static_cast<int>(r.y) + 8,
-            MENU_LABEL[i], 27, cl);
-        txt(static_cast<int>(r.x) + 56, static_cast<int>(r.y) + 40,
-            MENU_HINT[i], 13, cd);
+        const Color cl = disabled ? theme::STEEL_DIM
+                       : (act ? (i == CONTINUE_SAVE ? theme::PHOS : theme::BONE)
+                              : (hover ? theme::BONE : theme::STEEL));
+        ui::text(r.x + 18.0f, r.y + 5.0f, MENU_LABEL[i], 21.0f, cl, 1.8f,
+                 act ? ui::Weight::SemiBold : ui::Weight::Regular);
+        std::string hint_str = MENU_HINT[i];
+        if (i == CONTINUE_SAVE) {
+            hint_str = saved.valid
+                ? std::string(TextFormat("Alt %.0f m / %.0f km/h (M %.2f) / N%.0f E%.0f km",
+                                         saved.altitude_m, saved.tas_kmh, saved.mach,
+                                         saved.north_km, saved.east_km))
+                : "Sin partida guardada todavia.";
+        }
+        ui::text(r.x + 18.0f, r.y + 29.0f, hint_str.c_str(), 9.0f,
+                 act ? theme::STEEL : theme::STEEL_DIM, 0.8f);
+        ui::hline(r.x, r.x + r.width, r.y + r.height, theme::HAIRLINE);
     }
 
     // --- Descripcion de la opcion activa ----------------------------------
     const Rectangle last = item_rect(MENU_ITEMS - 1, w, h);
-    int y = static_cast<int>(last.y + last.height) + 30;
-    const int dw = 560, dx = cx - dw / 2;
-    rule(dx, dx + dw, y, theme::PHOS_LOW);
-    y += 14;
+    float y = last.y + last.height + 26.0f;
+    ui::hline(mx, mx + 372.0f, y, theme::HAIRLINE);
+    y += 14.0f;
     for (int k = 0; k < 2; ++k) {
-        txt(dx, y, MENU_DESC[sel][k], 15, theme::PHOS_DIM);
-        y += 20;
+        if (!MENU_DESC[sel][k][0]) continue;
+        ui::text(mx, y, MENU_DESC[sel][k], 11.0f, theme::STEEL, 0.6f);
+        y += 17.0f;
     }
 
-    // --- Ficha del jet, en su propia isla a la izquierda ------------------
-    const int fw = 430, fx = 60, fy = h / 2 - 130;
-    if (fx + fw < cx - 300) {
-        DrawRectangle(fx, fy, fw, 260, theme::INK);
-        DrawRectangleLines(fx, fy, fw, 260, theme::PHOS_LOW);
-        DrawRectangle(fx, fy, fw, 26, theme::PHOS);
-        txt(fx + 12, fy + 5, "FICHA DEL APARATO", 15, theme::VOID_);
-        int fyy = fy + 40;
-        struct Spec { const char* k; std::string v; };
-        const Spec specs[6] = {
-            {"MASA EN VACIO", fmt("%.0f kg", CFG.empty_mass)},
-            {"COMBUSTIBLE", fmt("%.0f kg", CFG.fuel_capacity)},
-            {"SUPERFICIE ALAR", fmt("%.1f m2", CFG.wing_area)},
-            {"ENVERGADURA", fmt("%.2f m", CFG.span)},
-            {"EMPUJE CON P.C.",
-             fmt("%.0f kN", CFG.thrust_ab * CFG.engines / 1000.0)},
-            {"LIMITE ESTRUCTURAL", std::string("+9 / -3 g")}};
-        for (const Spec& s : specs) {
-            txt(fx + 14, fyy, s.k, 14, theme::STEEL);
-            txt_right(fx + fw - 14, fyy - 1, s.v.c_str(), 16, theme::CYAN_);
-            fyy += 22;
-        }
-        fyy += 8;
-        static const char* NOTES[3] = {
-            "ESTABILIDAD RELAJADA · INESTABLE SIN COMPUTADORA",
-            "EMPUJE VECTORIAL 3D · MANIOBRA POST-PERDIDA",
-            "LIMITADOR DE ALFA DE TRES POSICIONES"};
-        for (const char* n : NOTES) {
-            txt(fx + 14, fyy, TextFormat("· %s", n), 11, theme::PHOS_DIM);
-            fyy += 15;
-        }
-    }
-
-    // --- Jet girando, a la derecha ---------------------------------------
-    const int pw = 430, ph = 330;
-    const int px = w - pw - 60, py = h / 2 - 130;
-    if (pw >= 200 && px >= 60) {
-        if (!has_tex_ || tex_.texture.width != pw || tex_.texture.height != ph) {
-            if (has_tex_) UnloadRenderTexture(tex_);
-            tex_ = LoadRenderTexture(pw, ph);
-            has_tex_ = true;
-        }
-        BeginTextureMode(tex_);
-        ClearBackground(theme::VOID_);
-        BeginMode3D(cam_);
-        // BeginMode3D calcula la relacion de aspecto con el tamano de la
-        // VENTANA, que aqui no es el del destino. Y su plano lejano son
-        // 1 000 m. Se reescribe con las dos cosas correctas.
-        rlSetMatrixProjection(MatrixPerspective(
-            cam_.fovy * DEG2RAD, static_cast<double>(pw) / ph, 0.5, 500.0));
-        draw_wire_mesh(jet, Vec3{0.0, 0.0, 0.0}, Quat{});
-        EndMode3D();
-        EndTextureMode();
-        // Altura negativa en el origen: las texturas de render salen con el
-        // eje vertical invertido respecto a la pantalla.
-        DrawTextureRec(tex_.texture,
-                       Rectangle{0.0f, 0.0f, static_cast<float>(pw),
-                                 -static_cast<float>(ph)},
-                       Vector2{static_cast<float>(px), static_cast<float>(py)},
-                       WHITE);
-        DrawRectangleLines(px, py, pw, ph, theme::PHOS_LOW);
-        DrawRectangle(px, py, pw, 26, theme::PHOS);
-        txt(px + 12, py + 5, "VISTA GENERAL", 15, theme::VOID_);
+    // --- Ficha compacta, abajo a la derecha -------------------------------
+    const float fw = 360.0f;
+    const float fx = static_cast<float>(w) - fw - 56.0f;
+    const float fy = static_cast<float>(h) - 208.0f;
+    ui::glass(Rectangle{fx, fy, fw, 152.0f}, 0.34f, 4.0f);
+    ui::text(fx + 18.0f, fy + 13.0f, "FICHA DEL APARATO", 9.0f, theme::PHOS_MID,
+             2.2f, ui::Weight::SemiBold);
+    ui::hline(fx + 18.0f, fx + fw - 18.0f, fy + 31.0f, theme::HAIRLINE);
+    struct Spec { const char* k; std::string v; };
+    const Spec specs[4] = {
+        {"MASA EN VACIO", is_f22 ? std::string("19700 kg") : fmt("%.0f kg", CFG.empty_mass)},
+        {"EMPUJE CON P.C.", is_f22 ? std::string("312 kN (2D)") : fmt("%.0f kN (3D)", CFG.thrust_ab * CFG.engines / 1000.0)},
+        {"ENVERGADURA", is_f22 ? std::string("13.6 m") : fmt("%.1f m", CFG.span)},
+        {"LIMITE ESTRUCTURAL", std::string("+9 / -3 g")}};
+    float sy = fy + 42.0f;
+    for (const Spec& s : specs) {
+        ui::text(fx + 18.0f, sy + 1.0f, s.k, 9.5f, theme::STEEL, 1.2f);
+        ui::text_right(fx + fw - 18.0f, sy - 2.0f, s.v.c_str(), 12.5f,
+                       theme::PHOS, 0.6f, ui::Weight::Medium);
+        sy += 25.0f;
     }
 
     // --- Pie --------------------------------------------------------------
-    DrawRectangle(0, h - 48, w, 48, theme::INK);
-    rule(0, w, h - 48, theme::PHOS_LOW);
-    txt_center(cx, h - 32,
-               "FLECHAS / W S  MOVER   ·   RATON  SENALAR Y HACER CLIC   ·   "
-               "ENTRAR  SELECCIONAR   ·   ESC  SALIR",
-               14, theme::STEEL);
+    ui::hline(mx, static_cast<float>(w) - 56.0f,
+              static_cast<float>(h) - 52.0f, theme::HAIRLINE);
+    ui::text(mx, static_cast<float>(h) - 38.0f,
+             "FLECHAS / W S  MOVER      IZQ/DER / LB RB  MODO REALISTA/ARCADE      ENTRAR / A  ELEGIR",
+             9.5f, theme::STEEL, 1.4f);
+    ui::text_right(static_cast<float>(w) - 56.0f,
+                   static_cast<float>(h) - 38.0f,
+                   "v0.7   /   CABINA SU-57   /   240 HZ", 9.5f,
+                   theme::STEEL, 1.6f);
 }
 
 // ==========================================================================
@@ -322,22 +517,35 @@ void apply_config(const Config& c, Simulator& sim) {
     sim.terrain_mesh.shading = c.shading;
     sim.terrain_mesh.haze = c.haze;
     sim.terrain_mesh.ambient_occlusion = c.ambient_occlusion;
+    sim.ibl_reflections = c.ibl_reflections;
+    sim.flight_fx = c.flight_fx;
+    sim.gamepad_enabled = c.gamepad_enabled;
+    sim.gamepad_invert_pitch = c.gamepad_invert_pitch;
+    sim.gamepad_sensitivity = c.gamepad_sensitivity;
+    sim.gamepad_deadzone = c.gamepad_deadzone;
     sim.terrain_mesh.color_levels = c.texture_bits;
-    sim.forest.enabled = c.forest;
+    sim.terrain_mesh.forest = c.forest;
     sim.fx.clouds.enabled = c.clouds;
 
     sim.units = ALL_UNITS[((c.units % 3) + 3) % 3];
     sim.env.set_weather(c.weather);
     sim.tod.hour = c.hour;
     sim.dyn.g_tolerance = c.g_tolerance;
+    sim.set_arcade_mode(c.arcade_mode);
+    sim.model_su57.set_aircraft(c.aircraft);
 
-    sim.panel_overlay = c.panel_overlay;
+    sim.hud.show_panel = c.hud_panel;
     sim.panel_alpha = c.panel_alpha;
     sim.hud.font_scale = c.font_scale;
     sim.show_radar = c.show_radar;
     sim.show_forces = c.show_forces;
     sim.show_trail = c.show_trail;
     sim.cam.fov_effect = c.fov_effect;
+    sim.sound.master = c.volume_master;
+    sim.sound.engine_volume = c.volume_engine;
+    sim.sound.voice_volume = c.volume_voice;
+    sim.sound.muted = c.muted;
+    sim.sound.set_voice_language(c.voice_language);
 }
 
 // ==========================================================================
@@ -418,7 +626,7 @@ void Settings::build() {
                 TerrainMesh::LEVELS_MAX));
             w();
         },
-        "Cada paso DUPLICA el alcance sin costar mas triangulos."});
+        "Cada paso duplica la distancia de carga. El quadtree reparte el detalle."});
 
     rows_.push_back({
         "DETALLE CERCANO",
@@ -428,42 +636,37 @@ void Settings::build() {
             c.terrain_cell = T[wrap(nearest(T, c.terrain_cell) + d, 5)];
             w();
         },
-        "Triangulos mas pequenos cerca. Cuesta alcance, no rendimiento."});
-
-    rows_.push_back({
-        "PROFUNDIDAD DE TEXTURA",
-        [&c] { return fmt("%.0f niveles de color", c.texture_bits); },
-        [&c, w](int d) {
-            static const double T[4] = {16, 32, 64, 256};
-            c.texture_bits = static_cast<int>(
-                T[wrap(nearest(T, c.texture_bits) + d, 4)]);
-            w();
-        },
-        "Cuantiza el color del terreno. Menos niveles = aspecto mas duro."});
-
-    rows_.push_back({
-        "OCLUSION AMBIENTAL",
-        [&c] { return std::string(c.ambient_occlusion ? "ACTIVA" : "SIN OCLUSION"); },
-        [&c, w](int) { c.ambient_occlusion = !c.ambient_occlusion; w(); },
-        "Oscurece valles y grietas: el relieve deja de verse plano."});
+        "Nodo mas pequeno del arbol: mas detalle cerca, mas nodos que generar."});
 
     rows_.push_back({
         "VEGETACION",
         [&c] { return std::string(c.forest ? "PINOS" : "SIN ARBOLES"); },
         [&c, w](int) { c.forest = !c.forest; w(); },
-        "Bosque procedural: se genera a partir de la posicion, no se guarda."});
-
-    rows_.push_back({
-        "TEXTURA PROCEDURAL",
-        [&c] { return std::string(c.texture ? "ACTIVA" : "COLOR PLANO"); },
-        [&c, w](int) { c.texture = !c.texture; w(); },
-        "Color por altura, pendiente, ruido y orientacion."});
+        "Vegetacion procedural: arboles, arbustos y cesped por bioma."});
 
     rows_.push_back({
         "SOMBREADO",
         [&c] { return std::string(c.shading ? "ACTIVO" : "PLANO"); },
         [&c, w](int) { c.shading = !c.shading; w(); },
-        "Luz difusa del sol y oclusion ambiental por cara."});
+        "Luz difusa del sol sobre el relieve."});
+
+    rows_.push_back({
+        "OCLUSION AMBIENTAL",
+        [&c] { return std::string(c.ambient_occlusion ? "ACTIVA" : "APAGADA"); },
+        [&c, w](int) { c.ambient_occlusion = !c.ambient_occlusion; w(); },
+        "Sombras suaves en valles, grietas, bajos del caza y cabina."});
+
+    rows_.push_back({
+        "REFLEJOS IBL",
+        [&c] { return std::string(c.ibl_reflections ? "ACTIVOS" : "APAGADOS"); },
+        [&c, w](int) { c.ibl_reflections = !c.ibl_reflections; w(); },
+        "Reflejo del cielo sobre la cupula dorada ITO y el titanio."});
+
+    rows_.push_back({
+        "EFECTOS DE VUELO",
+        [&c] { return std::string(c.flight_fx ? "ACTIVOS" : "APAGADOS"); },
+        [&c, w](int) { c.flight_fx = !c.flight_fx; w(); },
+        "Estelas de vortice en altos G y cono de vapor transonico Mach 1."});
 
     rows_.push_back({
         "BRUMA DE DISTANCIA",
@@ -500,13 +703,58 @@ void Settings::build() {
         },
         "El sol se calcula con astronomia real: latitud, fecha y hora."});
 
+    groups_.push_back({"MANDO", static_cast<int>(rows_.size()), 0});
+    rows_.push_back({
+        "DISPOSITIVO DETECTADO",
+        [] {
+            for (int i = 0; i < 4; ++i)
+                if (IsGamepadAvailable(i)) {
+                    const char* nm = GetGamepadName(i);
+                    return std::string(nm && nm[0] ? nm : "GAMEPAD CONECTADO");
+                }
+            return std::string("NO CONECTADO");
+        },
+        [](int) {},
+        "Mando Xbox / GameSir G7 HE: Stick izq alabeo/cabeceo, RT gas/AB, LT freno, LB/RB timon, A canon, X misil, Y camara, B AB."});
+
+    rows_.push_back({
+        "USAR MANDO",
+        [&c] { return std::string(c.gamepad_enabled ? "ACTIVO" : "APAGADO"); },
+        [&c, w](int) { c.gamepad_enabled = !c.gamepad_enabled; w(); },
+        "Activa el control analogico por gamepad (Hall Effect compatible)."});
+
+    rows_.push_back({
+        "INVERTIR CABECEO",
+        [&c] { return std::string(c.gamepad_invert_pitch ? "SI (AVION)" : "NO (ARCADE)"); },
+        [&c, w](int) { c.gamepad_invert_pitch = !c.gamepad_invert_pitch; w(); },
+        "En un avion real, tirar del stick hacia atras sube el morro."});
+
+    rows_.push_back({
+        "SENSIBILIDAD MANDO",
+        [&c] { return fmt("%.2f x", c.gamepad_sensitivity); },
+        [&c, w](int d) {
+            static const double T[7] = {0.5, 0.7, 0.85, 1.0, 1.2, 1.4, 1.6};
+            c.gamepad_sensitivity = T[wrap(nearest(T, c.gamepad_sensitivity) + d, 7)];
+            w();
+        },
+        "Ganancia de los sticks analogicos con curva exponencial suave."});
+
+    rows_.push_back({
+        "ZONA MUERTA (HALL)",
+        [&c] { return fmt("%.0f %%", c.gamepad_deadzone * 100.0); },
+        [&c, w](int d) {
+            static const double T[6] = {0.02, 0.04, 0.06, 0.08, 0.12, 0.16};
+            c.gamepad_deadzone = T[wrap(nearest(T, c.gamepad_deadzone) + d, 6)];
+            w();
+        },
+        "6% recomendado para sticks Hall Effect (GameSir G7 HE). Sube si hay deriva."});
+
     groups_.push_back({"INTERFAZ", static_cast<int>(rows_.size()), 0});
     rows_.push_back({
-        "PANEL DE DATOS",
-        [&c] { return std::string(c.panel_overlay ? "SUPERPUESTO"
-                                                  : "PARTE LA VISTA"); },
-        [&c, w](int) { c.panel_overlay = !c.panel_overlay; w(); },
-        "Superpuesto deja el simulador a pantalla completa detras."});
+        "PANEL LATERAL",
+        [&c] { return std::string(c.hud_panel ? "VISIBLE" : "OCULTO"); },
+        [&c, w](int) { c.hud_panel = !c.hud_panel; w(); },
+        "Panel de datos a la izquierda. En vuelo se enciende y se apaga con TAB."});
 
     rows_.push_back({
         "OPACIDAD DEL PANEL",
@@ -551,7 +799,68 @@ void Settings::build() {
         [&c, w](int) { c.show_trail = !c.show_trail; w(); },
         "La estela del camino recorrido. Tecla J."});
 
+    groups_.push_back({"AUDIO", static_cast<int>(rows_.size()), 0});
+    rows_.push_back({
+        "VOLUMEN GENERAL",
+        [&c] { return fmt("%.0f %%", c.volume_master * 100.0); },
+        [&c, w](int d) {
+            static const double T[5] = {0.0, 0.25, 0.50, 0.75, 1.0};
+            c.volume_master = T[wrap(nearest(T, c.volume_master) + d, 5)];
+            w();
+        },
+        "El motor y la voz se mezclan despues: aqui solo se escala la suma."});
+
+    rows_.push_back({
+        "VOLUMEN DEL MOTOR",
+        [&c] { return fmt("%.0f %%", c.volume_engine * 100.0); },
+        [&c, w](int d) {
+            static const double T[5] = {0.0, 0.25, 0.50, 0.75, 1.0};
+            c.volume_engine = T[wrap(nearest(T, c.volume_engine) + d, 5)];
+            w();
+        },
+        "Nucleo de turbina. En cabina se filtra, no se apaga."});
+
+    rows_.push_back({
+        "VOLUMEN DE VOCES",
+        [&c] { return fmt("%.0f %%", c.volume_voice * 100.0); },
+        [&c, w](int d) {
+            static const double T[5] = {0.0, 0.25, 0.50, 0.75, 1.0};
+            c.volume_voice = T[wrap(nearest(T, c.volume_voice) + d, 5)];
+            w();
+        },
+        "Avisos de Rita. Mientras habla, el motor baja 6 dB."});
+
+    rows_.push_back({
+        "VOZ DE AVISOS",
+        [&c] {
+            static const char* N[3] = {"RUSO", "INGLES", "SIN VOZ"};
+            return std::string(N[((c.voice_language % 3) + 3) % 3]);
+        },
+        [&c, w](int d) {
+            c.voice_language = wrap(c.voice_language + d, 3);
+            w();
+        },
+        "RI-65 simulado: ruso original, version en ingles o muda."});
+
+    rows_.push_back({
+        "SILENCIO",
+        [&c] { return std::string(c.muted ? "SI" : "NO"); },
+        [&c, w](int) { c.muted = !c.muted; w(); },
+        "Corta la salida sin cerrar el dispositivo: volver es instantaneo."});
+
     groups_.push_back({"PILOTO", static_cast<int>(rows_.size()), 0});
+    rows_.push_back({
+        "AERONAVE",
+        [&c] { return std::string(c.aircraft == 1 ? "F-22 RAPTOR" : "SU-57 FELON"); },
+        [&c, w](int) { c.aircraft = (c.aircraft == 1) ? 0 : 1; w(); },
+        "Cambia al instante entre el Su-57 Felon (toberas 3D) y el F-22 Raptor (toberas 2D Have Glass V)."});
+
+    rows_.push_back({
+        "MODO DE VUELO",
+        [&c] { return std::string(c.arcade_mode ? "ARCADE" : "REALISTA"); },
+        [&c, w](int) { c.arcade_mode = !c.arcade_mode; w(); },
+        "Realista: fisica fiel 6-DOF con limites estructurales. Arcade: mas agilidad, empuje x1.45, 80 misiles autorecargables y sin roturas en aire."});
+
     rows_.push_back({
         "CAMPO DE VISION DINAMICO",
         [&c] { return std::string(c.fov_effect ? "ACTIVO" : "FIJO"); },
@@ -586,30 +895,65 @@ namespace {
 // el rectangulo que se ve y el que responde al raton sean SIEMPRE el mismo.
 // Si se calcularan por separado, el foco acabaria una fila por encima del
 // sitio donde el usuario cree que esta pulsando.
-constexpr int SET_ROW_H = 34;
+constexpr int SET_ROW_H = 50;
+constexpr int SET_GAP = 4;
 constexpr int SET_W = 860;
-constexpr int SET_TOP = 146;
-constexpr int SET_GROUP_H = 42;   // hueco reservado al titulo de grupo
+constexpr int SET_TOP = 200;
+constexpr int LIST_W = 500;
+constexpr int INFO_W = SET_W - LIST_W - 20;
+constexpr int INFO_X = LIST_W + 20;
+constexpr int TAB_Y = 108;
+constexpr int TAB_H = 48;
+
+Rectangle tab_rect(int i, int n, int w) {
+    const float x = static_cast<float>(w / 2 - SET_W / 2);
+    const float tw = static_cast<float>(SET_W) / std::max(n, 1);
+    return Rectangle{x + i * tw, static_cast<float>(TAB_Y), tw,
+                     static_cast<float>(TAB_H)};
+}
 }  // namespace
 
-// Cada grupo se cobra su hueco ANTES de su primera fila. Contar cuantos
-// grupos empiezan en la fila `i` o antes da el desplazamiento acumulado, y
-// asi el titulo cae en espacio propio en vez de encima de la fila anterior.
+// Solo se dibujan y se navegan las filas del grupo activo: la lista deja de
+// ser un rollo continuo y cabe entera de un vistazo.
 Rectangle Settings::row_rect(int i, int w) const {
-    int headers = 0;
-    for (const Group& g : groups_)
-        if (g.first <= i) ++headers;
-    const int x = w / 2 - SET_W / 2;
-    const int y = SET_TOP - scroll_ + i * (SET_ROW_H + 3)
-                  + headers * SET_GROUP_H;
+    const Group& g = groups_[tab_];
+    const int k = i - g.first;
+    const int x = w / 2 - SET_W / 2 + 1;
+    const int y = SET_TOP + k * (SET_ROW_H + SET_GAP) - scroll_;
     return Rectangle{static_cast<float>(x), static_cast<float>(y),
-                     static_cast<float>(SET_W), static_cast<float>(SET_ROW_H)};
+                     static_cast<float>(LIST_W), static_cast<float>(SET_ROW_H)};
 }
 
 void Settings::handle_keys() {
-    const int n = static_cast<int>(rows_.size());
-    if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) sel = wrap(sel - 1, n);
-    if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) sel = wrap(sel + 1, n);
+    const int ng = static_cast<int>(groups_.size());
+    // TAB cambia de seccion; el cursor se queda en la primera fila de la
+    // nueva, para no arrastrar un foco que ya no pertenece a lo que se ve.
+    if (IsKeyPressed(KEY_TAB) || IsKeyPressed(KEY_E)
+        || (IsGamepadAvailable(0) && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_TRIGGER_1))) {
+        tab_ = wrap(tab_ + 1, ng);
+        sel = groups_[tab_].first;
+        scroll_ = 0;
+    }
+    if (IsKeyPressed(KEY_Q)
+        || (IsGamepadAvailable(0) && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_TRIGGER_1))) {
+        tab_ = wrap(tab_ - 1, ng);
+        sel = groups_[tab_].first;
+        scroll_ = 0;
+    }
+    const Group& g = groups_[tab_];
+    if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)
+        || (IsGamepadAvailable(0) && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_UP)))
+        sel = (sel <= g.first) ? g.last : sel - 1;
+    if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)
+        || (IsGamepadAvailable(0) && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_DOWN)))
+        sel = (sel >= g.last) ? g.first : sel + 1;
+    if (IsGamepadAvailable(0) && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_LEFT))
+        rows_[sel].cycle(-1);
+    if (IsGamepadAvailable(0) && (IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_RIGHT)
+        || IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_DOWN)))
+        rows_[sel].cycle(1);
+    if (IsGamepadAvailable(0) && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))
+        close = true;
     if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D)
         || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER))
         rows_[sel].cycle(+1);
@@ -617,94 +961,396 @@ void Settings::handle_keys() {
     if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACKSPACE)) close = true;
 
     // --- Raton ------------------------------------------------------------
-    const int w = GetScreenWidth(), h = GetScreenHeight();
+    const int w = GetScreenWidth();
     const Vector2 m = GetMousePosition();
-    for (int i = 0; i < n; ++i) {
-        if (!CheckCollisionPointRec(m, row_rect(i, w)))
-            continue;
+    for (int t = 0; t < ng; ++t) {
+        if (!CheckCollisionPointRec(m, tab_rect(t, ng, w))) continue;
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            tab_ = t;
+            sel = groups_[t].first;
+            scroll_ = 0;
+        }
+        break;
+    }
+    for (int i = g.first; i <= g.last; ++i) {
+        if (!CheckCollisionPointRec(m, row_rect(i, w))) continue;
         sel = i;   // el foco sigue al raton, como en cualquier lista
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) rows_[i].cycle(+1);
         if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) rows_[i].cycle(-1);
         break;
     }
-    const float wheel = GetMouseWheelMove();
-    if (wheel != 0.0f) scroll_ -= static_cast<int>(wheel * 42.0f);
-
-    // La lista se desplaza sola para que la fila activa nunca quede fuera
-    const Rectangle r = row_rect(sel, w);
-    if (r.y < SET_TOP) scroll_ -= static_cast<int>(SET_TOP - r.y);
-    if (r.y + r.height > h - 96.0f)
-        scroll_ += static_cast<int>(r.y + r.height - (h - 96.0f));
-    const int total = n * (SET_ROW_H + 3)
-                      + static_cast<int>(groups_.size()) * SET_GROUP_H;
-    scroll_ = static_cast<int>(clampd(scroll_, 0,
-                                      std::max(0, total - (h - 250))));
 }
 
 void Settings::draw(int w, int h) const {
-    const int cx = w / 2;
-    // Isla de fondo: separa la pantalla de ajustes de lo que haya detras.
-    DrawRectangle(cx - SET_W / 2 - 26, 0, SET_W + 52, h,
-                  Color{6, 9, 7, 246});
-    DrawRectangle(cx - SET_W / 2 - 26, 0, 2, h, theme::PHOS_LOW);
-    DrawRectangle(cx + SET_W / 2 + 24, 0, 2, h, theme::PHOS_LOW);
+    // En vuelo, el mundo se ve detras y solo se oscurece lo justo; desde el
+    // menu no hay nada detras, asi que se pinta el mismo fondo que las demas
+    // pantallas de aplicacion.
+    if (sim_.settings_in_flight)
+        DrawRectangle(0, 0, w, h, theme::rgb(4, 6, 10, 208));
+    else
+        screen_bg(w, h);
 
-    DrawRectangle(0, 0, w, 5, theme::PHOS);
-    txt_center(cx, 42, "AJUSTES", 42, theme::PHOS);
-    txt_center(cx, 92, "SE GUARDAN SOLOS EN su57-ajustes.json", 14,
-               theme::PHOS_MID);
-    rule(cx - SET_W / 2, cx + SET_W / 2, 122, theme::PHOS_LOW);
+    const int ng = static_cast<int>(groups_.size());
+    const float x = static_cast<float>(w / 2 - SET_W / 2);
 
-    // Recorte: las filas que se salen por arriba o por abajo no deben pisar
-    // ni la cabecera ni el pie.
-    BeginScissorMode(0, 136, w, h - 226);
+    // --- Cabecera ---------------------------------------------------------
+    ui::text(x, 38.0f, "AJUSTES", 30.0f, theme::BONE, 3.0f,
+             ui::Weight::SemiBold);
+    ui::text(x, 74.0f, "SE GUARDAN SOLOS EN su57-ajustes.json", 10.0f,
+             theme::STEEL_DIM, 1.8f);
+    ui::text_right(x + SET_W, 44.0f, "ESC  VOLVER", 10.0f, theme::STEEL, 1.8f,
+                   ui::Weight::SemiBold);
+
+    // --- Pestanas ---------------------------------------------------------
+    ui::glass(Rectangle{x, static_cast<float>(TAB_Y), static_cast<float>(SET_W),
+                        static_cast<float>(TAB_H)},
+              0.55f, 4.0f);
+    for (int t = 0; t < ng; ++t) {
+        const Rectangle r = tab_rect(t, ng, w);
+        const bool act = (t == tab_);
+        const Color c = act ? theme::BONE : theme::STEEL;
+        ui::text_center(r.x + r.width * 0.5f, r.y + 15.0f, groups_[t].title,
+                        11.0f, c, 1.8f,
+                        act ? ui::Weight::SemiBold : ui::Weight::Regular);
+        if (act)
+            DrawRectangle(static_cast<int>(r.x) + 12,
+                          static_cast<int>(r.y + r.height) - 3,
+                          static_cast<int>(r.width) - 24, 2, theme::AMBER);
+    }
+    ui::hline(x, x + SET_W, TAB_Y + TAB_H + 0.5f, theme::HAIRLINE);
+
+    const Group& g = groups_[tab_];
+    const int nrows = g.last - g.first + 1;
+    const float list_h = nrows * (SET_ROW_H + SET_GAP) + 20.0f;
+    const Rectangle list{x, SET_TOP - 12.0f - scroll_,
+                         static_cast<float>(LIST_W), list_h};
+    ui::glass(list, 0.52f, 4.0f);
+    const Rectangle info{x + INFO_X, SET_TOP - 12.0f - scroll_,
+                         static_cast<float>(INFO_W), list_h};
+    ui::glass(info, 0.40f, 4.0f);
+    DrawRectangle(static_cast<int>(info.x), static_cast<int>(info.y) + 10, 2,
+                  static_cast<int>(info.height) - 20,
+                  theme::with_alpha(theme::AMBER, 170));
+
+    // --- Filas ------------------------------------------------------------
     const Vector2 m = GetMousePosition();
-    for (int i = 0; i < static_cast<int>(rows_.size()); ++i) {
+    for (int i = g.first; i <= g.last; ++i) {
         const Rectangle r = row_rect(i, w);
-        if (r.y + r.height < 130.0f || r.y > static_cast<float>(h)) continue;
         const bool act = (i == sel);
         const bool hover = CheckCollisionPointRec(m, r);
-
-        // Titulo del grupo que abre esta fila, en el hueco que `row_rect` ya
-        // le ha reservado justo encima.
-        for (const Group& g : groups_) {
-            if (g.first != i) continue;
-            const int gy = static_cast<int>(r.y) - SET_GROUP_H + 10;
-            txt(static_cast<int>(r.x) + 4, gy, g.title, 17, theme::AMBER);
-            rule(static_cast<int>(r.x) + 4 + MeasureText(g.title, 17) + 14,
-                 static_cast<int>(r.x + r.width), gy + 9, theme::AMBER_DIM);
-        }
-
-        if (act || hover) {
-            DrawRectangleRec(r, act ? theme::INK_HI : theme::INK);
-            DrawRectangle(static_cast<int>(r.x), static_cast<int>(r.y), 5,
-                          static_cast<int>(r.height),
-                          act ? theme::PHOS : theme::PHOS_DIM);
-        }
-        txt(static_cast<int>(r.x) + 22, static_cast<int>(r.y) + 9,
-            rows_[i].label, 16, act ? theme::BONE : theme::STEEL);
+        if (act)
+            DrawRectangleRec(r, theme::rgb(255, 255, 255, 14));
+        else if (hover)
+            DrawRectangleRec(r, theme::rgb(255, 255, 255, 6));
+        if (act)
+            DrawRectangle(static_cast<int>(r.x), static_cast<int>(r.y) + 4, 2,
+                          static_cast<int>(r.height) - 8, theme::AMBER);
+        ui::text(r.x + 20.0f, r.y + 12.0f, rows_[i].label, 14.5f,
+                 act ? theme::BONE : theme::STEEL, 0.8f);
         const std::string v = rows_[i].value();
-        txt_right(static_cast<int>(r.x + r.width) - 22,
-                  static_cast<int>(r.y) + 8, v.c_str(), 18,
-                  act ? theme::PHOS : theme::CYAN_DIM);
-        // Flechas de que la fila es ciclable, solo en la activa
-        if (act) {
-            txt(static_cast<int>(r.x + r.width) - 14,
-                static_cast<int>(r.y) + 9, ">", 16, theme::PHOS_DIM);
-            txt_right(static_cast<int>(r.x) + 18, static_cast<int>(r.y) + 9,
-                      "<", 16, theme::PHOS_DIM);
-        }
+        ui::text_right(r.x + r.width - 20.0f, r.y + 11.0f, v.c_str(), 14.0f,
+                       act ? theme::AMBER : theme::PHOS_MID, 0.6f,
+                       ui::Weight::Medium);
+        ui::hline(r.x + 20.0f, r.x + r.width - 20.0f, r.y + r.height,
+                  theme::HAIRLINE);
     }
-    EndScissorMode();
 
-    // Pie fijo: ayuda de la fila activa, siempre en el mismo sitio.
-    DrawRectangle(0, h - 90, w, 90, Color{6, 9, 7, 252});
-    rule(cx - SET_W / 2, cx + SET_W / 2, h - 88, theme::PHOS_LOW);
-    txt_center(cx, h - 72, rows_[sel].help, 15, theme::PHOS_DIM);
-    txt_center(cx, h - 40,
-               "FLECHAS  MOVER Y CAMBIAR   ·   RATON  CLIC IZQ / DER   ·   "
-               "RUEDA  DESPLAZAR   ·   ESC  VOLVER",
-               13, theme::STEEL);
+    // --- Panel de explicacion ---------------------------------------------
+    float iy = info.y + 18.0f;
+    ui::text(info.x + 20.0f, iy, g.title, 9.0f, theme::AMBER, 2.0f,
+             ui::Weight::SemiBold);
+    iy += 26.0f;
+    ui::text(info.x + 20.0f, iy, rows_[sel].label, 15.5f, theme::BONE, 0.8f,
+             ui::Weight::Medium);
+    iy += 30.0f;
+    ui::hline(info.x + 20.0f, info.x + info.width - 20.0f, iy, theme::HAIRLINE);
+    iy += 14.0f;
+    for (const std::string& line :
+         ui::wrap(rows_[sel].help, 11.0f, info.width - 40.0f, 0.4f)) {
+        ui::text(info.x + 20.0f, iy, line.c_str(), 11.0f, theme::STEEL, 0.4f);
+        iy += 17.0f;
+    }
+    ui::text(info.x + 20.0f, info.y + info.height - 28.0f,
+             "ENTER / CLIC PARA CAMBIAR", 9.0f, theme::STEEL_DIM, 1.4f,
+             ui::Weight::SemiBold);
+
+    // --- Pie fijo ---------------------------------------------------------
+    const float fy = static_cast<float>(h) - 54.0f;
+    ui::hline(x, x + SET_W, fy, theme::HAIRLINE);
+    ui::text_center(static_cast<float>(w) * 0.5f, fy + 14.0f,
+                    "TAB / Q E  SECCION     FLECHAS  MOVER Y CAMBIAR     "
+                    "RATON  CLIC IZQ / DER     ESC  VOLVER",
+                    9.5f, theme::STEEL, 1.6f);
+}
+
+// ==========================================================================
+// Menu de pausa en vuelo (ESC / Start).
+namespace {
+constexpr int PAUSE_ITEMS = 6;
+const char* PAUSE_LABEL[PAUSE_ITEMS] = {
+    "CONTINUAR VUELO",
+    "GUARDAR PARTIDA",
+    "AJUSTES",
+    "REINICIAR VUELO",
+    "MENU PRINCIPAL",
+    "SALIR DEL SIMULADOR"
+};
+const char* PAUSE_HINT[PAUSE_ITEMS] = {
+    "Volver inmediatamente a la cabina (ESC).",
+    "Guardar posicion, altitud, combustible y armas actuales.",
+    "Cambiar graficos, clima, mando o sonido en vivo.",
+    "Reiniciar en vuelo limpio desde cero.",
+    "Autoguarda la partida actual y regresa al inicio.",
+    "Autoguarda y cierra el simulador."
+};
+}  // namespace
+
+Rectangle PauseMenu::item_rect(int i, int w, int h) const {
+    const float bw = 380.0f, bh = 46.0f;
+    const float cx = static_cast<float>(w) * 0.5f;
+    const float top = static_cast<float>(h) * 0.5f - 134.0f;
+    return Rectangle{cx - bw * 0.5f, top + static_cast<float>(i) * bh, bw, bh};
+}
+
+void PauseMenu::update(double dt) {
+    if (status_t > 0.0) status_t = std::max(0.0, status_t - dt);
+}
+
+void PauseMenu::handle_keys() {
+    const bool gp = IsGamepadAvailable(0);
+    if (IsKeyPressed(KEY_ESCAPE)
+        || (gp && (IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)
+                   || IsGamepadButtonPressed(0, GAMEPAD_BUTTON_MIDDLE_RIGHT)))) {
+        action = RESUME;
+        return;
+    }
+    if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)
+        || (gp && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_UP)))
+        sel = wrap(sel - 1, PAUSE_ITEMS);
+    if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)
+        || (gp && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_DOWN)))
+        sel = wrap(sel + 1, PAUSE_ITEMS);
+    if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)
+        || IsKeyPressed(KEY_SPACE)
+        || (gp && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_DOWN))) {
+        action = static_cast<Action>(sel);
+        return;
+    }
+    const Vector2 m = GetMousePosition();
+    const int w = GetScreenWidth(), h = GetScreenHeight();
+    for (int i = 0; i < PAUSE_ITEMS; ++i) {
+        if (!CheckCollisionPointRec(m, item_rect(i, w, h))) continue;
+        sel = i;
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+            action = static_cast<Action>(i);
+        break;
+    }
+}
+
+void PauseMenu::draw(const Simulator& sim, int w, int h) const {
+    DrawRectangle(0, 0, w, h, theme::with_alpha(theme::VOID_, 178));
+    const float cx = static_cast<float>(w) * 0.5f;
+    const float cy = static_cast<float>(h) * 0.5f;
+    const Rectangle card{cx - 224.0f, cy - 216.0f, 448.0f, 434.0f};
+    ui::glass(card, 0.90f, 6.0f);
+    ui::brackets(card, 14.0f, theme::with_alpha(theme::PHOS, 130));
+
+    ui::text_center(cx, card.y + 18.0f, "VUELO EN PAUSA", 22.0f, theme::BONE,
+                    2.6f, ui::Weight::SemiBold);
+    const std::string loc = TextFormat("ALT %.0f M  /  %.0f KM/H (M %.2f)  /  N%.1f E%.1f KM",
+                                       sim.dyn.tel.altitude, sim.dyn.tel.tas * 3.6,
+                                       sim.dyn.tel.mach,
+                                       sim.dyn.pos.x / 1000.0, sim.dyn.pos.y / 1000.0);
+    ui::text_center(cx, card.y + 49.0f, loc.c_str(), 10.0f, theme::PHOS_MID, 1.0f);
+    ui::hline(card.x + 24.0f, card.x + card.width - 24.0f, card.y + 70.0f,
+              theme::HAIRLINE);
+
+    const Vector2 mouse = GetMousePosition();
+    for (int i = 0; i < PAUSE_ITEMS; ++i) {
+        const Rectangle r = item_rect(i, w, h);
+        const bool act = (i == sel);
+        const bool hover = CheckCollisionPointRec(mouse, r);
+        if (act || hover) {
+            ui::glass(r, act ? 0.65f : 0.35f, 3.0f);
+            DrawRectangle(static_cast<int>(r.x), static_cast<int>(r.y) + 4, 2,
+                          static_cast<int>(r.height) - 8,
+                          act ? theme::AMBER : theme::with_alpha(theme::AMBER, 90));
+        }
+        const Color col = (i == QUIT_APP && act) ? theme::RED_
+                        : (act ? theme::BONE : (hover ? theme::BONE : theme::STEEL));
+        ui::text(r.x + 18.0f, r.y + 6.0f, PAUSE_LABEL[i], 17.0f, col, 1.6f,
+                 act ? ui::Weight::SemiBold : ui::Weight::Regular);
+        ui::text(r.x + 18.0f, r.y + 27.0f, PAUSE_HINT[i], 9.0f,
+                 act ? theme::STEEL : theme::STEEL_DIM, 0.7f);
+        ui::hline(r.x, r.x + r.width, r.y + r.height, theme::HAIRLINE);
+    }
+
+    if (status_t > 0.0) {
+        ui::text_center(cx, card.y + card.height - 44.0f, status_msg.c_str(),
+                        11.5f, theme::PHOS, 1.6f, ui::Weight::SemiBold);
+    } else {
+        ui::text_center(cx, card.y + card.height - 42.0f,
+                        "ESC / B  CONTINUAR      F9  GUARDADO RAPIDO",
+                        9.0f, theme::STEEL_DIM, 1.4f);
+    }
+}
+
+// ==========================================================================
+// Navegador de servidores multijugador (simulacion visual de lobby).
+namespace {
+struct SimServer {
+    const char* name;
+    const char* region;
+    const char* mode;
+    const char* map;
+    int players, max_players;
+    int base_ping;
+    bool bots;
+};
+constexpr int SIM_SERVERS = 5;
+const SimServer SERVERS[SIM_SERVERS] = {
+    {"LATAM-01 GOLFO SUR",          "LATAM", "COMBATE PVP",    "COSTA SUR",    18, 24, 28, false},
+    {"NA-EAST KUZNETSOV OPS",       "NA-E",  "PORTAAVIONES",   "MAR ABIERTO",  11, 16, 46, false},
+    {"COOP-IA ESCUADRON BOTS",      "LATAM", "COOP VS BOTS",   "MESETA ALTA",   4,  8, 22, true},
+    {"EU-WEST CORREDOR MACH 2",     "EU-W",  "VUELO LIBRE",    "ARCHIPIELAGO", 26, 32, 92, false},
+    {"ENTRENAMIENTO PISTAS",        "AUTO",  "ATERRIZAJE ILS", "5 BASES",       7, 16, 18, true}
+};
+}  // namespace
+
+Rectangle MultiplayerScreen::row_rect(int i, int w) const {
+    const float sw = std::min(1060.0f, static_cast<float>(w) - 112.0f);
+    const float x = (static_cast<float>(w) - sw) * 0.5f;
+    return Rectangle{x, 196.0f + static_cast<float>(i) * 58.0f, sw, 52.0f};
+}
+
+void MultiplayerScreen::handle_keys() {
+    const bool gp = IsGamepadAvailable(0);
+    if (connecting_modal) {
+        if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_ENTER)
+            || IsKeyPressed(KEY_SPACE) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT)
+            || (gp && (IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_DOWN)
+                       || IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)))) {
+            connecting_modal = false;
+        }
+        return;
+    }
+    if (IsKeyPressed(KEY_ESCAPE)
+        || (gp && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))) {
+        close = true;
+        return;
+    }
+    if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)
+        || (gp && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_UP)))
+        sel = wrap(sel - 1, SIM_SERVERS);
+    if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)
+        || (gp && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_DOWN)))
+        sel = wrap(sel + 1, SIM_SERVERS);
+    if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)
+        || (gp && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_DOWN))) {
+        connecting_modal = true;
+        return;
+    }
+    const Vector2 m = GetMousePosition();
+    const int w = GetScreenWidth();
+    for (int i = 0; i < SIM_SERVERS; ++i) {
+        if (!CheckCollisionPointRec(m, row_rect(i, w))) continue;
+        sel = i;
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) connecting_modal = true;
+        break;
+    }
+}
+
+void MultiplayerScreen::draw(int w, int h) const {
+    screen_bg(w, h);
+    const float sw = std::min(1060.0f, static_cast<float>(w) - 112.0f);
+    const float x = (static_cast<float>(w) - sw) * 0.5f;
+
+    ui::text(x, 42.0f, "MULTIJUGADOR", 28.0f, theme::BONE, 2.8f,
+             ui::Weight::SemiBold);
+    ui::text(x, 78.0f, "NAVEGADOR DE SERVIDORES (VISTA PREVIA)",
+             10.5f, theme::AMBER, 1.8f, ui::Weight::SemiBold);
+    ui::text_right(x + sw, 50.0f, "ESC  VOLVER", 10.5f, theme::STEEL, 1.6f,
+                   ui::Weight::SemiBold);
+    ui::hline(x, x + sw, 112.0f, theme::HAIRLINE);
+
+    // Cabecera de columnas
+    const float hy = 158.0f;
+    ui::text(x + 20.0f, hy, "SERVIDOR", 9.5f, theme::PHOS_MID, 1.8f, ui::Weight::SemiBold);
+    ui::text(x + sw * 0.44f, hy, "MODO", 9.5f, theme::PHOS_MID, 1.8f, ui::Weight::SemiBold);
+    ui::text(x + sw * 0.64f, hy, "ZONA", 9.5f, theme::PHOS_MID, 1.8f, ui::Weight::SemiBold);
+    ui::text(x + sw * 0.80f, hy, "PILOTOS", 9.5f, theme::PHOS_MID, 1.8f, ui::Weight::SemiBold);
+    ui::text_right(x + sw - 20.0f, hy, "PING", 9.5f, theme::PHOS_MID, 1.8f, ui::Weight::SemiBold);
+    ui::hline(x, x + sw, 182.0f, theme::HAIRLINE);
+
+    const Vector2 mouse = GetMousePosition();
+    for (int i = 0; i < SIM_SERVERS; ++i) {
+        const SimServer& sv = SERVERS[i];
+        const Rectangle r = row_rect(i, w);
+        const bool act = (i == sel);
+        const bool hover = CheckCollisionPointRec(mouse, r);
+        ui::glass(r, act ? 0.68f : (hover ? 0.45f : 0.28f), 4.0f);
+        if (act) {
+            DrawRectangle(static_cast<int>(r.x), static_cast<int>(r.y) + 5, 3,
+                          static_cast<int>(r.height) - 10, theme::AMBER);
+        }
+        const int jitter = static_cast<int>(std::sin(t_ * 1.7 + i * 2.1) * 3.0);
+        const int ping = std::max(8, sv.base_ping + jitter);
+        const Color pcol = (ping < 40) ? theme::PHOS : (ping < 75 ? theme::AMBER : theme::RED_);
+
+        ui::text(r.x + 20.0f, r.y + 8.0f, sv.name, 16.0f,
+                 act ? theme::BONE : theme::STEEL, 1.2f,
+                 act ? ui::Weight::SemiBold : ui::Weight::Medium);
+        ui::text(r.x + 20.0f, r.y + 30.0f,
+                 sv.bots ? "REGION " : "DEDICADO ", 9.0f, theme::STEEL_DIM, 1.0f);
+        ui::text(r.x + 84.0f, r.y + 30.0f, sv.region, 9.0f, theme::CYAN_, 1.2f);
+        ui::text(r.x + sw * 0.44f, r.y + 16.0f, sv.mode, 12.0f,
+                 sv.bots ? theme::AMBER : theme::BONE, 1.0f);
+        ui::text(r.x + sw * 0.64f, r.y + 16.0f, sv.map, 12.0f, theme::STEEL, 1.0f);
+        ui::text(r.x + sw * 0.80f, r.y + 16.0f,
+                 TextFormat("%02d / %02d", sv.players, sv.max_players),
+                 13.0f, theme::PHOS, 0.8f, ui::Weight::Medium);
+        ui::text_right(r.x + sw - 20.0f, r.y + 16.0f,
+                       TextFormat("%d ms", ping), 13.0f, pcol, 0.8f,
+                       ui::Weight::SemiBold);
+    }
+
+    // Banner inferior informativo
+    const float by = 196.0f + SIM_SERVERS * 58.0f + 22.0f;
+    const Rectangle info{x, by, sw, 82.0f};
+    ui::glass(info, 0.44f, 4.0f);
+    ui::outline(info, theme::with_alpha(theme::PHOS, 90), 4.0f);
+    ui::text(info.x + 20.0f, info.y + 14.0f, "ESTADO DEL SERVIDOR SELECCIONADO",
+             9.5f, theme::AMBER, 1.8f, ui::Weight::SemiBold);
+    ui::text(info.x + 20.0f, info.y + 36.0f,
+             "Lobby de demostracion: el motor de red UDP/ENet, sincronizacion 6-DOF y escuadrones de bots IA estan en PENDIENTES.md.",
+             11.5f, theme::STEEL, 0.5f);
+    ui::text(info.x + 20.0f, info.y + 56.0f,
+             "Pulsa ENTER o haz clic en un servidor para simular la conexion.",
+             10.0f, theme::PHOS_MID, 0.8f);
+
+    const float fy = static_cast<float>(h) - 52.0f;
+    ui::hline(x, x + sw, fy, theme::HAIRLINE);
+    ui::text_center(static_cast<float>(w) * 0.5f, fy + 14.0f,
+                    "FLECHAS / W S  ELEGIR SERVIDOR      ENTRAR / CLIC  CONECTAR      ESC  VOLVER AL MENU",
+                    9.5f, theme::STEEL, 1.6f);
+
+    if (connecting_modal) {
+        DrawRectangle(0, 0, w, h, theme::with_alpha(theme::VOID_, 170));
+        const float cx = static_cast<float>(w) * 0.5f;
+        const float cy = static_cast<float>(h) * 0.5f;
+        const Rectangle mbox{cx - 260.0f, cy - 92.0f, 520.0f, 184.0f};
+        ui::glass(mbox, 0.94f, 6.0f);
+        ui::brackets(mbox, 14.0f, theme::AMBER);
+        ui::text_center(cx, mbox.y + 22.0f, SERVERS[sel].name, 19.0f, theme::BONE,
+                        2.0f, ui::Weight::SemiBold);
+        ui::text_center(cx, mbox.y + 58.0f, "SERVIDOR SIMULADO - MULTIJUGADOR PROXIMAMENTE",
+                        12.0f, theme::AMBER, 1.4f, ui::Weight::SemiBold);
+        ui::text_center(cx, mbox.y + 92.0f,
+                        "La arquitectura de red y bots IA se implementaran en la siguiente fase.",
+                        11.0f, theme::STEEL, 0.4f);
+        ui::text_center(cx, mbox.y + 138.0f, "[ENTER / ESC / CLIC]  CERRAR",
+                        10.0f, theme::PHOS, 1.6f, ui::Weight::SemiBold);
+    }
 }
 
 }  // namespace su57

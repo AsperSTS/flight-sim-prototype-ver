@@ -4,6 +4,7 @@
 #   ./compilar.sh              compila
 #   ./compilar.sh volar        compila y vuela
 #   ./compilar.sh pruebas      compila y pasa las pruebas de fisica
+#   ./compilar.sh sonidos      renderiza el banco de escucha a test-results/sounds
 #   ./compilar.sh limpiar      borra la carpeta de compilacion
 #
 # `set -e` no es una formalidad: sin el, un fallo de compilacion seguiria
@@ -48,8 +49,16 @@ case "${1:-compilar}" in
     pruebas)
         comprobar_dependencias
         cmake -S "$DIR" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release >/dev/null
-        cmake --build "$BUILD" -j"$NUCLEOS" --target physics_test toolchain_test
+        cmake --build "$BUILD" -j"$NUCLEOS" --target physics_test toolchain_test sound_test
         ( cd "$BUILD" && ctest --output-on-failure )
+        ;;
+    sonidos)
+        comprobar_dependencias
+        cmake -S "$DIR" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release >/dev/null
+        cmake --build "$BUILD" -j"$NUCLEOS" --target sound_render
+        mkdir -p "$RAIZ/test-results/sounds"
+        ( cd "$RAIZ" && "$BUILD/sound_render" test-results/sounds )
+        verde "· WAVs en $RAIZ/test-results/sounds"
         ;;
     limpiar) rm -rf "$BUILD"; verde "· Borrado $BUILD" ;;
     *)

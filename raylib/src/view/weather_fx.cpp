@@ -73,12 +73,20 @@ void CloudLayer::draw(const Vec3& ac_pos, double cover,
     // atardecer las nubes se tinen de naranja por abajo antes que el suelo.
     const double day = tod.daylight();
     const SkyColor sun = sun_disc_color(tod);
-    const double lit = 0.35 + 0.65 * day;
-    const Color body{
-        static_cast<unsigned char>(clampd((188 + 0.22 * sun.r) * lit, 0, 255)),
-        static_cast<unsigned char>(clampd((192 + 0.20 * sun.g) * lit, 0, 255)),
-        static_cast<unsigned char>(clampd((202 + 0.16 * sun.b) * lit, 0, 255)),
-        static_cast<unsigned char>(clampd(34.0 + 62.0 * cover, 0, 255))};
+    const double lit = 0.34 + 0.66 * day;
+    const unsigned char alpha =
+        static_cast<unsigned char>(clampd(24.0 + 42.0 * cover, 0, 255));
+    // Corona superior iluminada por el sol y base inferior en sombra azulada
+    const Color crown{
+        static_cast<unsigned char>(clampd((212 + 0.24 * sun.r) * lit, 0, 255)),
+        static_cast<unsigned char>(clampd((212 + 0.20 * sun.g) * lit, 0, 255)),
+        static_cast<unsigned char>(clampd((218 + 0.14 * sun.b) * lit, 0, 255)),
+        alpha};
+    const Color base{
+        static_cast<unsigned char>(clampd((138 + 0.12 * sun.r) * lit, 0, 255)),
+        static_cast<unsigned char>(clampd((148 + 0.10 * sun.g) * lit, 0, 255)),
+        static_cast<unsigned char>(clampd((170 + 0.10 * sun.b) * lit, 0, 255)),
+        static_cast<unsigned char>(clampd(alpha * 0.85, 0, 255))};
 
     // Sin escritura de profundidad. Son volumenes translucidos que no estan
     // ordenados de lejos a cerca: si escribieran profundidad, la primera que
@@ -89,24 +97,20 @@ void CloudLayer::draw(const Vec3& ac_pos, double cover,
         const Puff& p = puffs_[i];
         const Vec3 d = p.pos - ac_pos;
         if (glm::length(d) > spread * 1.3) continue;
-        // Racimo achatado. Una nube es mucho mas ancha que alta porque crece
-        // hasta la inversion termica y ahi se detiene, asi que se aplasta en
-        // vertical con `squash`. Cinco burbujas de tamanos distintos rompen
-        // la silueta esferica, que es lo que delata una nube falsa.
+        // Racimo volumetrico ancho y suave: base en sombra + corona al sol
         const Vector3 c = to_rl(p.pos);
-        static const double DX[5] = {0.0, 0.78, -0.72, 0.36, -0.42};
-        static const double DZ[5] = {0.0, 0.30, 0.42, -0.55, -0.34};
-        static const double SC[5] = {1.0, 0.70, 0.66, 0.58, 0.62};
-        for (int k = 0; k < 5; ++k) {
+        static const double DX[6] = { 0.00,  0.88, -0.82,  0.40, -0.45,  0.10};
+        static const double DY[6] = {-0.14, -0.10, -0.12,  0.16,  0.12,  0.28};
+        static const double DZ[6] = { 0.00,  0.34,  0.46, -0.58, -0.36,  0.12};
+        static const double SC[6] = { 1.15,  0.82,  0.78,  0.70,  0.72,  0.86};
+        for (int k = 0; k < 6; ++k) {
             const float r = static_cast<float>(p.radius * SC[k]);
-            // raylib no dibuja elipsoides, asi que el achatamiento se
-            // consigue escalando el eje vertical del modelo de esfera.
             rlPushMatrix();
             rlTranslatef(c.x + static_cast<float>(DX[k] * p.radius),
-                         c.y + static_cast<float>(DZ[k] * p.radius * p.squash),
+                         c.y + static_cast<float>(DY[k] * p.radius * p.squash),
                          c.z + static_cast<float>(DZ[k] * p.radius));
-            rlScalef(1.0f, static_cast<float>(p.squash), 1.0f);
-            DrawSphereEx(Vector3{0, 0, 0}, r, 6, 9, body);
+            rlScalef(1.15f, static_cast<float>(p.squash * 0.78), 1.15f);
+            DrawSphereEx(Vector3{0, 0, 0}, r, 9, 12, (k >= 3) ? crown : base);
             rlPopMatrix();
         }
     }

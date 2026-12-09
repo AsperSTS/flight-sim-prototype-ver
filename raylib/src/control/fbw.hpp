@@ -42,6 +42,7 @@ public:
     static constexpr double TAU_R = 0.55;   // guinada: va sobrado de inercia
 
     bool enabled = true;
+    bool arcade_mode = false;
 
     // Salidas: deflexiones normalizadas -1..1
     double elevator = 0.0, aileron = 0.0, rudder = 0.0;
@@ -85,6 +86,7 @@ public:
     double pitch = 0.0;   // rad, positivo = morro arriba
     double yaw = 0.0;
     bool enabled = true;
+    bool arcade_mode = false;
     double rate = 1.2;    // rad/s de las toberas
     double blend = 0.0;
 

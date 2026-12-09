@@ -440,28 +440,31 @@ void FlightDynamics::post(double dt, const Controls& c) {
     if (T.weight > 1.0) T.ps = T.tas * (T.thrust - T.drag) / T.weight;
 
     // --- Limites de la envolvente -------------------------------------------
-    T.over_g = (T.nz > CFG.n_limit_pos) || (T.nz < CFG.n_limit_neg);
-    T.over_q = T.qbar > CFG.q_limit;
-    T.over_temp = T.skin_temp > CFG.skin_temp_limit;
+    T.over_g = !arcade_mode && ((T.nz > CFG.n_limit_pos) || (T.nz < CFG.n_limit_neg));
+    T.over_q = !arcade_mode && (T.qbar > CFG.q_limit);
+    T.over_temp = !arcade_mode && (T.skin_temp > CFG.skin_temp_limit);
 
-    // --- Fisiologia: G-LOC ---------------------------------------------------
-    // Por encima de ~5 G sostenidas la sangre deja de llegar al cerebro. Hay
-    // unos 5 s de reserva: la exposicion ACUMULADA importa mas que el pico.
-    const double gt = std::max(g_tolerance, 0.1);
+    // --- Fisiologia: G-LOC (+G blackout) y Redout (-G) ----------------------
+    // Independiente de la camara: mismos umbrales en cabina y en 3a persona.
+    const double gt = arcade_mode ? std::max(g_tolerance * 3.2, 2.8)
+                                  : std::max(g_tolerance, 0.1);
     const double gz = T.nz;
-    const double umbral_pos = 4.0 * gt;
-    const double umbral_neg = -1.5 * gt;
+    const double umbral_pos = 4.5 * gt;
+    const double umbral_neg = -1.8 * gt;
     if (gz > umbral_pos) {
-        g_exposure_ += (gz - umbral_pos) * dt * 0.30 / gt;
-    } else if (gz < umbral_neg) {
-        // La G negativa es mucho peor: la sangre se acumula en la cabeza y
-        // no hay traje que lo compense.
-        g_exposure_ += (umbral_neg - gz) * dt * 0.55 / gt;
+        g_exposure_ += (gz - umbral_pos) * dt * 0.28 / gt;
     } else {
         g_exposure_ -= dt * 0.55;
     }
+    if (gz < umbral_neg) {
+        g_neg_exposure_ += (umbral_neg - gz) * dt * 0.50 / gt;
+    } else {
+        g_neg_exposure_ -= dt * 0.60;
+    }
     g_exposure_ = clampd(g_exposure_, 0.0, 3.0);
+    g_neg_exposure_ = clampd(g_neg_exposure_, 0.0, 2.5);
     T.gloc = clampd(g_exposure_ / 2.0, 0.0, 1.0);
+    T.redout = clampd(g_neg_exposure_ / 1.8, 0.0, 1.0);
 
     // --- Colision y rotura ---------------------------------------------------
     if (!crashed) {
@@ -486,14 +489,15 @@ void FlightDynamics::post(double dt, const Controls& c) {
         // lo primero que toca es el punto de roce de la nariz, no las ruedas.
         else if (T.on_ground && env_.terrain.over_water(rec_pos_.x, rec_pos_.y))
             set_crash("Impacto contra el agua");
-        else if (T.on_ground && c.gear < 0.5 && T.tas > 30.0)
+        else if (T.on_ground && c.gear < 0.5 && T.tas > 30.0 && !arcade_mode)
             set_crash("Aterrizaje sin tren");
-        else if (T.gear_load > 2.4e6) set_crash("Tren de aterrizaje colapsado");
-        else if (T.nz > 13.0 || T.nz < -6.0)
+        else if (T.gear_load > (arcade_mode ? 6.0e6 : 2.4e6))
+            set_crash("Tren de aterrizaje colapsado");
+        else if (!arcade_mode && (T.nz > 13.0 || T.nz < -6.0))
             set_crash("Rotura estructural por factor de carga");
-        else if (T.qbar > CFG.q_limit * 1.45)
+        else if (!arcade_mode && T.qbar > CFG.q_limit * 1.75)
             set_crash("Rotura por presion dinamica");
-        else if (T.skin_temp > 900.0)
+        else if (!arcade_mode && T.skin_temp > 900.0)
             set_crash("Fallo estructural por temperatura");
     }
     T.crashed = crashed;
@@ -517,6 +521,7 @@ void FlightDynamics::step(double dt, const Controls& c, FlyByWire& fbw,
 
     // Motor y termica: constantes de tiempo de segundos, muy lentas frente
     // al paso. Se integran aparte (multitasa) y se ahorran 4 evaluaciones.
+    prop.arcade_mode = arcade_mode;
     prop.update(dt, c.throttle, c.afterburner, atm, mach_prev);
     thermal.update(dt, atm, mach_prev, V_prev);
     fuel = std::max(0.0, fuel - prop.fuel_flow * dt);
@@ -605,6 +610,7 @@ void FlightDynamics::reset(bool in_air) {
     crashed = false;
     crash_reason.clear();
     g_exposure_ = 0.0;
+    g_neg_exposure_ = 0.0;
     fuel = CFG.fuel_capacity * 0.8;
     omega = Vec3{0.0};
     steer = 0.0;
@@ -614,7 +620,7 @@ void FlightDynamics::reset(bool in_air) {
     prop.failed[0] = prop.failed[1] = false;
     thermal.skin_temp = 288.15;
     if (in_air) {
-        // Sobre el mar, encarado a la costa y al volcan
+        // Sobre el mar, encarado a la costa
         pos = Vec3{-2000.0, 900.0, -2600.0};
         quat = Quat{1.0, 0.0, 0.0, 0.0};
         vel = Vec3{220.0, 0.0, 0.0};

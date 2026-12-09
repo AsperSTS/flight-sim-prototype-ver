@@ -57,21 +57,25 @@ void Config::apply_quality() {
     case 0:   // bajo
         terrain_rings = 4; terrain_cell = 56.0; msaa = 0;
         forest = false; haze = true; ambient_occlusion = false;
+        ibl_reflections = false; flight_fx = false;
         texture_bits = 16;
         break;
     case 1:   // medio
         terrain_rings = 5; terrain_cell = 36.0; msaa = 0;
         forest = true; haze = true; ambient_occlusion = true;
+        ibl_reflections = true; flight_fx = true;
         texture_bits = 32;
         break;
     case 2:   // alto
         terrain_rings = 6; terrain_cell = 24.0; msaa = 4;
         forest = true; haze = true; ambient_occlusion = true;
+        ibl_reflections = true; flight_fx = true;
         texture_bits = 32;
         break;
     default:  // ultra
-        terrain_rings = 7; terrain_cell = 18.0; msaa = 4;
+        terrain_rings = 8; terrain_cell = 18.0; msaa = 4;
         forest = true; haze = true; ambient_occlusion = true;
+        ibl_reflections = true; flight_fx = true;
         texture_bits = 64;
         break;
     }
@@ -108,17 +112,32 @@ bool Config::load(const std::string& file) {
     if (find_num(src, "weather", v)) weather = static_cast<int>(v);
     if (find_num(src, "hour", v)) hour = v;
     if (find_num(src, "g_tolerance", v)) g_tolerance = v;
+    find_bool(src, "arcade_mode", arcade_mode);
+    if (find_num(src, "aircraft", v)) aircraft = static_cast<int>(v);
 
-    find_bool(src, "panel_overlay", panel_overlay);
+    find_bool(src, "hud_panel", hud_panel);
     if (find_num(src, "panel_alpha", v)) panel_alpha = v;
     if (find_num(src, "font_scale", v)) font_scale = static_cast<int>(v);
     find_bool(src, "show_radar", show_radar);
     find_bool(src, "show_forces", show_forces);
     find_bool(src, "show_trail", show_trail);
 
+    if (find_num(src, "volume_master", v)) volume_master = v;
+    if (find_num(src, "volume_engine", v)) volume_engine = v;
+    if (find_num(src, "volume_voice", v)) volume_voice = v;
+    find_bool(src, "muted", muted);
+    if (find_num(src, "voice_language", v))
+        voice_language = static_cast<int>(v);
+
     if (find_num(src, "quality", v)) quality = static_cast<int>(v);
     find_bool(src, "ambient_occlusion", ambient_occlusion);
+    find_bool(src, "ibl_reflections", ibl_reflections);
+    find_bool(src, "flight_fx", flight_fx);
     find_bool(src, "fov_effect", fov_effect);
+    find_bool(src, "gamepad_enabled", gamepad_enabled);
+    find_bool(src, "gamepad_invert_pitch", gamepad_invert_pitch);
+    if (find_num(src, "gamepad_sensitivity", v)) gamepad_sensitivity = v;
+    if (find_num(src, "gamepad_deadzone", v)) gamepad_deadzone = v;
     return true;
 }
 
@@ -147,17 +166,31 @@ bool Config::save(const std::string& file) const {
     put_int(f, "weather", weather);
     put_num(f, "hour", hour, 2, false);
     put_num(f, "g_tolerance", g_tolerance, 2, false);
+    put_bool(f, "arcade_mode", arcade_mode);
+    put_int(f, "aircraft", aircraft);
 
-    put_bool(f, "panel_overlay", panel_overlay);
+    put_bool(f, "hud_panel", hud_panel);
     put_num(f, "panel_alpha", panel_alpha, 2, false);
     put_int(f, "font_scale", font_scale);
     put_bool(f, "show_radar", show_radar);
     put_bool(f, "show_forces", show_forces);
     put_bool(f, "show_trail", show_trail);
 
+    put_num(f, "volume_master", volume_master, 2, false);
+    put_num(f, "volume_engine", volume_engine, 2, false);
+    put_num(f, "volume_voice", volume_voice, 2, false);
+    put_bool(f, "muted", muted);
+    put_int(f, "voice_language", voice_language);
+
     put_int(f, "quality", quality);
     put_bool(f, "ambient_occlusion", ambient_occlusion);
-    put_bool(f, "fov_effect", fov_effect, true);
+    put_bool(f, "ibl_reflections", ibl_reflections);
+    put_bool(f, "flight_fx", flight_fx);
+    put_bool(f, "fov_effect", fov_effect);
+    put_bool(f, "gamepad_enabled", gamepad_enabled);
+    put_bool(f, "gamepad_invert_pitch", gamepad_invert_pitch);
+    put_num(f, "gamepad_sensitivity", gamepad_sensitivity, 2, false);
+    put_num(f, "gamepad_deadzone", gamepad_deadzone, 2, true);
     std::fprintf(f, "}\n");
     std::fclose(f);
     return true;

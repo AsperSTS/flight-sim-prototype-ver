@@ -16,6 +16,11 @@
 
 namespace su57 {
 
+// Cupula celeste 3D (Rayleigh + Mie + cirros) que rota con la camara.
+void draw_sky_dome(const TimeOfDay& tod, const FlightCamera& cam,
+                   double altitude, double overcast, double time);
+void unload_sky_dome();
+
 // Estrellas, luna y sol, en ese orden (de mas lejano a mas brillante).
 void draw_celestial(const TimeOfDay& tod, const Camera3D& cam,
                     double altitude, Rectangle view);

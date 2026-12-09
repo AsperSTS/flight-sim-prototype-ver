@@ -5,6 +5,7 @@
 #include <cstdio>
 
 #include "view/theme.hpp"
+#include "view/ui.hpp"
 
 namespace su57 {
 namespace {
@@ -25,9 +26,9 @@ Color to_phosphor(Color c, double gain) {
     // azul, y usar la media aritmetica aplanaria el mar contra la montana.
     const double y = (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255.0;
     const double k = clampd(std::pow(y, 0.85) * gain, 0.0, 1.0);
-    return Color{static_cast<unsigned char>(18 * k),
+    return Color{static_cast<unsigned char>(24 * k),
                  static_cast<unsigned char>(255 * k),
-                 static_cast<unsigned char>(120 * k),
+                 static_cast<unsigned char>(205 * k),
                  static_cast<unsigned char>(clampd(150.0 * k + 26.0, 0, 255))};
 }
 
@@ -62,7 +63,7 @@ void WorldMap::unload() {
 }
 
 void WorldMap::zoom(double d) {
-    half_extent = clampd(half_extent * (1.0 - d * 0.18), 6000.0, 90000.0);
+    half_extent = clampd(half_extent * (1.0 - d * 0.18), 6000.0, 220000.0);
 }
 
 // --------------------------------------------------------------------------
@@ -71,19 +72,54 @@ void WorldMap::build(const Terrain& terrain) {
     Image img = GenImageColor(SAMPLES, SAMPLES, BLACK);
     const double step = 2.0 * half_extent / SAMPLES;
 
-    // Sombreado analitico del relieve, con el sol convencional de cartografia
-    // al noroeste. Sin el, un mapa hipsometrico plano no deja distinguir una
-    // ladera de una meseta a la misma altura.
+    // Primera pasada: solo suelo y agua. `ground` evita el clima, que este
+    // mapa no usa (la paleta es hipsometrica), y guardar la rejilla permite
+    // sombrear el relieve con vecinos ya muestreados en vez de lanzar dos
+    // consultas mas al ruido por pixel.
+    constexpr std::size_t N = static_cast<std::size_t>(SAMPLES) * SAMPLES;
+    std::vector<float> H(N);
+    std::vector<float> W(N);            // nivel de agua, o NO_WATER
+    std::vector<unsigned char> wet(N);
     for (int py = 0; py < SAMPLES; ++py) {
         for (int px = 0; px < SAMPLES; ++px) {
             // Norte hacia ARRIBA: la fila 0 es el norte maximo.
             const double n = half_extent - py * step;
             const double e = -half_extent + px * step;
-            const double h = terrain.height(n, e);
-            Color c = relief_color(h);
-            if (h > 0.0) {
-                const double dn = terrain.height(n + step, e) - h;
-                const double de = terrain.height(n, e + step) - h;
+            const WorldSample s = terrain.ground(n, e);
+            const std::size_t i = static_cast<std::size_t>(py) * SAMPLES + px;
+            H[i] = s.height;
+            W[i] = s.water;
+            wet[i] = s.underwater() ? 1 : 0;
+        }
+    }
+
+    // Sombreado analitico del relieve, con el sol convencional de cartografia
+    // al noroeste. Sin el, un mapa hipsometrico plano no deja distinguir una
+    // ladera de una meseta a la misma altura.
+    for (int py = 0; py < SAMPLES; ++py) {
+        for (int px = 0; px < SAMPLES; ++px) {
+            const std::size_t i = static_cast<std::size_t>(py) * SAMPLES + px;
+            const double h = H[i];
+            const bool water = wet[i] != 0;
+            Color c;
+            if (water) {
+                // Mar, lago o rio: azul mas oscuro cuanto mas hondo. Asi los
+                // rios del drenaje se leen en el mapa, no solo el mar.
+                const double depth = clampd((W[i] - h) / 260.0, 0.0, 1.0);
+                c = Color{
+                    static_cast<unsigned char>(22.0 + 26.0 * depth),
+                    static_cast<unsigned char>(92.0 - 58.0 * depth),
+                    static_cast<unsigned char>(140.0 - 70.0 * depth), 255};
+            } else {
+                c = relief_color(h);
+            }
+            if (h > 0.0 && !water) {
+                const std::size_t in =
+                    static_cast<std::size_t>(std::max(py - 1, 0)) * SAMPLES + px;
+                const std::size_t ie =
+                    static_cast<std::size_t>(py) * SAMPLES + std::min(px + 1, SAMPLES - 1);
+                const double dn = H[in] - h;
+                const double de = H[ie] - h;
                 // Iluminacion desde el noroeste, a 45 grados
                 const double sh = clampd(1.0 + (dn - de) / (step * 0.9) * 0.55,
                                          0.55, 1.45);
@@ -95,7 +131,7 @@ void WorldMap::build(const Terrain& terrain) {
             // que distingue una ladera suave de un farallon, porque la
             // luminancia sola no lleva esa informacion.
             const double band = std::fmod(std::fabs(h), 400.0);
-            const double gain = (h > 0.0 && band < 26.0) ? 1.55 : 1.0;
+            const double gain = (h > 0.0 && !water && band < 26.0) ? 1.55 : 1.0;
             c = to_phosphor(c, gain);
             ImageDrawPixel(&img, px, py, c);
         }
@@ -201,8 +237,9 @@ void WorldMap::draw(const Terrain& terrain, const Telemetry& tel,
             DrawCircleV(p, r, col);
         }
         if (c.kind == Contact::AIRFIELD || c.kind == Contact::CARRIER)
-            DrawText(c.label.c_str(), static_cast<int>(p.x) + 11,
-                     static_cast<int>(p.y) - 6, 13, col);
+            ui::text(static_cast<float>(p.x) + 11.0f,
+                     static_cast<float>(p.y) - 6.0f, c.label.c_str(), 11.0f,
+                     col, 0.4f);
     }
 
     // --- El avion -----------------------------------------------------------
@@ -219,21 +256,21 @@ void WorldMap::draw(const Terrain& terrain, const Telemetry& tel,
                     theme::VOID_);
 
     // --- Cartela -----------------------------------------------------------
-    DrawRectangle(static_cast<int>(box.x), static_cast<int>(box.y) - 42,
-                  static_cast<int>(side), 40, Color{4, 10, 7, 150});
-    DrawText("MAPA DEL ESCENARIO", static_cast<int>(box.x) + 12,
-             static_cast<int>(box.y) - 34, 20, theme::PHOS);
+    const Rectangle head{box.x, box.y - 54.0f, side, 48.0f};
+    ui::glass(head, 0.62f, 4.0f);
+    ui::brackets(head, 12.0f, theme::with_alpha(theme::PHOS, 110));
+    ui::text(box.x + 16.0f, box.y - 44.0f, "MAPA DEL ESCENARIO", 15.0f,
+             theme::PHOS, 2.2f, ui::Weight::SemiBold);
     char buf[160];
     std::snprintf(buf, sizeof(buf),
-                  "LADO %.0f km   ·   N %+.1f km   E %+.1f km   ·   "
-                  "RUEDA ACERCAR   ·   M CERRAR",
+                  "LADO %.0f km   /   N %+.1f km   E %+.1f km   /   "
+                  "RUEDA ACERCAR   /   M CERRAR",
                   2.0 * half_extent / 1000.0, pos.x / 1000.0, pos.y / 1000.0);
-    DrawText(buf, static_cast<int>(box.x) + 12, static_cast<int>(box.y) - 14,
-             12, theme::PHOS_MID);
+    ui::text(box.x + 16.0f, box.y - 21.0f, buf, 9.5f, theme::PHOS_MID, 1.0f);
 
     // Rosa de los vientos: el mapa NO gira, y hay que decirlo.
-    DrawText("N", static_cast<int>(box.x + side * 0.5) - 5,
-             static_cast<int>(box.y) + 8, 20, theme::AMBER);
+    ui::text_center(box.x + side * 0.5f, box.y + 8.0f, "N", 15.0f, theme::AMBER,
+                    1.0f, ui::Weight::SemiBold);
 }
 
 }  // namespace su57

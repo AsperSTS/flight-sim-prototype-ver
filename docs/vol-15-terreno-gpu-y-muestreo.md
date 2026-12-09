@@ -12,6 +12,18 @@
 
 ---
 
+> **Nota (2026):** este volumen describe el renderizador de **anillos
+> concentricos**, que ya no esta en el codigo. Al escalar el mundo a 256 km y
+> meter rios, lagos y biomas, la malla de anillos y los props empezaron a
+> pelearse: costuras entre anillos, losas de agua inclinadas en las orillas y
+> un corte recto en el mar. La solucion fue dejar de adaptar el renderizador
+> propio y **copiar el quadtree de `proceduralworldrust` (minimal3d)**:
+> nodos de 20x20 cuadrados con faldones, shaders de terreno/agua/props y
+> vegetacion repartida por bioma. Vive en `src/view/pw/`, y `TerrainMesh`
+> solo traduce camara, niebla y luz. Los tres problemas que cuenta este
+> volumen (Nyquist, precision de profundidad y bruma) siguen siendo las
+> razones de fondo del diseno actual, asi que el texto se conserva.
+
 ## 15.1 El síntoma: "las montañas cambian de forma solas"
 
 La primera versión del terreno en C++ hacía lo siguiente:

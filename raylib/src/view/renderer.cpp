@@ -73,40 +73,45 @@ void FlightCamera::update(double dt, const Vec3& ac_pos, const Quat& ac_quat,
     const Mat3 C = quat_to_dcm(ac_quat);      // NED -> cuerpo
     if (!init_) { smooth_pos_ = ac_pos; init_ = true; }
 
-    // El campo de vision se abre con la velocidad, filtrado para que sea un
-    // efecto que se SIENTE y no un cambio que se ve. La referencia es
-    // 200 m/s: por debajo no ensancha, y satura en +14 grados.
+    // El campo de vision se abre con la velocidad para transmitir sensacion
+    // visceral de aceleracion y Mach 1-2.
     const double target = fov_effect
-        ? clampd((tas_ - 200.0) / 380.0, 0.0, 1.0) * 14.0 : 0.0;
-    fov_smooth_ += (target - fov_smooth_) * (1.0 - std::exp(-dt * 1.6));
+        ? clampd((tas_ - 140.0) / 360.0, 0.0, 1.0) * 18.0 : 0.0;
+    fov_smooth_ += (target - fov_smooth_) * (1.0 - std::exp(-dt * 2.2));
     cam.fovy = static_cast<float>(fov + fov_smooth_);
 
     // --- Sacudida ---------------------------------------------------------
-    // Dos fuentes, ambas reales: la carga estructural bajo G y la vibracion
-    // aerodinamica, que crece con la presion dinamica.
+    // En cabina 3D NUNCA desplazamos el ojo bruscamente (ni siquiera a Mach 1):
+    // solo una micro-vibracion angular imperceptible (<= 0.001 rad) bajo G altos.
     shake_t_ += dt;
-    const double g_ex = std::max(std::fabs(shake_nz_) - 2.0, 0.0) * 0.020;
-    const double q_ex = std::max(shake_q_ - 25000.0, 0.0) / 60000.0 * 0.035;
-    const double amp = std::min(g_ex + q_ex, 0.42);
-    const Vec3 jitter{amp * std::sin(shake_t_ * 47.3),
-                      amp * std::sin(shake_t_ * 39.1 + 1.7),
-                      amp * std::sin(shake_t_ * 53.7 + 0.4)};
+    const double g_ex = std::max(std::fabs(shake_nz_) - 2.8, 0.0) * 0.012;
+    const double q_ex = std::max(shake_q_ - 45000.0, 0.0) / 90000.0 * 0.012;
+    const double ext_amp = std::min(g_ex + q_ex, 0.14);
+    const Vec3 jitter{ext_amp * std::sin(shake_t_ * 39.3),
+                      ext_amp * std::sin(shake_t_ * 33.7 + 1.7),
+                      ext_amp * std::sin(shake_t_ * 44.1 + 0.4)};
 
     if (mode == COCKPIT) {
-        const Vec3 eye = ac_pos + dcm_mul_T(C, eye_offset + jitter);
-        // La mirilla se mueve respecto al avion: el piloto gira la cabeza
-        const Mat3 L = quat_to_dcm(quat_from_euler(0.0, look_pitch, look_yaw));
+        const Vec3 eye = ac_pos + dcm_mul_T(C, eye_offset);
+        // Micro-vibracion angular muy suave solo bajo carga G fuerte
+        const double ang_vib = std::min(g_ex * 0.06, 0.0014);
+        const double vp = ang_vib * std::sin(shake_t_ * 31.0);
+        const double vy = ang_vib * std::cos(shake_t_ * 27.0);
+        const Mat3 L = quat_to_dcm(quat_from_euler(0.0, look_pitch + vp, look_yaw + vy));
         const Vec3 fwd_b = dcm_mul_T(L, Vec3{1.0, 0.0, 0.0});
         const Vec3 up_b = dcm_mul_T(L, Vec3{0.0, 0.0, -1.0});
         look_at(eye, eye + dcm_mul_T(C, fwd_b) * 100.0, dcm_mul_T(C, up_b));
 
     } else if (mode == CHASE) {
-        // Camara detras del avion, suavizada para que no vibre con cada
-        // rafaga. El filtro exponencial es independiente del paso.
+        // Camara cinematografica en 3ra persona: mas cerca (24 m), se estira al
+        // acelerar a Mach 1+ y apunta ligeramente por delante del caza.
+        const double speed_pull = clampd((tas_ - 180.0) / 340.0, 0.0, 1.0) * 5.0;
+        const double d = chase_dist + speed_pull;
         const Vec3 target =
-            ac_pos + dcm_mul_T(C, Vec3{-chase_dist, 0.0, -chase_dist * 0.17});
-        smooth_pos_ += (target - smooth_pos_) * (1.0 - std::exp(-dt * 6.0));
-        look_at(smooth_pos_ + jitter, ac_pos,
+            ac_pos + dcm_mul_T(C, Vec3{-d, 0.0, -d * 0.21});
+        smooth_pos_ += (target - smooth_pos_) * (1.0 - std::exp(-dt * 8.5));
+        const Vec3 aim = ac_pos + dcm_mul_T(C, Vec3{4.5, 0.0, -1.4});
+        look_at(smooth_pos_ + jitter, aim,
                 dcm_mul_T(C, Vec3{0.0, 0.0, -1.0}));
 
     } else if (mode == ORBIT) {

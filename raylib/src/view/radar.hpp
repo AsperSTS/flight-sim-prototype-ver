@@ -23,9 +23,10 @@ namespace su57 {
 
 class Radar {
 public:
-    // Escalas seleccionables [m de radio]
-    static constexpr std::array<double, 4> SCALES = {1500.0, 4000.0, 12000.0,
-                                                     40000.0};
+    // Escalas seleccionables [m de radio]. La ultima cubre el continente
+    // entero: en un mundo de 256 km, 40 km se queda en un barrio.
+    static constexpr std::array<double, 5> SCALES = {1500.0, 4000.0, 12000.0,
+                                                     40000.0, 100000.0};
 
     int radius = 92;
     int scale_idx = 1;
@@ -61,6 +62,10 @@ private:
     // habia en la malla del terreno.
     static constexpr int GRID = 29;
     mutable std::vector<double> relief_;
+    // Banderas de agua (mar, lago, rio) de la misma rejilla. Sin ellas el
+    // radar pintaba un rio o un lago como si fuera tierra baja, porque solo
+    // miraba la cota del terreno y no el nivel del agua que lo cubre.
+    mutable std::vector<unsigned char> water_;
     mutable long key_i_ = 1L << 40, key_j_ = 1L << 40;
     mutable double key_range_ = -1.0;
 };

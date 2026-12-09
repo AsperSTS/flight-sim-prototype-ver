@@ -13,11 +13,12 @@
 #include <vector>
 
 #include "app/config.hpp"
+#include "app/save_game.hpp"
 #include "app/sim_loop.hpp"
 
 namespace su57 {
 
-enum class AppState { LOADING, MENU, SETTINGS, FLIGHT };
+enum class AppState { LOADING, MENU, SETTINGS, FLIGHT, PAUSED, MULTIPLAYER };
 
 // Vuelca los ajustes guardados sobre los modulos vivos. Es el UNICO sitio que
 // sabe que campo de `Config` corresponde a que objeto: si el mapeo estuviera
@@ -36,6 +37,10 @@ public:
         tasks_.push_back({label, std::move(fn)});
     }
     void update(double dt);
+    // Ejecuta todas las tareas pendientes sin esperar fotogramas. Lo usa el
+    // arranque con argumentos, que se salta la pantalla de carga pero
+    // necesita el mundo igual.
+    void run_all();
     void draw(int w, int h) const;
     bool finished() const { return finished_; }
     void reset() { done_ = 0; finished_ = false; elapsed_ = 0.0; }
@@ -51,34 +56,88 @@ private:
 };
 
 // --------------------------------------------------------------------------
-// Menu de inicio: tres opciones, nada mas.
+// Menu de inicio: continuar partida, cubierta, vuelo, multijugador, ajustes y salir.
 class Menu {
 public:
-    enum Action { NONE = -1, START_RUNWAY = 0, START_AIR = 1, OPEN_SETTINGS = 2 };
+    enum Action {
+        NONE = -1,
+        CONTINUE_SAVE = 0,
+        START_RUNWAY = 1,
+        START_AIR = 2,
+        OPEN_MULTIPLAYER = 3,
+        OPEN_SETTINGS = 4,
+        EXIT = 5
+    };
 
-    int sel = 1;                     // por defecto: en el aire
+    int sel = 2;                     // por defecto: en el aire (o continuar si hay partida)
     Action action = NONE;
+    SaveSummary saved{};
+    bool arcade_mode = false;
+    bool mode_changed = false;
+    int aircraft = 0;                // 0 = Su-57 Felon, 1 = F-22 Raptor
+    bool aircraft_changed = false;
 
+    void refresh_save();
     void update(double dt);
     void handle_keys();
-    void draw(const WireMesh& jet, int w, int h);
-    // Igual que en los ajustes: el rectangulo que se ve y el que responde al
-    // raton salen de la misma funcion.
+    void draw(const WireMesh& jet, Su57Model& model, int w, int h);
     Rectangle item_rect(int i, int w, int h) const;
-    // Hay que llamarla ANTES de cerrar la ventana: la textura vive en la
-    // GPU y liberarla sin contexto de OpenGL es un error.
+    Rectangle mode_pill_rect(bool arcade, int w, int h) const;
+    Rectangle jet_pill_rect(int idx, int w, int h) const;
     void unload();
 
 private:
     double t_ = 0.0;
     Camera3D cam_{};
-    // El jet se dibuja en su propia textura y no directamente en pantalla.
-    // Si se dibujara en pantalla, la proyeccion usaria la relacion de
-    // aspecto de la VENTANA y el recuadro solo recortaria un trozo de una
-    // imagen centrada en otro sitio: el avion aparecia descuadrado y a
-    // medias. Con textura propia, el encuadre es exacto.
     RenderTexture2D tex_{};
     bool has_tex_ = false;
+};
+
+// --------------------------------------------------------------------------
+// Menu de pausa en vuelo (ESC / Start). Se dibuja sobre la escena congelada
+// y se cierra de nuevo con ESC.
+class PauseMenu {
+public:
+    enum Action {
+        NONE = -1,
+        RESUME = 0,
+        SAVE_NOW = 1,
+        OPEN_SETTINGS = 2,
+        RESTART = 3,
+        MAIN_MENU = 4,
+        QUIT_APP = 5
+    };
+
+    int sel = 0;
+    Action action = NONE;
+    std::string status_msg;
+    double status_t = 0.0;
+
+    void reset() { sel = 0; action = NONE; }
+    void flash(const std::string& msg) { status_msg = msg; status_t = 2.6; }
+    void update(double dt);
+    void handle_keys();
+    void draw(const Simulator& sim, int w, int h) const;
+    Rectangle item_rect(int i, int w, int h) const;
+};
+
+// --------------------------------------------------------------------------
+// Navegador de servidores multijugador (simulacion visual de lobby; red en
+// desarrollo — ver PENDIENTES.md).
+class MultiplayerScreen {
+public:
+    int sel = 0;
+    bool close = false;
+    bool connecting_modal = false;
+
+    void reset() { close = false; connecting_modal = false; }
+    void update(double dt) { t_ += dt; }
+    void handle_keys();
+    void draw(int w, int h) const;
+
+private:
+    double t_ = 0.0;
+    Rectangle row_rect(int i, int w) const;
 };
 
 // --------------------------------------------------------------------------
@@ -91,7 +150,6 @@ public:
 
     int sel = 0;
     bool close = false;
-
     void handle_keys();
     void draw(int w, int h) const;
 
@@ -109,6 +167,7 @@ private:
     Config& cfg_;
     std::vector<Row> rows_;
     std::vector<Group> groups_;
+    int tab_ = 0;        // grupo visible en la barra de pestanas
     int scroll_ = 0;
 
     void build();

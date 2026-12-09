@@ -89,6 +89,7 @@ public:
     double fuel_flow = 0.0;  // consumo [kg/s]
     double egt = 300.0;      // temperatura de gases de escape [K]
     bool failed[2] = {false, false};
+    bool arcade_mode = false;
 
     double update(double dt, double throttle, bool afterburner,
                   const AtmoState& atm, double mach);

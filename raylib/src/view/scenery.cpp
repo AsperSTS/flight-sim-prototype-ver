@@ -69,14 +69,18 @@ void PineForest::step_build(const TimeOfDay& tod) {
             const double e = j * sp + hash2(i, j, 2) * sp * 0.85;
             if ((n - cn) * (n - cn) + (e - ce) * (e - ce) > range * range)
                 continue;
-            const double h = terrain_.height(n, e);
-            if (h <= MIN_ALT || h >= MAX_ALT) continue;
-            // La densidad cae con la altitud: menos arboles cerca de la
-            // cumbre, hasta desaparecer en el limite arboreo.
-            const double prob =
-                0.88 * clampd(1.0 - (h - 300.0) / 1400.0, 0.12, 1.0);
+            // El árbol lo decide el mundo procedural, no una cota fija: no
+            // crece en el agua, ni en el cauce de un río, ni donde el clima
+            // no da suelo abierto. La densidad sale del bioma (bosque,
+            // estepa, selva...) y cae sola al acercarse a la nieve o la roca.
+            const WorldSample s = terrain_.sample(n, e);
+            if (s.underwater() || s.riverBank > 0.05f) continue;
+            if (s.height <= MIN_ALT || s.height >= MAX_ALT) continue;
+            const double prob = clampd(
+                terrain_.world().surface(s, 0.85f).treeDensity * 1.15,
+                0.0, 0.95);
             if (hash2(i, j, 3) >= prob) continue;
-            pending_.push_back(Tree{n, e, h, 13.0 + 15.0 * hash2(i, j, 4),
+            pending_.push_back(Tree{n, e, s.height, 13.0 + 15.0 * hash2(i, j, 4),
                                     0.80 + 0.40 * hash2(i, j, 5)});
         }
     }

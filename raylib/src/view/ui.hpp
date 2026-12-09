@@ -1,0 +1,96 @@
+#pragma once
+// Sistema de interfaz: tipografia y primitivas de cristal.
+//
+// Una sola capa para que el menu, los ajustes, la carga y el HUD hablen el
+// mismo idioma visual. Antes cada pantalla llamaba a DrawText con la fuente
+// de consola de raylib y dibujaba sus propios marcos; el resultado eran
+// cuatro estilos distintos conviviendo.
+//
+// Reglas del estilo, tomadas de las referencias:
+//   1. Tipografia condensada, mayusculas y con tracking abierto. El ancho lo
+//      da la letra, no el espaciado entre palabras.
+//   2. Paneles de cristal: negro translucido, esquinas apenas redondeadas y
+//      una hairline de un pixel. Nada de bordes gruesos ni degradados suaves.
+//   3. La jerarquia se hace con tamano y opacidad, no con cajas invertidas.
+//   4. El ambar es el acento de la interfaz; la menta es el color del HUD y
+//      de los datos en vuelo. El rojo solo para lo que exige accion.
+
+#include <raylib.h>
+
+#include <string>
+#include <vector>
+
+#include "view/theme.hpp"
+
+namespace su57 {
+namespace ui {
+
+// Peso de la tipografia. `Bold` cae sobre SemiBold: Barlow Condensed ya es
+// estrecha y un cuarto peso no aporta nada que el tracking no resuelva.
+enum class Weight { Regular, Medium, SemiBold, Bold = SemiBold };
+
+// Carga las fuentes desde resources/fonts/. Se llama una vez, con el
+// contexto de OpenGL ya creado. Si los archivos no estan, cae a la fuente
+// por defecto de raylib y el programa sigue siendo usable.
+void load();
+void unload();
+bool ready();
+
+// --- Texto ----------------------------------------------------------------
+// `tracking` son pixeles EXTRA entre letras (el espaciado del estilo). Todas
+// las medidas y todos los dibujos pasan por aqui para que lo que se mide y
+// lo que se pinta coincida siempre.
+float width(const char* s, float size, float tracking = 0.0f,
+            Weight w = Weight::Regular);
+inline float width(const std::string& s, float size, float tracking = 0.0f,
+                   Weight w = Weight::Regular) {
+    return width(s.c_str(), size, tracking, w);
+}
+void text(float x, float y, const char* s, float size, Color c,
+          float tracking = 0.0f, Weight w = Weight::Regular);
+// Alineaciones. La vertical usa la altura de mayuscula, no la caja entera:
+// centrar por la caja deja el texto opticamente alto.
+void text_right(float right, float y, const char* s, float size, Color c,
+                float tracking = 0.0f, Weight w = Weight::Regular);
+void text_center(float cx, float y, const char* s, float size, Color c,
+                 float tracking = 0.0f, Weight w = Weight::Regular);
+void text_vmid(float x, float cy, const char* s, float size, Color c,
+               float tracking = 0.0f, Weight w = Weight::Regular);
+void text_right_vmid(float right, float cy, const char* s, float size, Color c,
+                     float tracking = 0.0f, Weight w = Weight::Regular);
+
+// Sombra de texto: el HUD se dibuja sobre cielo y terreno, y una menta fina
+// sobre un cielo claro desaparece. La sombra de un pixel devuelve el
+// contraste sin encerrar cada dato en una caja.
+void set_text_shadow(bool on);
+
+// Parte un texto en lineas que quepan en `max_w`. Respeta los '\n' literales.
+std::vector<std::string> wrap(const char* s, float size, float max_w,
+                              float tracking = 0.0f,
+                              Weight w = Weight::Regular);
+
+// --- Primitivas de panel --------------------------------------------------
+// Relleno de cristal: negro translucido + borde de un pixel. `alpha` es la
+// opacidad del relleno, [0,1].
+void glass(Rectangle r, float alpha = 0.74f, float radius = 5.0f);
+void outline(Rectangle r, Color c, float radius = 5.0f, float thickness = 1.0f);
+// Esquinas en L, como las de una pantalla de datos. No cierran el marco: se
+// leen como marcas de recorte, no como una caja mas.
+void brackets(Rectangle r, float len, Color c, float thickness = 1.0f);
+// Hairline horizontal o vertical de un pixel.
+void hline(float x0, float x1, float y, Color c);
+void vline(float x, float y0, float y1, Color c);
+
+// Barra fina con carril. Es la sustitucion del vumetro de diodos: misma
+// lectura de un golpe, sin fingir una resolucion que el dato no tiene.
+void bar(Rectangle r, double frac, Color fill, Color track);
+// Barra centrada en cero, para mandos y derrape.
+void bar_center(Rectangle r, double frac, Color fill, Color track);
+
+// Etiqueta pequena de seccion: texto en mayusculas con tracking y una
+// hairline que la prolonga hasta el borde derecho del panel.
+void label_rule(float x, float y, float right, const char* s, Color c,
+                Color rule_c);
+
+}  // namespace ui
+}  // namespace su57

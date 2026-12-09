@@ -81,7 +81,13 @@ if(MSVC) # If using the VS compiler...
 endif()
 
 target_include_directories("${CMAKE_PROJECT_NAME}" PUBLIC
-	"${CMAKE_CURRENT_SOURCE_DIR}/src/")   # rutas de modulo: #include "core/..."
+	"${CMAKE_CURRENT_SOURCE_DIR}/src/"   # rutas de modulo: #include "core/..."
+	# La raylib que se enlaza es la 5.0 de thirdparty, no la de Homebrew. Hay
+	# que poner su cabecera ANTES de /opt/homebrew/include (que se anade por
+	# GLM), o el compilador toma la 6.0 y el binario enlaza la 5.0: dos
+	# versiones con la misma API a medias y distinta estructura en memoria.
+	"${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/raylib-5.0/src"
+)
 
 # --- Dependencias de la migracion ------------------------------------------
 # GLM para vectores y cuaterniones, Eigen para resolver I*w_dot = M.
@@ -101,6 +107,7 @@ set(SU57_CORE_SOURCES
 	${CMAKE_CURRENT_SOURCE_DIR}/src/core/dynamics.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/src/core/environment.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/src/core/logging.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/src/core/procedural_world.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/src/core/world.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/src/control/fbw.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/src/vehicles/su57_aero.cpp
@@ -129,6 +136,25 @@ foreach(SU57_TEST toolchain physics)
 	target_link_libraries(${SU57_TEST}_test PRIVATE raylib_static)
 	add_test(NAME ${SU57_TEST} COMMAND ${SU57_TEST}_test)
 endforeach()
+
+# El sonido se prueba sin raylib y sin dispositivo: solo la sintesis. Si la
+# prueba necesitara la tarjeta, en CI no probaria nada.
+add_executable(sound_test
+	${CMAKE_CURRENT_SOURCE_DIR}/tests/sound_tests.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/src/sound/engine.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/src/sound/rita.cpp)
+set_property(TARGET sound_test PROPERTY CXX_STANDARD 17)
+target_include_directories(sound_test PRIVATE
+	"${CMAKE_CURRENT_SOURCE_DIR}/src/" ${GLM_INC} ${EIGEN_INC})
+add_test(NAME sound COMMAND sound_test)
+
+# Banco de escucha: renderiza WAVs para oirlos sin abrir el simulador.
+add_executable(sound_render
+	${CMAKE_CURRENT_SOURCE_DIR}/tools/render_sounds.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/src/sound/engine.cpp)
+set_property(TARGET sound_render PROPERTY CXX_STANDARD 17)
+target_include_directories(sound_render PRIVATE
+	"${CMAKE_CURRENT_SOURCE_DIR}/src/")
 
 
 

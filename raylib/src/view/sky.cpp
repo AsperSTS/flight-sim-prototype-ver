@@ -1,7 +1,11 @@
 #include "view/sky.hpp"
 
+#include <raymath.h>
+#include <rlgl.h>
+
 #include <cmath>
 
+#include "view/pw/pw_assets.hpp"
 #include "view/theme.hpp"
 
 namespace su57 {
@@ -47,6 +51,90 @@ void disc_glow(float x, float y, float r, Color c, int layers = 7) {
 }
 
 }  // namespace
+
+// --------------------------------------------------------------------------
+// Cupula celeste 3D con dispersion Rayleigh + Mie + cirros altos.
+namespace {
+struct SkyDomeGPU {
+    bool init = false;
+    Model sphere{};
+    Shader shader{};
+    int loc_sun_dir = -1, loc_sun_col = -1;
+    int loc_zenith = -1, loc_horizon = -1;
+    int loc_day = -1, loc_overcast = -1, loc_time = -1;
+};
+SkyDomeGPU g_sky{};
+}  // namespace
+
+void unload_sky_dome() {
+    if (!g_sky.init) return;
+    if (g_sky.sphere.meshCount > 0) UnloadModel(g_sky.sphere);
+    if (g_sky.shader.id != 0 && g_sky.shader.id != rlGetShaderIdDefault())
+        UnloadShader(g_sky.shader);
+    g_sky = SkyDomeGPU{};
+}
+
+void draw_sky_dome(const TimeOfDay& tod, const FlightCamera& cam,
+                   double altitude, double overcast, double time) {
+    if (!g_sky.init) {
+        g_sky.shader = pw::assets::loadShader("sky");
+        g_sky.loc_sun_dir  = GetShaderLocation(g_sky.shader, "sunDir");
+        g_sky.loc_sun_col  = GetShaderLocation(g_sky.shader, "sunColor");
+        g_sky.loc_zenith   = GetShaderLocation(g_sky.shader, "zenithColor");
+        g_sky.loc_horizon  = GetShaderLocation(g_sky.shader, "horizonColor");
+        g_sky.loc_day      = GetShaderLocation(g_sky.shader, "daylight");
+        g_sky.loc_overcast = GetShaderLocation(g_sky.shader, "overcast");
+        g_sky.loc_time     = GetShaderLocation(g_sky.shader, "time");
+        g_sky.sphere = LoadModelFromMesh(GenMeshSphere(1.0f, 20, 24));
+        g_sky.sphere.materials[0].shader = g_sky.shader;
+        g_sky.init = true;
+    }
+
+    const auto col = sky_column(tod, altitude);
+    const SkyColor zen = col.front();
+    const SkyColor hor = col.back();
+    const SkyColor sun = sun_disc_color(tod);
+
+    Vector3 sdir = to_rl(tod.sun_dir());
+    if (Vector3Length(sdir) > 1e-4f) sdir = Vector3Normalize(sdir);
+    else sdir = Vector3{0.4f, 0.8f, 0.4f};
+
+    const float sd[3] = {sdir.x, sdir.y, sdir.z};
+    const float sc[3] = {static_cast<float>(sun.r / 255.0),
+                         static_cast<float>(sun.g / 255.0),
+                         static_cast<float>(sun.b / 255.0)};
+    const float zc[3] = {static_cast<float>(zen.r / 255.0),
+                         static_cast<float>(zen.g / 255.0),
+                         static_cast<float>(zen.b / 255.0)};
+    const float hc[3] = {static_cast<float>(hor.r / 255.0),
+                         static_cast<float>(hor.g / 255.0),
+                         static_cast<float>(hor.b / 255.0)};
+    const float dl = static_cast<float>(clampd(tod.daylight(), 0.0, 1.0));
+    const float ov = static_cast<float>(clampd(overcast, 0.0, 1.0));
+    const float tm = static_cast<float>(time);
+
+    SetShaderValue(g_sky.shader, g_sky.loc_sun_dir, sd, SHADER_UNIFORM_VEC3);
+    SetShaderValue(g_sky.shader, g_sky.loc_sun_col, sc, SHADER_UNIFORM_VEC3);
+    SetShaderValue(g_sky.shader, g_sky.loc_zenith, zc, SHADER_UNIFORM_VEC3);
+    SetShaderValue(g_sky.shader, g_sky.loc_horizon, hc, SHADER_UNIFORM_VEC3);
+    SetShaderValue(g_sky.shader, g_sky.loc_day, &dl, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(g_sky.shader, g_sky.loc_overcast, &ov, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(g_sky.shader, g_sky.loc_time, &tm, SHADER_UNIFORM_FLOAT);
+
+    cam.begin_3d();
+    rlDisableDepthTest();
+    rlDisableDepthMask();
+    rlDisableBackfaceCulling();
+    const Matrix xf = MatrixMultiply(
+        MatrixScale(500.0f, 500.0f, 500.0f),
+        MatrixTranslate(cam.cam.position.x, cam.cam.position.y, cam.cam.position.z));
+    DrawMesh(g_sky.sphere.meshes[0], g_sky.sphere.materials[0], xf);
+    rlDrawRenderBatchActive();
+    rlEnableBackfaceCulling();
+    rlEnableDepthMask();
+    rlEnableDepthTest();
+    cam.end_3d();
+}
 
 void draw_celestial(const TimeOfDay& tod, const Camera3D& cam,
                     double altitude, Rectangle view) {

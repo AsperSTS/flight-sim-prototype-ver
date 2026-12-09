@@ -54,9 +54,9 @@ public:
     double fov = 65.0;                 // grados, ajustable con la rueda
     // Mirilla / vista libre controlada con el trackpad
     double look_yaw = 0.0, look_pitch = 0.0;
-    double orbit_yaw = 150.0 * D2R, orbit_pitch = -18.0 * D2R;
-    double orbit_dist = 58.0, chase_dist = 54.0;
-    Vec3 eye_offset{5.35, 0.0, -0.72};   // ojo del piloto
+    double orbit_yaw = 148.0 * D2R, orbit_pitch = 16.0 * D2R;
+    double orbit_dist = 32.0, chase_dist = 24.0;
+    Vec3 eye_offset{5.38, 0.0, -0.78};   // ojo del piloto (vista clara sobre visera)
 
     Camera3D cam{};
 

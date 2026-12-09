@@ -81,6 +81,7 @@ struct Telemetry {
     double gear_load = 0.0, ground_effect = 1.0;
     bool over_g = false, over_q = false, over_temp = false;
     double gloc = 0.0;
+    double redout = 0.0;
     bool crashed = false;
     std::string crash_reason;
 };
@@ -99,6 +100,7 @@ public:
     double t = 0.0;
     double steer = 0.0;           // angulo real de la rueda de morro [rad]
     double g_tolerance = 1.0;     // >1 = piloto mas resistente a la G
+    bool arcade_mode = false;     // true = modo arcade (agil, sin roturas en aire)
     bool crashed = false;
     std::string crash_reason;
 
@@ -134,6 +136,7 @@ private:
     Vec3 rec_pos_{0.0};
     ThrustVectoring* tvc_ = nullptr;
     double g_exposure_ = 0.0;
+    double g_neg_exposure_ = 0.0;
 
     struct State { Vec3 pos, vel; Quat quat; Vec3 omega; };
     struct Deriv { Vec3 dpos, acc; Quat dquat; Vec3 domega; };

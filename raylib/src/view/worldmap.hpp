@@ -27,12 +27,18 @@ public:
 
     bool open = false;
     // Extension cubierta, en metros desde el origen. Abarca el escenario
-    // entero: portaaviones, costa, volcan y cordillera.
-    double half_extent = 60000.0;
+    // entero: portaaviones, mar, costa y continente de 256 km.
+    double half_extent = 140000.0;
     static constexpr int SAMPLES = 320;   // resolucion del relieve muestreado
 
     void toggle() { open = !open; }
     void zoom(double d);
+    // Pinta el mapa una vez que el terreno existe. Se llama desde la carga
+    // para que el primer despliegue no congele un fotograma mientras muestrea
+    // 100 000 puntos del relieve.
+    void prepare(const Terrain& terrain) {
+        if (!has_) build(terrain);
+    }
     void draw(const Terrain& terrain, const Telemetry& tel, const Vec3& pos,
               const std::vector<Contact>& contacts,
               const std::vector<Vec3>& trail, Rectangle view);

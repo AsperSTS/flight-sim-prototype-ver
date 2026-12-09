@@ -1,28 +1,35 @@
 #pragma once
-// Escenario: costa, bosque de pinos, volcan y cordillera.
+// Escenario: continente procedural, mar, ríos y lagos.
 //
-// La geografia esta compuesta a mano
-// con primitivas, no sacada de un mapa: un escenario disenado se lee mejor
-// que uno realista, y aqui lo que importa es tener referencias visuales de
-// escala mientras se vuela.
+// La geografía no está dibujada a mano: la genera `ProceduralWorld` con
+// ruido, drenaje real y clima. El portaaviones está fondeado frente a la
+// costa sur, y desde su cubierta el avión despega hacia un continente de
+// 256 km con playas, llanuras, bosques, ríos que llegan al mar y cordilleras
+// de hasta 3 600 m.
 //
-// DISPOSICION  (x = norte en km, y = este en km, origen = portaaviones)
+// DISPOSICIÓN (x = norte, y = este, origen = portaaviones)
 //
-//   x=46 |  ####  CORDILLERA  picos de hasta 5 800 m
-//   x=23 |    /\   VOLCAN     cono de 3 994 m, 9 km de base
-//   x=14 |  ~~~~   valle del rio, serpentea hacia el mar
-//    x=7 |  ====   LINEA DE COSTA
-//    x=0 |  [  ]   PORTAAVIONES, en mar abierto
+//   +128 km |  ~~~~~~~~  mar abierto (borde del mundo)
+//   +90 km  |  ########  cordilleras del interior
+//   +45 km  |  ~~~~~~    ríos y lagos del drenaje
+//     0 km  |  [  ]      PORTAAVIONES, 500 m al sur de la costa
+//    -3 km  |  ~~~~      mar abierto donde arranca el vuelo
 //
-// El relieve anterior tenia 480 m de rango en 80 km: una llanura que desde
-// 3 000 m parecia un mar liso. Sin variacion vertical no hay sensacion de
-// altura, y volar alto y volar bajo se ven igual.
+// El mundo se genera una vez al arrancar. La consulta de altura es pura: el
+// mismo punto devuelve siempre el mismo suelo, y eso es lo que permite que la
+// malla, el bosque, los proyectiles y el mapa hablen del MISMO terreno sin
+// compartir estado.
+//
+// La generación es perezosa y por etapas: el constructor no toca el ruido, y
+// `prepare()` avanza una pasada cada vez para que la pantalla de carga pueda
+// dibujarse entre medias. Cualquier consulta genera lo que falte, así que el
+// modo por lotes y las pruebas no necesitan saber nada de esto.
 
 #include <algorithm>
-#include <array>
+#include <cstdint>
 #include <vector>
 
-#include "core/vecmath.hpp"
+#include "core/procedural_world.hpp"
 
 namespace su57 {
 
@@ -30,69 +37,149 @@ inline constexpr double SEA_LEVEL = 0.0;
 
 class Terrain {
 public:
-    // --- Portaaviones (sustituye a la pista en tierra) -------------------
-    // Un Nimitz mide 333 x 77 m; la pista angulada, unos 230 m utiles.
+    // --- Portaaviones -----------------------------------------------------
+    // Un Nimitz mide 333 x 77 m; la pista angulada, unos 230 m útiles.
     static constexpr double CARRIER_LEN = 300.0;
     static constexpr double CARRIER_HALF_W = 38.0;
     static constexpr double CARRIER_DECK = 20.0;   // cubierta sobre el mar
     static constexpr double RUNWAY_LEN = CARRIER_LEN;
     static constexpr double RUNWAY_HALF_W = CARRIER_HALF_W;
 
-    // --- Geografia [m] ----------------------------------------------------
-    static constexpr double COAST_X = 7000.0;
-    static constexpr double BEACH_W = 900.0;
-    static constexpr double VOLCANO_N = 23000.0;
-    static constexpr double VOLCANO_E = 1500.0;
-    static constexpr double VOLCANO_PEAK = 3700.0;   // como el Fuji
-    static constexpr double VOLCANO_BASE = 9000.0;
-    static constexpr double RANGE_X = 46000.0;
-    static constexpr double RANGE_PEAK = 7400.0;
-    static constexpr double RANGE_WIDTH = 11000.0;
-    static constexpr double RIVER_W = 700.0;
+    explicit Terrain(unsigned seed = 1337);
 
-    explicit Terrain(unsigned seed = 3);
+    // --- Generación -------------------------------------------------------
+    // Avanza hasta `stages` pasadas de generación. Devuelve true si el mundo
+    // ya está listo. Barato si ya lo está.
+    bool prepare(int stages = 1) const {
+        for (int k = 0; k < stages && !ready_; ++k) advance() ;
+        return ready_;
+    }
+    bool ready() const { return ready_; }
 
-    // Altura del terreno [m sobre el nivel del mar]
-    double height(double north, double east) const;
-
-    bool is_sea(double north, double east) const {
-        return height(north, east) < SEA_LEVEL;
+    // Altura del SUELO [m sobre el nivel del mar]. En el mar es el fondo.
+    double height(double north, double east) const {
+        ensure_ready();
+        return static_cast<double>(world_.height(
+            static_cast<float>(north) + origin_n_,
+            static_cast<float>(east) + origin_e_));
     }
 
-    // Sobre la cubierta del portaaviones
+    // Suelo y agua, sin clima: camino rápido para física, radar y mapa.
+    WorldSample ground(double north, double east) const {
+        ensure_ready();
+        return world_.ground(static_cast<float>(north) + origin_n_,
+                             static_cast<float>(east) + origin_e_);
+    }
+
+    // Suelo, agua y clima en un punto del escenario.
+    WorldSample sample(double north, double east) const {
+        ensure_ready();
+        return world_.sample(static_cast<float>(north) + origin_n_,
+                             static_cast<float>(east) + origin_e_);
+    }
+
+    // Nivel del agua (mar, lago o río) o NO_WATER si no hay.
+    double water_level(double north, double east) const {
+        return static_cast<double>(ground(north, east).water);
+    }
+
+    // Sombra de montaña y oclusión ambiental horneadas en la rejilla gruesa.
+    double shadow_at(double north, double east) const {
+        ensure_ready();
+        return static_cast<double>(world_.shadow_at(
+            static_cast<float>(north) + origin_n_,
+            static_cast<float>(east) + origin_e_));
+    }
+    double ao_at(double north, double east) const {
+        ensure_ready();
+        return static_cast<double>(world_.ao_at(
+            static_cast<float>(north) + origin_n_,
+            static_cast<float>(east) + origin_e_));
+    }
+
+    bool is_sea(double north, double east) const {
+        return ground(north, east).sea;
+    }
+
+    // Sobre la cubierta del portaaviones.
     bool on_runway(double north, double east) const {
         return std::fabs(east) < CARRIER_HALF_W
                && north > -60.0 && north < CARRIER_LEN;
     }
 
-    // La superficie SOLIDA bajo un punto: la cubierta si se esta sobre ella,
-    // el AGUA si se esta sobre el mar, y el terreno en tierra.
+    // La superficie SÓLIDA bajo un punto: la cubierta si se está sobre ella,
+    // el agua (mar, lago o río) si se está sobre agua, y el terreno en tierra.
     //
-    // Antes devolvia la altura del terreno tambien en el mar, y en el mar el
-    // terreno es el FONDO. Con eso la altura sobre el suelo se media hasta el
-    // lecho marino (el panel marcaba mas AGL que altitud) y, peor, el avion
-    // podia hundirse: en una prueba bajo hasta -90 m, noventa metros bajo la
-    // superficie, y solo "choco" al tocar el fondo, reportado como un
-    // aterrizaje de panza. La intencion era que fuera la superficie del mar;
-    // la implementacion no la cumplia.
+    // El agua es sólida a efectos de la física: tocarla es amerizar y un caza
+    // no amariza. Devolver el fondo marino en su lugar dejaba al avión
+    // hundirse por debajo de la superficie antes de "chocar".
+    //
+    // Usa `ground` y no `sample`: la física pregunta esto cuatro veces por
+    // paso a 240 Hz y el clima no cambia ni la cota ni el nivel del agua.
     double deck_height(double north, double east) const {
         if (on_runway(north, east)) return CARRIER_DECK;
-        return std::max(height(north, east), SEA_LEVEL);
+        const WorldSample s = ground(north, east);
+        const double surface = (s.water == NO_WATER) ? SEA_LEVEL
+                                                     : static_cast<double>(s.water);
+        return std::max(static_cast<double>(s.height), surface);
     }
 
-    // Sobre agua abierta (y no sobre la cubierta). Tocarla es amerizar, y un
-    // caza no amariza: se destroza.
+    // Sobre agua abierta (y no sobre la cubierta). Tocarla es amerizar.
     bool over_water(double north, double east) const {
-        return !on_runway(north, east) && height(north, east) < SEA_LEVEL;
+        if (on_runway(north, east)) return false;
+        return ground(north, east).underwater();
     }
+
+    // Densidad de árboles (0..1) según clima, pendiente aproximada y agua.
+    double tree_density(double north, double east) const {
+        const WorldSample s = sample(north, east);
+        if (s.underwater() || s.riverBank > 0.05f) return 0.0;
+        // Pendiente aproximada media: 0.85 equivale a unos 30 grados.
+        return static_cast<double>(
+            world_.surface(s, 0.85f).treeDensity);
+    }
+
+    // --- Aeródromos -------------------------------------------------------
+    // Candidatos a pista: tierra firme, llana y sin agua. Se eligen del
+    // relieve generado; ya no hay tres coordenadas escritas a mano que solo
+    // tenían sentido con el escenario anterior.
+    struct StripSite {
+        double north, east, elevation, heading;
+        float temperature, moisture;
+    };
+    std::vector<StripSite> strip_sites(int count) const;
+
+    const ProceduralWorld& world() const { ensure_ready(); return world_; }
+    ProceduralWorld& world() { ensure_ready(); return world_; }
+
+    // Desplazamiento entre el origen del escenario (portaaviones) y el
+    // origen del mundo procedural.
+    float origin_n() const { ensure_ready(); return origin_n_; }
+    float origin_e() const { ensure_ready(); return origin_e_; }
 
 private:
-    // Cada octava gira su rejilla un angulo irracional para que no se
-    // alineen y no aparezcan cuadriculas visibles.
-    struct Octave { double amp, freq, ca, sa, px, py; };
-    std::array<Octave, 6> octaves_;
+    void ensure_ready() const {
+        if (!ready_) world_.generate(), finish();
+    }
+    // Una pasada de generación; al terminarla fija el fondeadero y con él
+    // el origen del escenario.
+    void advance() const {
+        if (ready_) return;
+        if (world_.generate_stage()) finish();
+    }
+    void finish() const {
+        if (ready_) return;
+        float ax = 0.0f, az = 0.0f;
+        world_.coast_anchor(ax, az);
+        origin_n_ = ax;
+        origin_e_ = az;
+        ready_ = true;
+    }
 
-    double fbm(double n, double e) const;
+    mutable ProceduralWorld world_;
+    mutable float origin_n_ = 0.0f;
+    mutable float origin_e_ = 0.0f;
+    mutable bool ready_ = false;
 };
 
 }  // namespace su57

@@ -4,6 +4,7 @@
 #include <cstdio>
 
 #include "view/theme.hpp"
+#include "view/ui.hpp"
 
 namespace su57 {
 namespace {
@@ -28,17 +29,17 @@ Color kind_color(Contact::Kind k) {
 //
 // El alfa acompana al brillo. El mar queda casi transparente y deja ver el
 // mundo real detras; solo lo que importa tapa algo.
-Color band_color(double h) {
+Color band_color(double h, bool water) {
     double k;                                  // luminancia [0,1]
-    if (h < 0.0)         k = 0.10;             // mar
+    if (water || h < 0.0) k = 0.10;            // mar, lago o rio
     else if (h < 60.0)   k = 0.26;             // costa
     else if (h < 900.0)  k = 0.40;             // tierra baja
     else if (h < 2200.0) k = 0.58;             // media montana
     else if (h < 3400.0) k = 0.78;             // alta
     else                 k = 1.00;             // nieve
-    return Color{static_cast<unsigned char>(20 * k),
+    return Color{static_cast<unsigned char>(24 * k),
                  static_cast<unsigned char>(255 * k),
-                 static_cast<unsigned char>(130 * k),
+                 static_cast<unsigned char>(205 * k),
                  static_cast<unsigned char>(70 + 110 * k)};
 }
 
@@ -70,10 +71,18 @@ void Radar::terrain_ring(float cx, float cy, const Vec3& pos, double psi,
     if (relief_.size() != static_cast<std::size_t>(N) * N
         || ci != key_i_ || cj != key_j_ || range_m() != key_range_) {
         relief_.resize(static_cast<std::size_t>(N) * N);
+        water_.resize(static_cast<std::size_t>(N) * N);
         for (int i = 0; i < N; ++i)
-            for (int j = 0; j < N; ++j)
-                relief_[static_cast<std::size_t>(i) * N + j] = terrain.height(
-                    (ci + i - (N - 1) / 2) * step, (cj + j - (N - 1) / 2) * step);
+            for (int j = 0; j < N; ++j) {
+                const std::size_t idx = static_cast<std::size_t>(i) * N + j;
+                // `ground` y no `sample`: aqui solo hacen falta cota y agua,
+                // no el clima, y esta rejilla son 841 muestras por refresco.
+                const WorldSample s = terrain.ground(
+                    (ci + i - (N - 1) / 2) * step,
+                    (cj + j - (N - 1) / 2) * step);
+                relief_[idx] = static_cast<double>(s.height);
+                water_[idx] = s.underwater() ? 1 : 0;
+            }
         key_i_ = ci; key_j_ = cj; key_range_ = range_m();
     }
 
@@ -95,8 +104,8 @@ void Radar::terrain_ring(float cx, float cy, const Vec3& pos, double psi,
             const float px = cx + static_cast<float>(x * k);
             const float py = cy - static_cast<float>(y * k);
             if ((px - cx) * (px - cx) + (py - cy) * (py - cy) > lim) continue;
-            const Color col =
-                band_color(relief_[static_cast<std::size_t>(i) * N + j]);
+            const std::size_t idx = static_cast<std::size_t>(i) * N + j;
+            const Color col = band_color(relief_[idx], water_[idx] != 0);
             DrawRectangle(static_cast<int>(px - cell * 0.5f),
                           static_cast<int>(py - cell * 0.5f),
                           static_cast<int>(cell), static_cast<int>(cell), col);
@@ -115,11 +124,23 @@ void Radar::draw(Rectangle view, const Telemetry& tel, const Vec3& pos,
     const double k = R / rng;                // pixeles por metro
     const double psi = tel.yaw;              // el radar gira con el avion
 
+    // --- Marco de cristal --------------------------------------------------
+    // El radar no flota suelto sobre el mundo: es un instrumento dentro de un
+    // panel, con su etiqueta y su lectura de alcance. La caja cuadrada viene
+    // de la referencia y ademas fija un borde estable que el ojo puede usar.
+    const Rectangle frame{cx - R - 18.0f, cy - R - 26.0f, 2.0f * R + 36.0f,
+                          2.0f * R + 56.0f};
+    ui::glass(frame, 0.50f, 5.0f);
+    ui::brackets(frame, 10.0f, theme::with_alpha(theme::PHOS, 100));
+    ui::text(frame.x + 12.0f, frame.y + 8.0f, "RADAR", 8.0f, theme::PHOS_DIM,
+             1.6f, ui::Weight::SemiBold);
+    ui::text_right(frame.x + frame.width - 12.0f, frame.y + 8.0f,
+                   TextFormat("%.1f KM", range_m() / 1000.0), 8.0f,
+                   theme::PHOS_MID, 1.2f);
+
     // --- Fondo, relieve y anillos -----------------------------------------
-    // Velo apenas perceptible en vez de un disco negro: el minimapa flota
-    // sobre el mundo, no lo tapa. Lo justo para que el fosforo tenga contra
-    // que destacar cuando el avion vuela sobre cielo claro.
-    DrawCircleV(Vector2{cx, cy}, R, Color{2, 9, 6, 96});
+    // Velo apenas perceptible: el minimapa flota sobre el mundo, no lo tapa.
+    DrawCircleV(Vector2{cx, cy}, R, Color{4, 10, 12, 110});
     // El recorte circular es lo que permite dibujar el relieve y la cubierta
     // sin comprobar a mano si cada trozo cae dentro del disco.
     BeginScissorMode(static_cast<int>(cx - R), static_cast<int>(cy - R),
@@ -139,14 +160,14 @@ void Radar::draw(Rectangle view, const Telemetry& tel, const Vec3& pos,
         DrawLineEx(Vector2{cx, cy},
                    Vector2{cx + R * static_cast<float>(std::sin(a)),
                            cy - R * static_cast<float>(std::cos(a))},
-                   2.0f, Color{0, 255, 130, al});
+                   2.0f, Color{140, 255, 216, al});
     }
     EndBlendMode();
 
     // Lineas de barrido horizontales, como las de un tubo de rayos catodicos
     for (int y = static_cast<int>(cy - R); y < static_cast<int>(cy + R); y += 3)
         DrawRectangle(static_cast<int>(cx - R), y, static_cast<int>(2 * R), 1,
-                      Color{0, 20, 12, 46});
+                      Color{0, 22, 18, 46});
 
     // Cubierta del portaaviones, a escala y en su sitio
     {
@@ -171,7 +192,7 @@ void Radar::draw(Rectangle view, const Telemetry& tel, const Vec3& pos,
     BeginBlendMode(BLEND_ADDITIVE);
     for (int i = 4; i >= 1; --i)
         DrawCircleLinesV(Vector2{cx, cy}, R + i,
-                         Color{0, 255, 130,
+                         Color{140, 255, 216,
                                static_cast<unsigned char>(34 / i)});
     EndBlendMode();
     DrawCircleLinesV(Vector2{cx, cy}, R, theme::PHOS);
@@ -237,26 +258,20 @@ void Radar::draw(Rectangle view, const Telemetry& tel, const Vec3& pos,
         const float x = cx + (R - 13.0f) * static_cast<float>(std::sin(a));
         const float y = cy - (R - 13.0f) * static_cast<float>(std::cos(a));
         const Color col = (i == 0) ? theme::RED_ : theme::PHOS_DIM;
-        DrawText(CARD[i], static_cast<int>(x) - MeasureText(CARD[i], 10) / 2,
-                 static_cast<int>(y) - 5, 10, col);
+        ui::text_center(x, y - 4.0f, CARD[i], 8.0f, col, 0.6f);
     }
     // Marca fija de proa, arriba: la unica que no gira
     DrawTriangle(Vector2{cx, cy - R - 1.0f}, Vector2{cx - 5.0f, cy - R - 10.0f},
                  Vector2{cx + 5.0f, cy - R - 10.0f}, theme::BONE);
 
-    // --- Lecturas ----------------------------------------------------------
-    char buf[64];
-    std::snprintf(buf, sizeof(buf), "%.1f KM", rng / 1000.0);
-    DrawText(buf, static_cast<int>(cx) - MeasureText(buf, 10) / 2,
-             static_cast<int>(cy + R) + 8, 10, theme::PHOS_MID);
-
+    // --- Lectura de rumbo, bajo el disco ----------------------------------
     const double hdg = std::fmod(tel.yaw * R2D + 360.0, 360.0);
-    std::snprintf(buf, sizeof(buf), "%03.0f", hdg);
-    const int hw = MeasureText(buf, 13);
-    DrawRectangle(static_cast<int>(cx) - hw / 2 - 5,
-                  static_cast<int>(cy - R) - 28, hw + 10, 16, theme::PHOS);
-    DrawText(buf, static_cast<int>(cx) - hw / 2,
-             static_cast<int>(cy - R) - 26, 13, theme::VOID_);
+    const std::string hdg_s = TextFormat("%03.0f", hdg);
+    const Rectangle hb{cx - 30.0f, cy + R + 8.0f, 60.0f, 17.0f};
+    ui::glass(hb, 0.55f, 3.0f);
+    ui::outline(hb, theme::with_alpha(theme::PHOS_DIM, 170), 3.0f);
+    ui::text_center(cx, hb.y + 3.0f, hdg_s.c_str(), 11.0f, theme::PHOS, 0.8f,
+                    ui::Weight::Medium);
 }
 
 }  // namespace su57

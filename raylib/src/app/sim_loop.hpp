@@ -14,17 +14,18 @@
 #include "core/dynamics.hpp"
 #include "core/environment.hpp"
 #include "core/logging.hpp"
+#include "sound/sound.hpp"
 #include "view/daynight.hpp"
 #include "view/hud.hpp"
 #include "view/radar.hpp"
 #include "view/renderer.hpp"
-#include "view/scenery.hpp"
 #include "view/sky.hpp"
 #include "view/airfields.hpp"
 #include "view/terrain_mesh.hpp"
 #include "view/weather_fx.hpp"
 #include "view/worldmap.hpp"
 #include "vehicles/su57_mesh.hpp"
+#include "vehicles/su57_model.hpp"
 
 namespace su57 {
 
@@ -47,8 +48,18 @@ public:
 
     FlightCamera cam;
     TerrainMesh terrain_mesh;
-    PineForest forest;
     WireMesh mesh_air, mesh_gear;
+    Su57Model model_su57;
+    bool show_wireframe = false;
+    bool ibl_reflections = true;
+    bool flight_fx = true;
+    // Mando / Gamepad (GameSir G7 HE y mandos Xbox/estandar)
+    bool gamepad_enabled = true;
+    bool gamepad_invert_pitch = true;
+    double gamepad_sensitivity = 1.0;
+    double gamepad_deadzone = 0.06;
+    bool arcade_mode = false;
+    void set_arcade_mode(bool on);
     Hud hud;
     FlightLogger logger;
     WeaponSystem weapons;
@@ -57,6 +68,7 @@ public:
     WeatherFX fx;
     Airfields airfields;
     WorldMap map;
+    SoundManager sound;
     bool show_radar = true;
 
     const UnitSystem* units = &METRICO;   // km/h por defecto
@@ -68,17 +80,21 @@ public:
     bool show_help = false;
     bool show_wind_field = false;
     bool exit_to_menu = false;
-    // Los ajustes se abren en marcha (tecla O, o el boton de arriba a la
-    // derecha) y devuelven al vuelo, no al menu.
+    bool open_pause = false;
+    bool quick_save_req = false;
     bool open_settings = false;
     bool settings_in_flight = false;
-    // Panel superpuesto sobre la vista completa, o partiendo la pantalla.
-    bool panel_overlay = false;
-    double panel_alpha = 0.70;
+    bool settings_from_pause = false;
+    double autosave_acc = 0.0;
+    double panel_alpha = 0.62;
     std::string message;
     double message_t = 0.0;
 
     Simulator();
+
+    // Rellena la lista de contactos (portaaviones, torres, blancos, pistas).
+    // Se llama desde la carga, cuando el relieve ya existe.
+    void prepare_contacts();
 
     void start(bool on_runway);
     void handle_input(double dt);
@@ -104,10 +120,26 @@ private:
     // Tubo de rayos catodicos: se regenera solo si cambia el tamano de la vista.
     Texture2D crt_tex_{};
     bool crt_ready_ = false;
+    Shader blast_shader_{};
+    Model blast_sphere_{};
+    bool blast_gfx_ready_ = false;
+    int loc_blast_view_ = -1;
+    int loc_blast_time_ = -1;
+    int loc_blast_prog_ = -1;
+    std::size_t prev_blasts_ = 0;
+    bool was_supersonic_ = false;
+    double rearm_cd_ = 0.0;
 
     std::vector<Vec3> trail_;
     double trail_acc_ = 0.0;
+    struct VortexNode { Vec3 L, R; double strength; };
+    std::vector<VortexNode> vortices_;
+    double vortex_acc_ = 0.0;
     double last_space_ = -9.9;
+    bool crash_sounded_ = false;
+    bool shift_used_combo_ = false;
+    bool gp_rt_seen_neg_ = false;
+    bool gp_lt_seen_neg_ = false;
 
     void draw_scene(Rectangle view);
     void draw_status_bar(Rectangle view, int screen_h);

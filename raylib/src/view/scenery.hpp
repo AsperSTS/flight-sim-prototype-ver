@@ -27,8 +27,8 @@ public:
     explicit PineForest(Terrain& terrain) : terrain_(terrain) {}
     ~PineForest();
 
-    static constexpr double MIN_ALT = 30.0;     // no crecen en la playa
-    static constexpr double MAX_ALT = 1500.0;   // ni sobre el limite arboreo
+    static constexpr double MIN_ALT = 8.0;      // no crecen en el agua
+    static constexpr double MAX_ALT = 2300.0;   // límite arbóreo aproximado
 
     bool enabled = true;
     double spacing = 78.0;      // separacion media entre arboles [m]

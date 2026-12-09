@@ -25,9 +25,12 @@
 #include <vector>
 
 #include "app/config.hpp"
+#include "app/gamepad_fix.hpp"
+#include "app/save_game.hpp"
 #include "app/sim_loop.hpp"
 #include "app/states.hpp"
 #include "view/theme.hpp"
+#include "view/ui.hpp"
 
 namespace {
 
@@ -51,6 +54,7 @@ struct Args {
     bool afterburner = false;
     bool demo_weapons = false;
     int page = -1;             // pagina del panel (0-3)
+    int aircraft = -1;         // 0 = su57, 1 = f22
 };
 
 Args parse(int argc, char** argv) {
@@ -77,6 +81,7 @@ Args parse(int argc, char** argv) {
         else if (!std::strcmp(s, "--nubes")) a.clouds = true;
         else if (!std::strcmp(s, "--demo-armas")) a.demo_weapons = true;
         else if (!std::strcmp(s, "--pagina")) a.page = std::atoi(next(i));
+        else if (!std::strcmp(s, "--avion")) a.aircraft = (std::strcmp(next(i), "f22") == 0) ? 1 : 0;
         else if (!std::strcmp(s, "--camara")) a.camera = std::atoi(next(i));
         else if (!std::strcmp(s, "--ayuda") || !std::strcmp(s, "-h")) {
             std::printf(
@@ -90,7 +95,7 @@ Args parse(int argc, char** argv) {
 
 // Coloca el avion donde pide la linea de ordenes, pero nunca DENTRO del
 // terreno. Pedir 500 m de altitud a 20 km al norte es pedir estar enterrado
-// en la ladera del volcan, que alli se eleva a 2 300 m; la fisica lo detecta
+// en la ladera de una cordillera de 3 200 m; la fisica lo detecta
 // como impacto en el primer paso, pero es un error del que lo pide, no del
 // vuelo, y merece un aviso claro en vez de un choque inexplicable.
 void place(su57::Simulator& sim, const Args& a) {
@@ -171,35 +176,80 @@ int main(int argc, char** argv) {
     if (cfg.vsync) flags |= FLAG_VSYNC_HINT;
     SetConfigFlags(flags);
     InitWindow(cfg.width, cfg.height, "su57-sim");
-    // ESC no cierra la ventana: dentro del simulador vuelve al menu.
+    // En macOS, si InitWindow pide una ventana mas grande que el escritorio util
+    // (barra de menu + Dock), Cocoa la recorta pero el viewport OpenGL queda
+    // desplazado arriba y a la derecha. Ajustamos al monitor actual y centramos.
+    if (!cfg.fullscreen) {
+        const int mon = GetCurrentMonitor();
+        const int mw = GetMonitorWidth(mon);
+        const int mh = GetMonitorHeight(mon);
+        if (mw > 640 && mh > 480) {
+            const int max_w = mw - 24;
+            const int max_h = mh - 110;
+            if (cfg.width > max_w || cfg.height > max_h) {
+                const int fit_w = std::min(cfg.width, max_w);
+                const int fit_h = std::min(cfg.height, max_h);
+                SetWindowSize(fit_w, fit_h);
+                SetWindowPosition((mw - fit_w) / 2, std::max(28, (mh - fit_h) / 2 - 20));
+            }
+        }
+    }
+    // La tipografia del programa se carga con el contexto de OpenGL ya
+    // creado; sin ventana, LoadFontEx no tiene donde subir el atlas.
+    su57::ui::load();
+    // Registrar GameSir G7 HE y mandos HID no listados en la tabla 2022 de GLFW
+    su57::sync_unmapped_gamepads();
+    // ESC no cierra la ventana: abre/cierra la pausa o vuelve atras.
     SetExitKey(KEY_NULL);
     SetTargetFPS(cfg.fps_limit);
     if (cfg.fullscreen) ToggleFullscreen();
 
     su57::Simulator sim;
+    // El dispositivo de audio se abre con la ventana ya creada y se cierra
+    // antes de destruirla. `--segundos` ni siquiera pasa por aqui: el modo
+    // por lotes no debe abrir tarjeta de sonido.
+    sim.sound.init();
     su57::LoadingScreen loading;
     su57::Menu menu;
+    su57::PauseMenu pause_menu;
+    su57::MultiplayerScreen multiplayer;
     su57::Settings settings(sim, cfg);
+    if (a.aircraft >= 0) cfg.aircraft = a.aircraft;
+    menu.arcade_mode = cfg.arcade_mode;
+    menu.aircraft = cfg.aircraft;
+    menu.refresh_save();
     su57::AppState state = su57::AppState::LOADING;
     su57::apply_config(cfg, sim);
 
-    // La carga hace trabajo de verdad. El terreno y el bosque son lo unico
-    // que cuesta: tejer la malla y subirla a la GPU. Hacerlo aqui, con la
-    // barra a la vista, evita el tiron del primer fotograma de vuelo.
+    // La carga hace trabajo de verdad. El relieve de 4 millones de celdas es
+    // lo unico que cuesta de verdad, y se reparte en tres pasadas: alturas,
+    // lagos y drenaje. La barra avanza porque el trabajo avanza, y cada pasada
+    // cabe en unos cientos de milisegundos en vez de congelar el arranque
+    // varios segundos antes de que se vea nada.
+    loading.add("RELIEVE 1/4 · ALTURAS",
+                [&sim] { sim.env.terrain.prepare(1); });
+    loading.add("RELIEVE 2/4 · LAGOS",
+                [&sim] { sim.env.terrain.prepare(1); });
+    loading.add("RELIEVE 3/4 · RIOS Y COSTA",
+                [&sim] { sim.env.terrain.prepare(1); });
+    loading.add("RELIEVE 4/4 · LUZ Y SOMBRAS",
+                [&sim] { sim.env.terrain.prepare(1); });
     loading.add("ATMOSFERA ISA Y MODELO TERMICO",
                 [&sim] { sim.dyn.prime(sim.controls, sim.tvc); });
-    loading.add("RELIEVE PROCEDURAL",
-                [&sim] { sim.env.terrain.height(0.0, 0.0); });
     loading.add("MALLA DEL AVION Y TREN", [] {});
     loading.add("LEY DE MANDOS ELECTRICOS", [&sim] { sim.fbw.reset(); });
+    loading.add("AERODROMOS", [&sim] { sim.airfields.build(); });
     loading.add("CONTACTOS DEL ESCENARIO",
-                [&sim] { sim.contacts = su57::world_contacts(sim.env.terrain); });
+                [&sim] { sim.prepare_contacts(); });
+    loading.add("MAPA DEL ESCENARIO",
+                [&sim] { sim.map.prepare(sim.env.terrain); });
     loading.add("EFEMERIDES SOLARES Y LUNARES",
                 [&sim] { sim.tod.update(0.0); });
+    loading.add("TERRENO · MALLAS DE DETALLE",
+                [&sim] { sim.terrain_mesh.prepare(sim.dyn.pos, sim.tod); });
     loading.add("SISTEMA DE ARMAS", [&sim] { sim.weapons.reload(); });
     loading.add("LISTO PARA VOLAR", [] {});
 
-    sim.start(a.on_runway);
     // Con argumentos de escenario se salta el menu: quien los escribe ya
     // sabe lo que quiere.
     if (a.alt > 0.0 || a.north < 1e29 || a.seconds > 0.0 || a.on_runway)
@@ -207,8 +257,23 @@ int main(int argc, char** argv) {
     if (a.screen == "carga") state = su57::AppState::LOADING;
     else if (a.screen == "menu") state = su57::AppState::MENU;
     else if (a.screen == "ajustes") state = su57::AppState::SETTINGS;
+    else if (a.screen == "multijugador") state = su57::AppState::MULTIPLAYER;
+    else if (a.screen == "pausa") state = su57::AppState::PAUSED;
     else if (a.screen == "vuelo") state = su57::AppState::FLIGHT;
+    else if (a.screen == "ayuda") {
+        state = su57::AppState::FLIGHT;
+        sim.show_help = true;
+    }
     else if (a.screen == "mapa") { state = su57::AppState::FLIGHT; sim.map.open = true; }
+
+    // Si no se va a ver la pantalla de carga, sus tareas se ejecutan ahora:
+    // el mundo, los aerodromos y los contactos tienen que existir antes del
+    // primer paso de fisica. En el arranque normal las ejecuta el bucle, una
+    // por fotograma.
+    if (state != su57::AppState::LOADING && !loading.finished())
+        loading.run_all();
+
+    sim.start(a.on_runway);
     // Reposicionar DESPUES de start(): `prime` ya dejo la telemetria
     // coherente y mover el avion unos kilometros no la invalida, porque la
     // atmosfera y los mandos se recalculan en el primer paso.
@@ -219,6 +284,11 @@ int main(int argc, char** argv) {
     if (a.page >= 0) sim.hud.page = a.page % 4;
     if (a.camera >= 0)
         sim.cam.mode = static_cast<su57::FlightCamera::Mode>(a.camera % 4);
+    if (a.throttle >= 0.0) sim.controls.throttle = a.throttle;
+    if (a.afterburner) {
+        sim.controls.throttle = 1.0;
+        sim.controls.afterburner = true;
+    }
     if (!a.log.empty()) sim.logger.open(a.log, a.decimation);
 
     // `--segundos` sin `--log` cierra la ventana sola: sirve para comprobar
@@ -233,13 +303,19 @@ int main(int argc, char** argv) {
     // COLA de la distribucion: el percentil 99 y el peor fotograma.
     std::vector<double> marcos;
     marcos.reserve(4096);
+    bool quit = false;
+    double gp_poll_acc = 0.0;
 
-    while (!WindowShouldClose()) {
-        if (limite > 0.0 && GetTime() - t0 >= limite) break;
-        // El paso de dibujo se acota: si la ventana se arrastra o el portatil
+    while (!quit && !WindowShouldClose()) {
+        if (limite > 0.0 && GetTime() - t0 >= limite) break;        // El paso de dibujo se acota: si la ventana se arrastra o el portatil
         // se duerme, GetFrameTime devuelve segundos enteros y la fisica
         // intentaria recuperarlos de golpe.
         const double dt = std::min(static_cast<double>(GetFrameTime()), 0.10);
+        gp_poll_acc += dt;
+        if (gp_poll_acc >= 1.0) {
+            gp_poll_acc = 0.0;
+            su57::sync_unmapped_gamepads();
+        }
         if (limite > 0.0) marcos.push_back(GetFrameTime() * 1000.0);
         const int w = GetScreenWidth(), h = GetScreenHeight();
 
@@ -272,89 +348,179 @@ int main(int argc, char** argv) {
             break;
 
         case su57::AppState::MENU:
+            if (a.aircraft >= 0) cfg.aircraft = a.aircraft;
+    menu.arcade_mode = cfg.arcade_mode;
+            menu.aircraft = cfg.aircraft;
             menu.update(dt);
             menu.handle_keys();
-            if (menu.action == su57::Menu::OPEN_SETTINGS) {
+            if (menu.mode_changed) {
+                menu.mode_changed = false;
+                cfg.arcade_mode = menu.arcade_mode;
+                sim.set_arcade_mode(cfg.arcade_mode);
+                cfg.save();
+            }
+            if (menu.aircraft_changed) {
+                menu.aircraft_changed = false;
+                cfg.aircraft = menu.aircraft;
+                sim.model_su57.set_aircraft(cfg.aircraft);
+                cfg.save();
+            }
+            if (menu.action == su57::Menu::EXIT) {
+                quit = true;
+            } else if (menu.action == su57::Menu::OPEN_SETTINGS) {
                 settings.close = false;
+                sim.settings_in_flight = false;
+                sim.settings_from_pause = false;
                 state = su57::AppState::SETTINGS;
-            } else if (menu.action != su57::Menu::NONE) {
+            } else if (menu.action == su57::Menu::OPEN_MULTIPLAYER) {
+                multiplayer.reset();
+                state = su57::AppState::MULTIPLAYER;
+            } else if (menu.action == su57::Menu::CONTINUE_SAVE) {
+                if (su57::load_flight(sim)) {
+                    sim.autosave_acc = 0.0;
+                    state = su57::AppState::FLIGHT;
+                }
+            } else if (menu.action == su57::Menu::START_RUNWAY
+                       || menu.action == su57::Menu::START_AIR) {
                 sim.start(menu.action == su57::Menu::START_RUNWAY);
+                sim.autosave_acc = 0.0;
                 state = su57::AppState::FLIGHT;
             }
             menu.action = su57::Menu::NONE;
-            if (IsKeyPressed(KEY_ESCAPE)) CloseWindow();
+            // ESC en el menu principal NO cierra el juego (solo la opcion SALIR).
+            break;
+
+        case su57::AppState::MULTIPLAYER:
+            multiplayer.update(dt);
+            multiplayer.handle_keys();
+            if (multiplayer.close) {
+                multiplayer.close = false;
+                state = su57::AppState::MENU;
+            }
             break;
 
         case su57::AppState::SETTINGS:
             settings.handle_keys();
             if (settings.close) {
                 settings.close = false;
-                // Se vuelve a donde se venia: al menu antes de volar, al
-                // vuelo si se abrio en marcha.
-                state = sim.settings_in_flight ? su57::AppState::FLIGHT
-                                               : su57::AppState::MENU;
+                if (sim.settings_from_pause) {
+                    state = su57::AppState::PAUSED;
+                } else {
+                    state = sim.settings_in_flight ? su57::AppState::FLIGHT
+                                                   : su57::AppState::MENU;
+                }
                 sim.settings_in_flight = false;
+                sim.settings_from_pause = false;
             }
+            break;
+
+        case su57::AppState::PAUSED:
+            pause_menu.update(dt);
+            pause_menu.handle_keys();
+            if (pause_menu.action == su57::PauseMenu::RESUME) {
+                state = su57::AppState::FLIGHT;
+            } else if (pause_menu.action == su57::PauseMenu::SAVE_NOW) {
+                if (su57::save_flight(sim)) {
+                    pause_menu.flash("PARTIDA GUARDADA EN su57-partida.json");
+                    menu.refresh_save();
+                } else {
+                    pause_menu.flash("NO SE PUEDE GUARDAR CON EL AVION AVERIADO");
+                }
+            } else if (pause_menu.action == su57::PauseMenu::OPEN_SETTINGS) {
+                sim.settings_in_flight = true;
+                sim.settings_from_pause = true;
+                settings.close = false;
+                state = su57::AppState::SETTINGS;
+            } else if (pause_menu.action == su57::PauseMenu::RESTART) {
+                sim.start(false);
+                sim.autosave_acc = 0.0;
+                state = su57::AppState::FLIGHT;
+            } else if (pause_menu.action == su57::PauseMenu::MAIN_MENU) {
+                if (!sim.dyn.crashed) su57::save_flight(sim);
+                menu.refresh_save();
+                state = su57::AppState::MENU;
+            } else if (pause_menu.action == su57::PauseMenu::QUIT_APP) {
+                if (!sim.dyn.crashed) su57::save_flight(sim);
+                quit = true;
+            }
+            pause_menu.action = su57::PauseMenu::NONE;
             break;
 
         case su57::AppState::FLIGHT:
             sim.update(dt);
-            if (sim.exit_to_menu) {
+            if (!sim.paused && !sim.dyn.crashed) {
+                sim.autosave_acc += dt;
+                if (sim.autosave_acc >= 60.0) {
+                    sim.autosave_acc = 0.0;
+                    if (su57::save_flight(sim)) sim.notify("AUTOGUARDADO");
+                }
+            }
+            if (sim.quick_save_req) {
+                sim.quick_save_req = false;
+                sim.notify(su57::save_flight(sim)
+                               ? "PARTIDA GUARDADA (F9)"
+                               : "NO SE PUEDE GUARDAR AVERIADO");
+            }
+            if (sim.open_pause) {
+                sim.open_pause = false;
+                pause_menu.reset();
+                state = su57::AppState::PAUSED;
+            } else if (sim.exit_to_menu) {
                 sim.exit_to_menu = false;
+                if (!sim.dyn.crashed) su57::save_flight(sim);
+                menu.refresh_save();
                 state = su57::AppState::MENU;
             } else if (sim.open_settings) {
                 sim.open_settings = false;
                 sim.settings_in_flight = true;
+                sim.settings_from_pause = false;
                 settings.close = false;
                 state = su57::AppState::SETTINGS;
             }
             break;
         }
 
+        // Fuera del vuelo no hay motor. Sin esto, el ultimo regimen se queda
+        // sonando en el menu porque nadie vuelve a llamar a `update`.
+        sim.sound.set_active(state == su57::AppState::FLIGHT);
+
         BeginDrawing();
         ClearBackground(su57::theme::VOID_);
         switch (state) {
         case su57::AppState::LOADING: loading.draw(w, h); break;
-        case su57::AppState::MENU:    menu.draw(sim.mesh_air, w, h); break;
+        case su57::AppState::MENU:    menu.draw(sim.mesh_air, sim.model_su57, w, h); break;
+        case su57::AppState::MULTIPLAYER: multiplayer.draw(w, h); break;
+        case su57::AppState::PAUSED:
+            sim.draw(w, h);
+            pause_menu.draw(sim, w, h);
+            break;
         case su57::AppState::SETTINGS:
-            // Los ajustes abiertos en vuelo se dibujan SOBRE el mundo
-            // congelado: se ve el efecto de cada cambio sin volver atras.
-            if (sim.settings_in_flight) {
-                sim.draw(w, h);
-                DrawRectangle(0, 0, w, h, Color{3, 5, 4, 214});
-            }
+            if (sim.settings_in_flight) sim.draw(w, h);
             settings.draw(w, h);
             break;
         case su57::AppState::FLIGHT: {
             sim.draw(w, h);
-            // Con la sincronia vertical activada los fotogramas por segundo
-            // estan clavados en 60 pase lo que pase, asi que NO sirven para
-            // ver si un ajuste ha hecho algo. El tiempo de fotograma y el
-            // numero de triangulos si: son la carga real.
-            const double ms = GetFrameTime() * 1000.0;
-            const Color c = ms > 20.0 ? su57::theme::RED_
-                          : (ms > 14.0 ? su57::theme::AMBER
-                                       : su57::theme::PHOS);
-            DrawText(TextFormat("%2.0f FPS   %4.1f ms   %d k tri",
-                                1.0 / std::max(GetFrameTime(), 1e-6f), ms,
-                                sim.terrain_mesh.triangle_count() / 1000),
-                     w - 260, 8, 16, c);
             break;
         }
         }
         EndDrawing();
         ++fotogramas;
-        // La captura va DESPUES de EndDrawing: antes, el fotograma todavia
-        // no esta en el buffer que se lee.
-        if (!a.shot.empty() && limite > 0.0 && GetTime() - t0 >= limite)
-            TakeScreenshot(a.shot.c_str());
+        // La captura va DESPUES de EndDrawing y ANTES de salir: es el unico
+        // momento en que el ultimo fotograma esta en el buffer que se lee.
+        if (limite > 0.0 && GetTime() - t0 >= limite) {
+            if (!a.shot.empty()) TakeScreenshot(a.shot.c_str());
+            break;
+        }
     }
 
     sim.logger.close();
     cfg.save();
+    sim.sound.shutdown();
+    sim.model_su57.unload();
+    su57::unload_sky_dome();
     menu.unload();
+    su57::ui::unload();          // el atlas vive en la GPU
     const double transcurrido = GetTime() - t0;
-    menu.unload();               // la textura del jet vive en la GPU
     CloseWindow();
     std::printf("%ld fotogramas en %.2f s · %.1f fps · vuelo de %.1f s\n",
                 fotogramas, transcurrido,

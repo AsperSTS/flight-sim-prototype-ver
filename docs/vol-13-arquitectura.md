@@ -263,8 +263,10 @@ proporcional) y la gestión del lanzamiento.
 ### Para el sonido
 
 Todo lo que hace falta ya está en `Telemetry`: `spool`, `ab`, `mach`, `qbar`,
-`nz`, `on_ground`, `gear_load`. Un módulo `audio.py` que lea la telemetría
-cada cuadro y module volumen y tono. **No haría falta tocar la física.**
+`nz`, `on_ground`, `gear_load`. `sound/sound.cpp` lee la telemetría cada
+cuadro y modula volumen, tono y filtros. **No hace falta tocar la física.**
+El diseño completo, las cuatro capas y la cola de voz están en el
+[Volumen 17](vol-17-sonido.md).
 
 ### Para el mundo procedural
 

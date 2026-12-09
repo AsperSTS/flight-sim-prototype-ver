@@ -24,35 +24,54 @@ struct Config {
     bool fullscreen = false;
 
     // --- Mundo ------------------------------------------------------------
-    int terrain_rings = 6;       // distancia de vision
-    double terrain_cell = 24.0;  // detalle cercano [m]
+    int terrain_rings = 7;       // distancia de vision
+    double terrain_cell = 24.0;  // detalle cercano [m] (sin uso: lo fija el quadtree)
     bool texture = true;
     bool shading = true;
     bool haze = true;
     bool forest = true;
-    bool clouds = false;
+    bool clouds = true;
     int texture_bits = 32;       // profundidad de color de la textura
 
     // --- Vuelo ------------------------------------------------------------
     int units = 0;               // 0 metrico, 1 aeronautico, 2 imperial
     int weather = 0;
-    double hour = 10.0;
+    double hour = 15.6;          // tarde dorada-azul con sombras dramaticas y brillo solar
     double g_tolerance = 1.0;
+    bool arcade_mode = false;    // false = simulacion realista, true = arcade
+    int aircraft = 0;            // 0 = Su-57 Felon, 1 = F-22 Raptor
 
     // --- Interfaz ----------------------------------------------------------
-    bool panel_overlay = false;  // panel superpuesto en vez de partir la vista
-    double panel_alpha = 0.70;   // opacidad del panel [0,1]
+    bool hud_panel = false;      // panel lateral visible al entrar en vuelo
+    double panel_alpha = 0.62;   // opacidad del panel [0,1]
     int font_scale = 3;          // puntos anadidos a cada texto del HUD
     bool show_radar = true;
     bool show_forces = true;
     bool show_trail = true;
+
+    // --- Audio ------------------------------------------------------------
+    // El sonido no decide nada de la fisica: solo lee telemetria. Estos tres
+    // volumenes existen porque el motor y la voz se juzgan por separado.
+    double volume_master = 0.85;
+    double volume_engine = 0.55;
+    double volume_voice = 1.00;
+    bool muted = false;
+    int voice_language = 0;      // 0 ruso, 1 ingles, 2 sin voz
 
     // --- Calidad ----------------------------------------------------------
     // Preajuste de hardware. Escribe de golpe los campos de arriba, para que
     // nadie tenga que saber que significa cada uno para elegir bien.
     int quality = 2;             // 0 bajo, 1 medio, 2 alto, 3 ultra
     bool ambient_occlusion = true;
+    bool ibl_reflections = true; // reflejos del cielo en cupula y titanio
+    bool flight_fx = true;       // vortices de puntas y cono transonico Mach
     bool fov_effect = true;      // el campo de vision se abre con la velocidad
+
+    // --- Mando / Gamepad (ej. GameSir G7 HE) -------------------------------
+    bool gamepad_enabled = true;
+    bool gamepad_invert_pitch = true; // tirar atras = morro arriba (real)
+    double gamepad_sensitivity = 1.0; // 0.5 .. 1.6
+    double gamepad_deadzone = 0.06;   // Hall Effect: zona muerta muy pequena
 
     static std::string path();
     bool load(const std::string& file = path());

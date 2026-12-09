@@ -32,27 +32,34 @@ void quad(const Vec3& c, const Vec3& u, const Vec3& v, Color col) {
 }  // namespace
 
 // --------------------------------------------------------------------------
-Airfields::Airfields(const Terrain& terrain) {
-    // Emplazamientos escogidos sobre el relieve que ya existe. Ver la
-    // cabecera de core/world.hpp para el mapa del escenario.
-    fields_ = {
-        {"COSTA NORTE",   9600.0,  -3200.0,  10.0 * D2R, 2400.0, 24.0, 0.0, true},
-        {"VALLE DEL RIO", 17500.0,  2600.0, 340.0 * D2R, 1800.0, 20.0, 0.0, true},
-        {"MESETA ALTA",   41000.0, -8200.0,  55.0 * D2R, 1500.0, 20.0, 0.0, true},
+void Airfields::build() const {
+    if (built_) return;
+    built_ = true;
+    // 5 bases distribuidas por el mundo procedural: costa, valle, meseta, norte y bahia.
+    static const char* NAMES[5] = {
+        "COSTA SUR", "VALLE INTERIOR", "MESETA ALTA", "BASE NORTE", "BAHIA ESTE"
     };
-    for (Airfield& f : fields_) {
-        // La cota se toma en el CENTRO de la pista y luego se aplana todo a
-        // ella: una pista real es un plano, no sigue el terreno. Que el
-        // terreno de debajo no coincida exactamente es aceptable; que la
-        // pista ondule, no.
-        const double cn = f.north + std::cos(f.heading) * f.length * 0.5;
-        const double ce = f.east + std::sin(f.heading) * f.length * 0.5;
-        f.elevation = std::max(terrain.height(cn, ce), 4.0);
+    static const double LEN[5]    = {2400.0, 2100.0, 1850.0, 2200.0, 1950.0};
+    static const double HALF_W[5] = {  24.0,   22.0,   20.0,   22.0,   20.0};
+
+    const std::vector<Terrain::StripSite> sites = terrain_->strip_sites(5);
+    for (std::size_t k = 0; k < sites.size() && k < 5; ++k) {
+        const Terrain::StripSite& s = sites[k];
+        const double len = LEN[k];
+        // `north`/`east` son el UMBRAL; el candidato es el centro de pista.
+        const double cn = std::cos(s.heading) * len * 0.5;
+        const double ce = std::sin(s.heading) * len * 0.5;
+        Airfield f{NAMES[k], s.north - cn, s.east - ce, s.heading,
+                   len, HALF_W[k], 0.0, k < 3};
+        // La cota se toma en el centro de la pista y se aplana todo a ella.
+        f.elevation = std::max(s.elevation, 4.0);
+        fields_.push_back(f);
     }
 }
 
 // --------------------------------------------------------------------------
 bool Airfields::surface_at(double n, double e, double& height_out) const {
+    build();
     for (const Airfield& f : fields_) {
         // Al marco de la pista: `s` a lo largo, `t` a lo ancho.
         const double dn = n - f.north, de = e - f.east;
@@ -88,8 +95,8 @@ void Airfields::flush_lights() {
     lights_.clear();
 }
 
-void Airfields::draw_one(const Airfield& f, const TimeOfDay& tod, double dist,
-                         bool lights) {
+void Airfields::draw_one(const Airfield& f, const Vec3& ac_pos,
+                         const TimeOfDay& tod, double dist, bool lights) {
     const double c = std::cos(f.heading), s = std::sin(f.heading);
     const Vec3 fwd{c, s, 0.0};             // a lo largo de la pista
     const Vec3 side{-s, c, 0.0};           // a lo ancho
@@ -106,12 +113,32 @@ void Airfields::draw_one(const Airfield& f, const TimeOfDay& tod, double dist,
                         static_cast<unsigned char>(54 * k + 8), 255};
     quad(mid, fwd * (f.length * 0.5), side * f.half_w, asfalto);
 
-    // Explanada de estacionamiento, a un lado
+    // Explanada de estacionamiento y calle de rodaje de conexion
     const Color plataforma{static_cast<unsigned char>(38 * k + 6),
                            static_cast<unsigned char>(40 * k + 7),
                            static_cast<unsigned char>(45 * k + 8), 255};
-    quad(mid + side * (f.half_w + 70.0), fwd * (f.length * 0.22),
-         side * 62.0, plataforma);
+    const Vec3 apron_c = mid + side * (f.half_w + 74.0);
+    quad(apron_c, fwd * (f.length * 0.22), side * 58.0, plataforma);
+    // Calles de rodaje (norte y sur de la plataforma)
+    for (double off : {-f.length * 0.16, f.length * 0.16})
+        quad(mid + fwd * off + side * (f.half_w + 18.0),
+             fwd * 14.0, side * 18.0, plataforma);
+
+    // 3 refugios/hangares reforzados en la plataforma
+    const Color hangar_col{static_cast<unsigned char>(64 * k + 8),
+                           static_cast<unsigned char>(68 * k + 9),
+                           static_cast<unsigned char>(72 * k + 10), 255};
+    const Color hangar_roof{static_cast<unsigned char>(46 * k + 6),
+                            static_cast<unsigned char>(52 * k + 8),
+                            static_cast<unsigned char>(56 * k + 9), 255};
+    for (int h = -1; h <= 1; ++h) {
+        const Vec3 hc = apron_c + fwd * (h * 68.0) + side * 34.0;
+        // Techo y paredes del hangar
+        quad(hc + Vec3{0, 0, -11.0}, fwd * 18.0, side * 16.0, hangar_roof);
+        quad(hc + fwd * 18.0 + Vec3{0, 0, -5.5}, side * 16.0, Vec3{0, 0, 5.5}, hangar_col);
+        quad(hc - fwd * 18.0 + Vec3{0, 0, -5.5}, side * 16.0, Vec3{0, 0, 5.5}, hangar_col);
+        quad(hc + side * 16.0 + Vec3{0, 0, -5.5}, fwd * 18.0, Vec3{0, 0, 5.5}, hangar_col);
+    }
 
     // --- Marcas de pintura -------------------------------------------------
     const Color pintura{static_cast<unsigned char>(214 * k + 20),
@@ -120,17 +147,45 @@ void Airfields::draw_one(const Airfield& f, const TimeOfDay& tod, double dist,
     // Eje central a trazos, 30 m de raya y 20 de hueco, como el reglamento
     for (double d = 60.0; d < f.length - 60.0; d += 50.0)
         quad(head + fwd * (d + 15.0), fwd * 15.0, side * 0.9, pintura);
-    // Umbral: las barras que marcan donde empieza lo utilizable
-    for (int i = -3; i <= 3; ++i) {
-        if (i == 0) continue;
-        quad(head + fwd * 26.0 + side * (i * f.half_w / 4.2),
-             fwd * 18.0, side * 1.6, pintura);
+    // Umbral: barras de piano en ambos extremos
+    for (double end_d : {26.0, f.length - 26.0}) {
+        for (int i = -3; i <= 3; ++i) {
+            if (i == 0) continue;
+            quad(head + fwd * end_d + side * (i * f.half_w / 4.2),
+                 fwd * 18.0, side * 1.6, pintura);
+        }
+    }
+    // Zona de toma de contacto (bloques blancos de punteria a 280 m del umbral)
+    for (int sgn : {-1, 1}) {
+        quad(head + fwd * 280.0 + side * (sgn * f.half_w * 0.45),
+             fwd * 24.0, side * 3.8, pintura);
+        quad(head + fwd * (f.length - 280.0) + side * (sgn * f.half_w * 0.45),
+             fwd * 24.0, side * 3.8, pintura);
     }
     // Bordes
     quad(mid + side * (f.half_w - 1.2), fwd * (f.length * 0.5), side * 0.7,
          pintura);
     quad(mid - side * (f.half_w - 1.2), fwd * (f.length * 0.5), side * 0.7,
          pintura);
+
+    // --- PAPI (4 luces de senda de planeo de 3 grados, siempre encendidas) ---
+    {
+        const Vec3 tdz = head + fwd * 280.0;
+        const Vec3 rel = ac_pos - tdz;
+        const double horiz = std::max(1.0, std::hypot(rel.x, rel.y));
+        const double alt_above = std::max(0.0, (-ac_pos.z) - f.elevation);
+        const double glide_deg = std::atan2(alt_above, horiz) * (180.0 / M_PI);
+        static const double PAPI_ANG[4] = {2.5, 2.83, 3.17, 3.5};
+        const double psz = clampd(dist * 0.0018, 1.3, 8.0);
+        for (int i = 0; i < 4; ++i) {
+            const Color pc = (glide_deg >= PAPI_ANG[i])
+                ? Color{255, 250, 235, 255}
+                : Color{255,  45,  32, 255};
+            lights_.push_back(Light{
+                tdz - side * (f.half_w + 10.0 + i * 6.5) + Vec3{0, 0, -1.6},
+                psz, 1.45, pc});
+        }
+    }
 
     // --- Balizas ----------------------------------------------------------
     if (lights) {
@@ -205,6 +260,7 @@ void Airfields::draw_one(const Airfield& f, const TimeOfDay& tod, double dist,
 // --------------------------------------------------------------------------
 void Airfields::draw(const Vec3& ac_pos, const TimeOfDay& tod,
                      double view_dist) {
+    build();
     // Se encienden cuando la luz natural baja, no a una hora fija: es la
     // misma condicion que usa un aerodromo de verdad.
     const bool lights = lights_forced || tod.daylight() < 0.42;
@@ -214,7 +270,7 @@ void Airfields::draw(const Vec3& ac_pos, const TimeOfDay& tod,
                      -f.elevation};
         const double d = glm::length(c - ac_pos);
         if (d > view_dist * 1.1) continue;
-        draw_one(f, tod, d, lights);
+        draw_one(f, ac_pos, tod, d, lights);
     }
     // Un solo vaciado para las balizas de TODAS las pistas.
     flush_lights();

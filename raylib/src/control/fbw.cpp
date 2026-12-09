@@ -35,7 +35,7 @@ void FlyByWire::inertia(double mass, double& Ixx, double& Iyy,
 // La direccion la lleva la rueda de morro, no el timon.
 void FlyByWire::ground_law(double dt, double cmd_pitch, double cmd_roll,
                            double cmd_yaw) {
-    const double rate = actuator_rate * dt;
+    const double rate = (arcade_mode ? 10.5 : actuator_rate) * dt;
     elevator = move_toward(elevator, cmd_pitch * 0.7, rate);
     aileron = move_toward(aileron, cmd_roll * 0.5, rate);
     rudder = move_toward(rudder, cmd_yaw * 0.4, rate);
@@ -71,7 +71,7 @@ void FlyByWire::update(double dt, double cmd_pitch, double cmd_roll,
     if (!enabled) {
         // Mando directo: la deflexion es proporcional a la palanca. Con este
         // avion, eso significa divergir en ~2 s.
-        const double rate = actuator_rate * dt;
+        const double rate = (arcade_mode ? 10.5 : actuator_rate) * dt;
         elevator = move_toward(elevator, cmd_pitch, rate);
         aileron = move_toward(aileron, cmd_roll, rate);
         rudder = move_toward(rudder, cmd_yaw, rate);
@@ -99,14 +99,14 @@ void FlyByWire::update(double dt, double cmd_pitch, double cmd_roll,
 
     // ============ CABECEO: mando en factor de carga =======================
     const double limits[3] = {alpha_limit, alpha_limit_soft, alpha_limit_off};
-    double alpha_max = limits[maneuver_mode];
+    double alpha_max = arcade_mode ? std::max(limits[maneuver_mode], 45.0 * D2R)
+                                   : limits[maneuver_mode];
 
-    // Cuanta G puede dar realmente el ala aqui y ahora. Con el limitador
-    // desconectado tambien se libera el tope: es el mismo interruptor, y la
-    // responsabilidad pasa al piloto.
-    const double n_top = (maneuver_mode < 2) ? n_limit : 11.0;
+    // Cuanta G puede dar realmente el ala aqui y ahora.
+    const double n_top = arcade_mode ? 13.0 : ((maneuver_mode < 2) ? n_limit : 11.0);
+    const double n_neg_lim = arcade_mode ? -5.0 : n_limit_neg;
     const double n_available =
-        clampd(qbar * S * 1.75 / std::max(state.weight, 1.0), 0.15, n_top);
+        clampd(qbar * S * (arcade_mode ? 2.45 : 1.75) / std::max(state.weight, 1.0), 0.15, n_top);
 
     // Con la palanca centrada el ordenador mantiene la TRAYECTORIA: en
     // viraje eso exige n = 1/cos(alabeo), que es lo que evita que el avion
@@ -117,9 +117,9 @@ void FlyByWire::update(double dt, double cmd_pitch, double cmd_roll,
     if (cmd_pitch >= 0.0) {
         n_cmd_local = n_hold + cmd_pitch * (std::min(n_top, n_available) - n_hold);
     } else {
-        n_cmd_local = n_hold + cmd_pitch * (n_hold - n_limit_neg);
+        n_cmd_local = n_hold + cmd_pitch * (n_hold - n_neg_lim);
     }
-    n_cmd = n_cmd_local = clampd(n_cmd_local, n_limit_neg, n_top);
+    n_cmd = n_cmd_local = clampd(n_cmd_local, n_neg_lim, n_top);
 
     // --- Lazo externo: de factor de carga a razon de cabeceo --------------
     // Cinematica EXACTA: q = (g/V)(n - cos(alabeo) cos(cabeceo)).
@@ -143,12 +143,12 @@ void FlyByWire::update(double dt, double cmd_pitch, double cmd_roll,
             ? std::sqrt(2.0 * state.weight
                         / std::max(state.rho * S * 1.45, 1e-3))
             : 90.0;
-    low_speed = clampd((v_safe * 1.45 - V) / (v_safe * 0.40), 0.0, 1.0);
+    low_speed = clampd((v_safe * 1.28 - V) / (v_safe * 0.35), 0.0, 1.0);
     // Con el limitador desconectado la proteccion tambien se retira: si no,
     // impediria justo la maniobra que se quiere hacer (una cobra ES quedarse
     // sin velocidad a proposito).
     if (maneuver_mode == 2) low_speed = 0.0;
-    if (low_speed > 0.0) alpha_max *= (1.0 - 0.72 * low_speed);
+    if (low_speed > 0.0) alpha_max *= (1.0 - 0.52 * low_speed);
 
     // --- Limitador de alfa: prioridad maxima -------------------------------
     const double margin = (alpha_max - state.alpha) / (7.0 * D2R);
@@ -162,8 +162,9 @@ void FlyByWire::update(double dt, double cmd_pitch, double cmd_roll,
     if (state.alpha < -14.0 * D2R) q_cmd = std::max(q_cmd, 0.0);
 
     // Lazo interno: inversion dinamica.
+    const double tau_q = arcade_mode ? (TAU_Q * 0.62) : TAU_Q;
     const double q_err = q_cmd - state.q;
-    const double M_des = Iyy * q_err / TAU_Q;
+    const double M_des = Iyy * q_err / tau_q;
     double u_pitch = M_des / eff_pitch;
     // El integrador absorbe el trim. Su autoridad se recorta cuando el
     // limitador o la proteccion de baja velocidad actuan: si no, se carga a
@@ -185,11 +186,12 @@ void FlyByWire::update(double dt, double cmd_pitch, double cmd_roll,
     // 250 gr/s a media velocidad; se recorta a alfa alta para no provocar
     // acoplamiento inercial ni barrena.
     const double p_max =
-        250.0 * D2R
-        * clampd(1.0 - 0.72 * std::fabs(state.alpha) / (35.0 * D2R), 0.15, 1.0);
+        (arcade_mode ? 340.0 : 250.0) * D2R
+        * clampd(1.0 - (arcade_mode ? 0.35 : 0.72) * std::fabs(state.alpha) / (35.0 * D2R), 0.25, 1.0);
     const double p_cmd = cmd_roll * p_max;
     const double p_err = p_cmd - state.p;
-    double u_roll = (Ixx * p_err / TAU_P) / eff_roll;
+    const double tau_p = arcade_mode ? (TAU_P * 0.65) : TAU_P;
+    double u_roll = (Ixx * p_err / tau_p) / eff_roll;
     i_roll_ = clampd(i_roll_ + p_err * dt * 0.10, -0.30, 0.30);
     u_roll += i_roll_;
 
@@ -214,7 +216,7 @@ void FlyByWire::update(double dt, double cmd_pitch, double cmd_roll,
     if (std::fabs(u_pitch) > 1.0) i_pitch_ *= 0.97;
     if (std::fabs(u_roll) > 1.0) i_roll_ *= 0.97;
 
-    const double rate = actuator_rate * dt;
+    const double rate = (arcade_mode ? 10.5 : actuator_rate) * dt;
     elevator = move_toward(elevator, clampd(u_pitch, -1.0, 1.0), rate);
     aileron = move_toward(aileron, clampd(u_roll, -1.0, 1.0), rate);
     rudder = move_toward(rudder, clampd(u_yaw, -1.0, 1.0), rate);

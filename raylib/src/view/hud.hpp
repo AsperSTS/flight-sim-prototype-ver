@@ -22,19 +22,15 @@ class Simulator;   // el HUD lee del simulador, nunca lo modifica
 
 class Hud {
 public:
-    static constexpr int PANEL_W = 356;
+    static constexpr int PANEL_W = 380;
     // El panel crece con la letra: si no, el texto ampliado se saldria por
     // el borde derecho justo donde estan los numeros.
     int panel_w() const { return PANEL_W + font_scale * 16; }
-    // La parte de la pantalla que es MUNDO y no panel. Un solo sitio la
-    // calcula. Antes el simulador usaba su propia cuenta con el ancho base
-    // del panel, sin sumar el aumento de letra, y el radar, el sol y los
-    // avisos se dibujaban 48 px dentro del panel; en modo superpuesto no se
-    // enteraban de que la vista ocupaba toda la pantalla.
-    Rectangle view_rect(bool overlay, int screen_w, int screen_h) const {
-        const float x0 = (overlay || !show_panel)
-                         ? 0.0f : static_cast<float>(panel_w());
-        return Rectangle{x0, 0.0f, static_cast<float>(screen_w) - x0,
+    // El mundo ocupa SIEMPRE la pantalla entera. El panel es un cristal que
+    // flota encima y se enciende con TAB, como el resto de instrumentos de
+    // la cabina: ya no parte la vista ni le roba pixeles al vuelo.
+    Rectangle view_rect(bool, int screen_w, int screen_h) const {
+        return Rectangle{0.0f, 0.0f, static_cast<float>(screen_w),
                          static_cast<float>(screen_h)};
     }
 
@@ -44,9 +40,13 @@ public:
     // justo; en una Retina grande, no. Sumar en vez de multiplicar mantiene
     // la jerarquia entre titulos y datos.
     int font_scale = 3;
-    // El panel se puede quitar entero (tecla TAB) para volar a pantalla
-    // completa sin nada delante.
-    bool show_panel = true;
+    // El panel arranca OCULTO: es un instrumento de consulta, no un marco
+    // permanente. TAB lo enciende y lo apaga.
+    bool show_panel = false;
+    // Desplazamiento vertical del contenido del panel. La pagina de sistemas
+    // no cabe entera en pantallas bajas; la rueda la recorre.
+    float panel_scroll = 0.0f;
+    float panel_max_scroll = 0.0f;
 
     void draw(const Simulator& sim, int screen_w, int screen_h);
 
@@ -57,7 +57,7 @@ private:
     void page_aero(const Telemetry& t, int& y);
     void page_energy(const Telemetry& t, const UnitSystem& u, int& y);
     void page_systems(const Simulator& sim, int& y);
-    void alerts(const Telemetry& t, int h);
+    void alerts(const Telemetry& t, Rectangle view);
 
     void symbology(const Simulator& sim, Rectangle view);
     void tapes(const Telemetry& t, const UnitSystem& u, Rectangle view);

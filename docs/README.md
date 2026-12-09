@@ -28,6 +28,7 @@ corrido como un curso, o consultar sueltos.
 | [14](vol-14-tierra-luz-y-clima.md) | **Tierra, luz y clima** | Neumáticos, ciclo solar, suelo sólido, meteorología y la cobra. |
 | [15](vol-15-terreno-gpu-y-muestreo.md) | **Terreno en GPU: muestreo y profundidad** | Nyquist, aliasing, z-buffer y perspectiva aérea. Siete bugs, dos ecuaciones. |
 | [16](vol-16-balistica-y-guiado.md) | **Balística y guiado** | Por qué la bala cae y frena, y por qué un misil apunta a donde el blanco *estará*. |
+| [17](vol-17-sonido.md) | **Sonido: voz, motor y DSP** | Cuatro capas de motor sintetizadas y una cola de voz con prioridades tipo RI-65. |
 
 ## Tres rutas de lectura
 
@@ -75,8 +76,12 @@ raylib/src/
     weapons.cpp        Cañón, misil R-77, explosiones              → Vol 16
     ai.cpp             IA de combate (esqueleto, desconectada)     → Vol 13
   sound/
-    sound.cpp          Sonido (esqueleto, desconectado)            → Vol 13
+    sound.cpp          Mezclador, stream, voz y eventos                 → Vol 17
+    engine.cpp         Sintesis de las diez capas                      → Vol 17
+    rita.cpp           Cola de voz con prioridades                     → Vol 17
+    dsp.hpp            Filtros, ruido y saturacion                     → Vol 17
   view/                          PRESENTACIÓN (no modifica la física)
+    ui.cpp             Tipografía condensada y paneles de cristal  → Vol 11
     theme.hpp          Paleta y primitivas de estilo               → Vol 11
     geometry.hpp       Contenedor genérico de mallas               → Vol 11
     renderer.cpp       Cámara, proyección, planos de recorte       → Vol 11, 15
@@ -89,7 +94,7 @@ raylib/src/
     units.hpp          Sistemas de unidades para la pantalla       → Vol 14
     radar.cpp          Minimapa holográfico                        → Vol 11, 13
     worldmap.cpp       Mapa desplegable                            → Vol 13
-    hud.cpp            HUD y panel lateral                         → Vol 11
+    hud.cpp            HUD, panel lateral traslúcido y ayuda       → Vol 11
   app/
     sim_loop.cpp       Simulador de vuelo, paso fijo               → Vol 05
     states.cpp         Carga, menú, ajustes                        → Vol 13
@@ -97,6 +102,11 @@ raylib/src/
   main.cpp             Ventana, bucle, modo por lotes              → Vol 13
 raylib/tests/
   physics_tests.cpp    Pruebas de física                           → todos
+  sound_tests.cpp      Pruebas de la síntesis (sin tarjeta)        → Vol 17
+raylib/tools/
+  render_sounds.cpp    Banco de escucha: WAVs sin abrir el juego   → Vol 17
+tools/
+  gen_rita.py          Genera el catálogo de voz de Rita           → Vol 17
 ```
 
 Los volúmenes 11 y 13 están pendientes de reescribir: describen un render por
