@@ -27,6 +27,14 @@
 namespace su57 {
 namespace {
 
+// Winsock pide `int` como longitud de direccion y no define `socklen_t`;
+// glibc y BSD si. Un alias evita #ifdefs en cada llamada.
+#if defined(_WIN32)
+using SockLen = int;
+#else
+using SockLen = socklen_t;
+#endif
+
 constexpr std::uint32_t MAGIC = 0x5335374E;   // "S57N"
 constexpr std::uint16_t VERSION = 3;
 constexpr double TIMEOUT = 6.0;               // sin paquetes: conexion perdida
@@ -63,6 +71,13 @@ struct PktEvent {
     float amount;
     float pos[3];
     float vel[3];
+};
+// Latido con marca de tiempo. El eco devuelve la misma marca y de ahi sale
+// el ping real; sin esto, "ping" seria solo "hace cuanto llego el ultimo
+// paquete", que siempre marca ~33 ms porque los estados van a 30 Hz.
+struct PktPing {
+    PktHead h;
+    std::uint32_t stamp;
 };
 #pragma pack(pop)
 
@@ -283,11 +298,12 @@ bool NetSession::poll() {
     // En el lobby no se manda estado (no hay avion), asi que sin este latido
     // la sesion se daria por perdida a los seis segundos de conectar.
     if (connected_ && now - last_ping_ >= 1.0) {
-        PktHead p{};
-        p.magic = MAGIC;
-        p.version = VERSION;
-        p.type = PKT_PING;
-        p.seq = ++seq_;
+        PktPing p{};
+        p.h.magic = MAGIC;
+        p.h.version = VERSION;
+        p.h.type = PKT_PING;
+        p.h.seq = ++seq_;
+        p.stamp = static_cast<std::uint32_t>(now * 1000.0);
         send_raw(&p, static_cast<int>(sizeof(p)));
         last_ping_ = now;
     }
@@ -296,7 +312,7 @@ bool NetSession::poll() {
     for (int k = 0; k < 48; ++k) {
         char buf[256];
         sockaddr_in from{};
-        auto flen = static_cast<socklen_t>(sizeof(from));
+        auto flen = static_cast<SockLen>(sizeof(from));
         const int n = static_cast<int>(recvfrom(
             static_cast<decltype(socket(AF_INET, SOCK_DGRAM, 0))>(sock_), buf,
             sizeof(buf), 0, reinterpret_cast<sockaddr*>(&from), &flen));
@@ -391,6 +407,20 @@ bool NetSession::poll() {
                 status_ = "EL RIVAL SALIO";
             } else {
                 events_.push_back(e);
+            }
+            break;
+        }
+        case PKT_PING: {
+            if (n < static_cast<int>(sizeof(PktPing))) break;
+            PktPing pp{};
+            std::memcpy(&pp, buf, sizeof(pp));
+            if ((h.flags & 1u) == 0u) {
+                // Latido del otro: se devuelve tal cual, marcado como eco.
+                pp.h.flags |= 1u;
+                send_raw(&pp, static_cast<int>(sizeof(pp)));
+            } else {
+                const std::uint32_t ahora = static_cast<std::uint32_t>(now * 1000.0);
+                ping_ms_ = static_cast<double>(ahora - pp.stamp);
             }
             break;
         }
@@ -520,7 +550,7 @@ std::string NetSession::local_address() const {
         std::string out;
         if (connect(s, reinterpret_cast<sockaddr*>(&dst), sizeof(dst)) == 0) {
             sockaddr_in own{};
-            auto len = static_cast<socklen_t>(sizeof(own));
+            auto len = static_cast<SockLen>(sizeof(own));
             if (getsockname(s, reinterpret_cast<sockaddr*>(&own), &len) == 0) {
                 char txt[INET_ADDRSTRLEN] = {0};
                 if (inet_ntop(AF_INET, &own.sin_addr, txt, sizeof(txt)) != nullptr)

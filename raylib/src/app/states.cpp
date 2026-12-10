@@ -263,7 +263,7 @@ const char* MENU_HINT[MENU_ITEMS] = {
     "Retomar la ultima partida guardada o autoguardada.",
     "Arranque en la cubierta del portaaviones.",
     "En vuelo a 2 600 m y 220 m/s, limpio.",
-    "Servidores tacticos en linea (vista previa).",
+    "Duelo 1 contra 1 por red local.",
     "Meteorologia, mundo, mando, interfaz y audio.",
     "Cerrar el simulador."};
 const char* MENU_DESC[MENU_ITEMS][2] = {
@@ -273,8 +273,8 @@ const char* MENU_DESC[MENU_ITEMS][2] = {
      "estacionamiento puesto. Para practicar el despegue."},
     {"Configuracion limpia y gas al 65 %. Para ir directo a la fisica",
      "sin gastar dos minutos en despegar."},
-    {"Navegador de servidores simulado. La red multijugador y los bots",
-     "IA estan planificados en PENDIENTES.md."},
+    {"Crea una sala o unete a la de otro piloto con su IP.",
+     "Los dos equipos en la misma red: un duelo sin bots."},
     {"Todo se puede cambiar tambien en vuelo, sin volver aqui.",
      "Los ajustes escriben directamente en el simulador."},
     {"Se guardan los ajustes y se cierra la ventana.", ""}};
@@ -1361,9 +1361,8 @@ Rectangle MultiplayerScreen::row_rect(int i, int w) const {
 
 Rectangle MultiplayerScreen::field_rect(int i, int w) const {
     const Rectangle r = row_rect(1, w);
-    const float fw = (i == 0) ? 300.0f : 132.0f;
-    const float fx = (i == 0) ? r.x + 150.0f : r.x + 470.0f;
-    return Rectangle{fx, r.y + 10.0f, fw, 32.0f};
+    return (i == 0) ? Rectangle{r.x + 180.0f, r.y + 10.0f, 230.0f, 32.0f}
+                    : Rectangle{r.x + 500.0f, r.y + 10.0f, 120.0f, 32.0f};
 }
 
 void MultiplayerScreen::reset() {
@@ -1504,7 +1503,10 @@ void MultiplayerScreen::draw(int w, int h) const {
                              : (act ? theme::BONE : theme::STEEL);
         ui::text(r.x + 20.0f, r.y + 8.0f, label, 16.0f, lc, 1.2f,
                  act ? ui::Weight::SemiBold : ui::Weight::Medium);
-        ui::text(r.x + 20.0f, r.y + 30.0f, note, 9.0f, theme::STEEL_DIM, 0.8f);
+        // La fila de unirse lleva los campos a la derecha; el texto de ayuda
+        // debajo chocaria con ellos.
+        if (i != 1)
+            ui::text(r.x + 20.0f, r.y + 30.0f, note, 9.0f, theme::STEEL_DIM, 0.8f);
 
         if (i == 1) {
             const bool edit_ip = (sel == 1 && field == 0 && !net->active());
@@ -1525,10 +1527,13 @@ void MultiplayerScreen::draw(int w, int h) const {
                             2.0f);
                 const std::string& txt = (k == 0) ? ip : port_text;
                 const bool blink = hot && (static_cast<int>(t_ * 2.5) % 2) == 0;
-                ui::text(fr.x + 10.0f, fr.y + 8.0f,
-                         (txt + (blink ? "_" : "")).c_str(), 14.0f,
-                         hot ? theme::BONE : theme::STEEL, 1.0f,
-                         ui::Weight::Medium);
+                const bool vacio = (k == 0 && txt.empty());
+                const std::string campo =
+                    vacio ? std::string(hot ? (blink ? "_" : "") : "IP DEL ANFITRION")
+                          : txt + (blink ? "_" : "");
+                ui::text(fr.x + 10.0f, fr.y + 8.0f, campo.c_str(),
+                         14.0f, vacio ? theme::STEEL_DIM : (hot ? theme::BONE : theme::STEEL),
+                         1.0f, ui::Weight::Medium);
             }
         }
     }
@@ -1562,9 +1567,12 @@ void MultiplayerScreen::draw(int w, int h) const {
                      11.0f, theme::CYAN_, 1.0f);
         }
         if (connected) {
+            const double ms = net->ping_ms();
+            char lat[32];
+            if (ms < 0.0) std::snprintf(lat, sizeof(lat), "-- ms");
+            else std::snprintf(lat, sizeof(lat), "%.0f ms", ms);
             ui::text_right(info.x + sw - 20.0f, info.y + 34.0f,
-                           TextFormat("%s  (%.0f ms)", net->remote_name().c_str(),
-                                      net->seconds_since_packet() * 1000.0),
+                           TextFormat("%s   %s", net->remote_name().c_str(), lat),
                            11.0f, theme::PHOS_MID, 1.0f);
         }
     } else {

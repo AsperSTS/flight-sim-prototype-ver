@@ -82,6 +82,8 @@ public:
     const std::string& status() const { return status_; }
     std::string remote_name() const { return remote_name_; }
     double seconds_since_packet() const;
+    // Ida y vuelta medido con los paquetes de latido. -1 hasta el primero.
+    double ping_ms() const { return ping_ms_; }
 
     // Atiende lo que haya llegado. Devuelve true si hay estado nuevo del
     // rival (para no interpolar dos veces lo mismo).
@@ -130,6 +132,7 @@ private:
     double last_state_ = 0.0;
     double last_packet_ = 0.0;
     double last_ping_ = 0.0;
+    double ping_ms_ = -1.0;
     double opened_at_ = 0.0;
 
     std::uint32_t seq_ = 0;

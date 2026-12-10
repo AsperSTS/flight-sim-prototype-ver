@@ -135,7 +135,7 @@ public:
 
     int sel = 0;                 // 0 crear, 1 unirse, 2 volver
     int field = 0;               // 0 ninguno, 1 IP, 2 puerto
-    std::string ip = "192.168.1.100";
+    std::string ip;              // vacia hasta que se escriba la del anfitrion
     std::string port_text = "45871";
     bool close = false;
     bool start_flight = false;   // el bucle principal arranca el vuelo

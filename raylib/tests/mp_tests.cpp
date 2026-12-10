@@ -103,6 +103,35 @@ int main() {
     check(client.weapons.missiles.size() > misiles_antes,
           "el misil del anfitrion se anuncia al cliente");
 
+    // Trazadoras: el estado con el gatillo apretado se manda por la sesion
+    // real y el cliente tiene que generar balas visuales, sin dano local.
+    // No se llama a host.update() a proposito: el gatillo se acciona desde
+    // el teclado y aqui no hay ventana, asi que el estado se inyecta.
+    su57::NetSnapshot disparando;
+    disparando.pos = host.dyn.pos;
+    disparando.quat = host.dyn.quat;
+    disparando.vel = su57::Vec3{220.0, 0.0, 0.0};
+    disparando.alive = true;
+    disparando.firing = true;
+    for (int i = 0; i < 40; ++i) {
+        host.net.send_state(disparando);
+        client.update(FRAME);
+        esperar(20);
+    }
+    bool tracers = false;
+    for (const su57::Bullet& b : client.weapons.bullets)
+        if (b.visual && b.owner == 3) tracers = true;
+    check(tracers, "las trazadoras del rival se dibujan en el otro equipo");
+
+    // Derribo y reaparicion: si el cliente cae, a los 5 s vuelve al aire.
+    client.weapons.hull = 1.0;
+    client.weapons.apply_remote_hit(50.0, client.dyn.pos, client.dyn);
+    correr(host, client, 10);
+    check(client.dyn.crashed, "el cliente cae al recibir dano letal");
+    correr(host, client, 380);       // ~6.3 s: debe haber reaparecido
+    check(!client.dyn.crashed, "el cliente reaparece solo");
+    check(client.weapons.hull > 90.0, "reaparece con el casco entero");
+
     // Salir: el otro extremo lo nota.
     client.net.close();
     bool notado = false;
