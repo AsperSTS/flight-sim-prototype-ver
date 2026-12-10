@@ -144,6 +144,8 @@ void Simulator::net_tick(double dt) {
             m.target = dyn.pos;
             m.arcade = arcade_mode;
             weapons.missiles.push_back(m);
+            notify("ALERTA: MISIL DEL RIVAL");
+            sound.missile_pass();
         }
     }
 

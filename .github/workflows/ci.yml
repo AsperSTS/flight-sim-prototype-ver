@@ -57,3 +57,23 @@ jobs:
         env:
           SU57_SIN_VENTANA: "1"
         run: ctest --preset ${{ matrix.preset }} --output-on-failure
+
+      # Paquete listo para ejecutar en Windows: el exe con los recursos al
+      # lado. Se compila aparte con PRODUCTION_BUILD=ON para que las rutas
+      # sean relativas al ejecutable y no a la carpeta de compilacion.
+      - name: Paquete Windows
+        if: runner.os == 'Windows'
+        working-directory: raylib
+        run: |
+          cmake -S . -B build-prod -DPRODUCTION_BUILD=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-prod --config Release --target su57-sim -j 8
+          New-Item -ItemType Directory -Force ..\dist | Out-Null
+          Copy-Item build-prod\Release\su57-sim.exe ..\dist\maz-simulator.exe -Force
+          Copy-Item resources ..\dist\resources -Recurse -Force
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: maz-simulator-windows
+          path: dist
+          if-no-files-found: error
