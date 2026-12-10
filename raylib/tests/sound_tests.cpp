@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 #include "sound/dsp.hpp"
 #include "sound/engine.hpp"
@@ -32,7 +33,11 @@ constexpr double SR = 48000.0;
 constexpr int FRAMES = 24000;   // medio segundo: sobra para el suavizado
 
 struct Block {
-    float data[2 * FRAMES]{};
+    // En el monton y no como miembro fijo: medio segundo es 192 KB, y con
+    // cinco bloques vivos a la vez el marco de pila pasaba de 1 MB, que es
+    // justo el limite por defecto de un hilo en Windows. El sintoma era un
+    // SIGSEGV antes de imprimir la primera linea.
+    std::vector<float> data = std::vector<float>(2 * FRAMES, 0.0f);
 
     double rms() const {
         double acc = 0.0;
@@ -63,7 +68,7 @@ struct Block {
 Block render(const EngineSynth::Params& p) {
     Block b;
     EngineSynth synth;
-    synth.render(b.data, FRAMES, SR, p);
+    synth.render(b.data.data(), FRAMES, SR, p);
     return b;
 }
 
@@ -134,14 +139,14 @@ int main() {
     auto second_block = [&ev](bool gun, bool launch, bool touch, double duck) {
         EngineSynth synth;
         Block warm;
-        synth.render(warm.data, FRAMES, SR, ev);
+        synth.render(warm.data.data(), FRAMES, SR, ev);
         EngineSynth::Params q = ev;
         q.gun = gun ? 1.0 : 0.0;
         q.launch = launch ? 1.0 : 0.0;
         q.touch = touch ? 1.0 : 0.0;
         q.duck = duck;
         Block b;
-        synth.render(b.data, FRAMES, SR, q);
+        synth.render(b.data.data(), FRAMES, SR, q);
         return b;
     };
     const Block quiet = second_block(false, false, false, 1.0);

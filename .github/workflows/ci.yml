@@ -48,7 +48,12 @@ jobs:
         working-directory: raylib
         run: xvfb-run --auto-servernum ctest --preset ${{ matrix.preset }} --output-on-failure
 
+      # Los runners de macOS y Windows no tienen una sesion grafica utilizable:
+      # la prueba de cadena se salta la ventana de raylib pero sigue probando
+      # GLM, Eigen, la atmosfera y la aerodinamica.
       - name: Pruebas
         if: runner.os != 'Linux'
         working-directory: raylib
+        env:
+          SU57_SIN_VENTANA: "1"
         run: ctest --preset ${{ matrix.preset }} --output-on-failure

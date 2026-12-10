@@ -14,6 +14,7 @@
 
 #include <cstdio>
 #include <cmath>
+#include <cstdlib>
 
 #include <Eigen/Dense>
 #include <glm/glm.hpp>
@@ -110,7 +111,12 @@ int main() {
 
     // ------------------------------------------------------------- raylib
     std::printf("\n4. raylib (ventana, 3D y entrada)\n");
-    {
+    // Un servidor de CI puede no tener sesion grafica: GLFW moria dentro de
+    // InitWindow, antes de poder comprobar IsWindowReady. Con esta variable
+    // se salta solo la ventana; el resto de la cadena se sigue probando.
+    if (std::getenv("SU57_SIN_VENTANA") != nullptr) {
+        std::printf("  [SALTA] sin sesion grafica (SU57_SIN_VENTANA)\n");
+    } else {
         SetTraceLogLevel(LOG_ERROR);   // sin ruido de arranque
         // NO se usa FLAG_WINDOW_HIDDEN. En macOS, una ventana oculta no llega
         // a tener vista de Cocoa, y raylib desreferencia un puntero nulo
