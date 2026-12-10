@@ -43,13 +43,22 @@ En Windows, `.\compilar.ps1` acepta las mismas órdenes (`compilar`, `volar`,
 
 ## Multijugador
 
-Duelo 1 contra 1 por UDP en red local. Uno crea la sala y el otro se une con
-la IP del primero; no hay servidor dedicado:
+Duelo 1 contra 1 por UDP en red local. Uno crea la sala y el otro se une; no
+hay servidor dedicado:
 
-1. **MENÚ → MULTIJUGADOR → CREAR SALA** en el equipo que hará de anfitrión.
-   Aparece su IP local y el puerto (45871 por defecto).
-2. En el otro equipo, **UNIRSE**, se escribe esa IP y el mismo puerto.
-3. Cuando los dos digan **CONECTADO**, **DESPEGAR**.
+1. **MENÚ → MULTIJUGADOR**. La primera vez aparece un aviso de permiso de red:
+   el juego abre un puerto UDP mientras esa pantalla o la partida estén
+   abiertas, y lo cierra al volver al menú o cerrar el juego.
+2. **CREAR SALA** en el equipo anfitrión. Aparece su IP local y el puerto
+   (45871 por defecto). Si el sistema pregunta, permite la red privada.
+3. En el otro equipo, la lista **SESIONES EN LA RED** se llena sola con las
+   salas del segmento: un clic se une. Si el escaneo no la encuentra, se
+   puede escribir la IP en **UNIRSE**.
+4. Cuando los dos digan **CONECTADO**, **DESPEGAR**.
+
+El escaneo manda un sondeo por broadcast al puerto elegido y cada anfitrión
+contesta con su nombre y si está libre o en partida. No usa ningún servicio
+externo y no deja nada abierto al salir.
 
 Cada piloto simula su avión con la física completa y manda su estado 30 veces
 por segundo; el otro lo dibuja interpolado. Los impactos los decide quien
@@ -57,8 +66,8 @@ dispara y viajan como evento, así que el casco que manda es siempre el del
 aviador que lo recibe. Se reaparece a los 5 segundos: el duelo no termina al
 primer derribo.
 
-Si el router o el firewall de Windows bloquea el puerto, hay que abrirlo para
-UDP en la red privada. En la misma WiFi no hace falta tocar nada más.
+Si el router o el firewall bloquea el puerto, hay que permitir UDP en la red
+privada para la aplicación. En la misma WiFi no hace falta tocar nada más.
 
 La entrega vive en `raylib/build-final/` y se llama `maz-simulator`: el
 binario con su carpeta `resources/` al lado y, en macOS, un

@@ -51,6 +51,17 @@ struct NetEvent {
     double amount = 0.0;
 };
 
+// Sesion anunciada en la red local. El cliente la descubre sin escribir la
+// IP: se manda un sondeo por broadcast al puerto de juego y cada anfitrion
+// contesta con su nombre y su estado.
+struct DiscoveredSession {
+    std::string name;
+    std::string address;          // IP de quien contesta
+    std::uint16_t port = 0;
+    bool in_game = false;
+    double seen = 0.0;            // reloj local del ultimo anuncio
+};
+
 class NetSession {
 public:
     NetSession();
@@ -66,7 +77,21 @@ public:
     bool join(const std::string& ip, std::uint16_t port);
     void close();
 
+    // Sondea la red local en `port` (broadcast + loopback). No cambia el rol
+    // ni conecta a nadie: solo llena la lista de sesiones descubiertas. El
+    // socket queda abierto para seguir recibiendo anuncios mientras el lobby
+    // este en pantalla, y se cierra con close().
+    void scan(std::uint16_t port, bool include_local = true);
+    const std::vector<DiscoveredSession>& sessions() const { return sessions_; }
+    // Sesiones vistas en los ultimos `max_age` segundos.
+    std::vector<DiscoveredSession> fresh_sessions(double max_age = 4.0) const;
+
     void set_name(const std::string& n) { name_ = n; }
+    // Marca la sesion como "ya en vuelo" para que los demas la vean ocupada
+    // al escanear. La red no sabe si hay partida; lo dice el simulador.
+    void set_in_game(bool v) { in_game_ = v; }
+    bool in_game() const { return in_game_; }
+
 
     NetRole role() const { return role_; }
     bool is_host() const { return role_ == NetRole::HOST; }
@@ -107,6 +132,8 @@ private:
 
     bool open_socket();
     void send_raw(const void* data, int len);
+    void send_to(std::uint32_t addr_be, std::uint16_t port_be,
+                 const void* data, int len);
     void send_hello();
     void send_welcome();
     void push_remote(const NetSnapshot& s);
@@ -143,6 +170,11 @@ private:
     std::deque<Timed> remote_;
     std::vector<NetEvent> events_;
     std::deque<std::uint32_t> seen_events_;
+    std::vector<DiscoveredSession> sessions_;
+    bool scanning_ = false;
+    bool in_game_ = false;
+    std::uint16_t scan_port_ = 0;
+    double last_scan_ = 0.0;
 };
 
 }  // namespace su57

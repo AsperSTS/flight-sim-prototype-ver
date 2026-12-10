@@ -64,6 +64,7 @@ void Simulator::net_ensure_remote() {
 
 void Simulator::start_net() {
     net_mode = true;
+    net.set_in_game(true);
     net_remote_was_alive_ = false;
     net_was_connected_ = false;
     net_fire_acc_ = 0.0;

@@ -48,6 +48,29 @@ int main() {
 
     check(host.host(45991), "el anfitrion abre el puerto");
     check(host.is_host(), "rol de anfitrion");
+
+    // Descubrimiento: un tercer socket sondea el puerto y el anfitrion tiene
+    // que contestar con su nombre y su puerto. Es lo que llena la lista de
+    // sesiones del lobby.
+    {
+        su57::NetSession scanner;
+        scanner.scan(45991);
+        bool visto = false;
+        for (int i = 0; i < 200 && !visto; ++i) {
+            host.poll();
+            scanner.poll();
+            visto = !scanner.fresh_sessions().empty();
+            esperar(5);
+        }
+        check(visto, "el sondeo descubre la sala del anfitrion");
+        if (visto) {
+            const auto ss = scanner.fresh_sessions();
+            check(!ss[0].name.empty(), "la sala anuncia su nombre");
+            check(ss[0].port == 45991, "la sala anuncia su puerto");
+        }
+        scanner.close();
+    }
+
     check(client.join("127.0.0.1", 45991), "el cliente apunta a 127.0.0.1");
 
     const bool conectados = bombear(host, client, 3000, [&] {

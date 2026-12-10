@@ -1366,31 +1366,99 @@ Rectangle MultiplayerScreen::field_rect(int i, int w) const {
                     : Rectangle{r.x + 500.0f, r.y + 10.0f, 120.0f, 32.0f};
 }
 
+Rectangle MultiplayerScreen::session_rect(int i, int w) const {
+    const Rectangle r = row_rect(0, w);
+    return Rectangle{r.x + 8.0f, 636.0f + static_cast<float>(i) * 30.0f,
+                     r.width - 16.0f, 26.0f};
+}
+
+std::uint16_t MultiplayerScreen::current_port() const {
+    const int p = std::atoi(port_text.c_str());
+    return static_cast<std::uint16_t>(std::max(1024, std::min(65535, p)));
+}
+
 void MultiplayerScreen::reset() {
     if (net != nullptr) net->close();
     sel = 0;
     field = 0;
     close = false;
     start_flight = false;
+    scan_acc_ = 0.0;
+    found_.clear();
+    // El sondeo abre un socket y lo deja escuchando anuncios mientras el
+    // lobby este en pantalla. Se pide permiso antes de abrirlo y se cierra
+    // al salir: el puerto no queda vivo con el juego en el menu.
+    if (!permiso_visto_) {
+        permiso_visto_ = true;
+        permiso_modal = true;
+        permiso_host = false;
+    } else if (net != nullptr) {
+        net->scan(current_port());
+    }
+}
+
+void MultiplayerScreen::update(double dt) {
+    t_ += dt;
+    if (net == nullptr) return;
+    // Mientras el aviso de permisos este en pantalla no se abre nada: el
+    // usuario tiene que aceptar primero.
+    if (permiso_modal) return;
+    net->poll();
+    // Con una sesion abierta no se escanea: el socket ya esta hablando con
+    // el rival y los anuncios solo meterian ruido.
+    if (net->role() != NetRole::OFFLINE) {
+        found_.clear();
+        return;
+    }
+    scan_acc_ += dt;
+    if (scan_acc_ >= 1.5) {
+        scan_acc_ = 0.0;
+        net->scan(current_port());
+    }
+    found_ = net->fresh_sessions(4.0);
+}
+
+void MultiplayerScreen::join_session(const DiscoveredSession& s) {
+    if (net == nullptr || s.in_game) return;
+    ip = s.address;
+    port_text = std::to_string(static_cast<int>(s.port));
+    net->set_name("PILOTO");
+    if (net->join(ip, s.port)) field = 0;
 }
 
 void MultiplayerScreen::begin_host() {
     if (net == nullptr) return;
-    const int port = std::max(1024, std::min(65535, std::atoi(port_text.c_str())));
+    const int port = current_port();
     net->set_name("ANFITRION");
     net->host(static_cast<std::uint16_t>(port));
 }
 
 void MultiplayerScreen::begin_join() {
     if (net == nullptr) return;
-    const int port = std::max(1024, std::min(65535, std::atoi(port_text.c_str())));
+    const int port = current_port();
     net->set_name("PILOTO");
     net->join(ip, static_cast<std::uint16_t>(port));
 }
 
 void MultiplayerScreen::handle_keys() {
     const bool gp = IsGamepadAvailable(0);
-    if (net != nullptr) net->poll();
+
+    // Aviso de permisos antes de abrir el puerto. Se ensena una vez por
+    // ejecucion: el sistema operativo preguntara por su cuenta la primera
+    // vez que llegue trafico, y aqui se explica que va a pasar.
+    if (permiso_modal) {
+        const bool aceptar = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)
+            || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ESCAPE)
+            || IsMouseButtonPressed(MOUSE_BUTTON_LEFT)
+            || (gp && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_DOWN));
+        if (aceptar) {
+            permiso_modal = false;
+            if (permiso_host) begin_host();
+            else if (net != nullptr) net->scan(current_port());
+            permiso_host = false;
+        }
+        return;
+    }
 
     if (IsKeyPressed(KEY_ESCAPE)
         || (gp && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))) {
@@ -1406,7 +1474,7 @@ void MultiplayerScreen::handle_keys() {
 
     // Escritura de la IP y el puerto. Solo cuando la sesion esta cerrada:
     // cambiar la direccion con un socket abierto no hace nada util.
-    if (sel == 1 && (net == nullptr || !net->active())) {
+    if (sel == 1 && (net == nullptr || net->role() == NetRole::OFFLINE)) {
         if (IsKeyPressed(KEY_TAB)) field = (field == 0) ? 1 : 0;
         const Vector2 m = GetMousePosition();
         const int w = GetScreenWidth();
@@ -1444,7 +1512,8 @@ void MultiplayerScreen::handle_keys() {
         }
     }
 
-    // Raton: las filas se pulsan como botones.
+    // Raton: las filas se pulsan como botones y las salas descubiertas se
+    // unen con un clic, que es para lo que sirve el escaneo.
     const Vector2 m = GetMousePosition();
     const int w = GetScreenWidth();
     for (int i = 0; i < MP_ROWS; ++i) {
@@ -1455,6 +1524,14 @@ void MultiplayerScreen::handle_keys() {
             else if (i == 1 && !ready()) { /* editar o conectar con ENTER */ }
             else if (i == 2 && ready()) start_flight = true;
             else if (i == 3) close = true;
+        }
+        break;
+    }
+    for (std::size_t i = 0; i < found_.size() && i < 4; ++i) {
+        if (!CheckCollisionPointRec(m, session_rect(static_cast<int>(i), w))) continue;
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !found_[i].in_game) {
+            sel = 1;
+            join_session(found_[i]);
         }
         break;
     }
@@ -1510,8 +1587,9 @@ void MultiplayerScreen::draw(int w, int h) const {
             ui::text(r.x + 20.0f, r.y + 30.0f, note, 9.0f, theme::STEEL_DIM, 0.8f);
 
         if (i == 1) {
-            const bool edit_ip = (sel == 1 && field == 0 && !net->active());
-            const bool edit_port = (sel == 1 && field == 1 && !net->active());
+            const bool editable = (net == nullptr || net->role() == NetRole::OFFLINE);
+            const bool edit_ip = (sel == 1 && field == 0 && editable);
+            const bool edit_port = (sel == 1 && field == 1 && editable);
             const Rectangle f0 = field_rect(0, w);
             const Rectangle f1 = field_rect(1, w);
             ui::text(f0.x - 34.0f, f0.y + 8.0f, "IP", 9.5f, theme::PHOS_MID, 1.6f,
@@ -1541,7 +1619,7 @@ void MultiplayerScreen::draw(int w, int h) const {
 
     // Panel de estado: lo que diga aqui es lo que esta pasando de verdad.
     const float py = 214.0f + MP_ROWS * 62.0f + 18.0f;
-    const Rectangle info{x, py, sw, 96.0f};
+    const Rectangle info{x, py, sw, 108.0f};
     ui::glass(info, 0.44f, 4.0f);
     ui::outline(info, theme::with_alpha(theme::PHOS, 90), 4.0f);
     ui::text(info.x + 20.0f, info.y + 12.0f, "ESTADO DE LA SESION", 9.5f,
@@ -1553,33 +1631,80 @@ void MultiplayerScreen::draw(int w, int h) const {
     ui::text(info.x + 20.0f, info.y + 34.0f, st.c_str(), 15.0f, stc, 1.2f,
              ui::Weight::SemiBold);
 
-    if (net != nullptr && net->active()) {
-        if (net->is_host()) {
-            ui::text(info.x + 20.0f, info.y + 58.0f,
-                     TextFormat("TU IP: %s   PUERTO: %d",
-                                net->local_address().c_str(),
-                                static_cast<int>(net->port())),
-                     11.0f, theme::CYAN_, 1.0f);
-        } else {
-            ui::text(info.x + 20.0f, info.y + 58.0f,
-                     TextFormat("RIVAL: %s   PUERTO: %d",
-                                net->peer_address().c_str(),
-                                static_cast<int>(net->port())),
-                     11.0f, theme::CYAN_, 1.0f);
-        }
-        if (connected) {
-            const double ms = net->ping_ms();
-            char lat[32];
-            if (ms < 0.0) std::snprintf(lat, sizeof(lat), "-- ms");
-            else std::snprintf(lat, sizeof(lat), "%.0f ms", ms);
-            ui::text_right(info.x + sw - 20.0f, info.y + 34.0f,
-                           TextFormat("%s   %s", net->remote_name().c_str(), lat),
-                           11.0f, theme::PHOS_MID, 1.0f);
-        }
+    if (net != nullptr && net->is_host()) {
+        ui::text(info.x + 20.0f, info.y + 58.0f,
+                 TextFormat("TU IP: %s   PUERTO: %d",
+                            net->local_address().c_str(),
+                            static_cast<int>(net->port())),
+                 11.0f, theme::CYAN_, 1.0f);
+        // Aviso de permisos. El sistema pregunta la primera vez que el
+        // puerto recibe trafico; si el usuario lo denego antes, aqui
+        // tiene donde volver a permitirlo.
+#if defined(_WIN32)
+        ui::text(info.x + 20.0f, info.y + 78.0f,
+                 "SI WINDOWS PREGUNTA, PERMITE EL PUERTO UDP EN RED PRIVADA.",
+                 8.5f, theme::STEEL, 0.7f);
+#else
+        ui::text(info.x + 20.0f, info.y + 78.0f,
+                 "SI macOS PIDE PERMISO DE RED PARA LA APP, ACEPTA.",
+                 8.5f, theme::STEEL, 0.7f);
+#endif
+    } else if (net != nullptr && net->role() == NetRole::CLIENT) {
+        ui::text(info.x + 20.0f, info.y + 58.0f,
+                 TextFormat("RIVAL: %s   PUERTO: %d",
+                            net->peer_address().c_str(),
+                            static_cast<int>(net->port())),
+                 11.0f, theme::CYAN_, 1.0f);
     } else {
         ui::text(info.x + 20.0f, info.y + 58.0f,
-                 "Red local: los dos equipos en el mismo WiFi. Sin router de por medio.",
+                 "SONDEANDO LA RED LOCAL. EL PUERTO SE ABRE SOLO AL CREAR O UNIRSE.",
                  11.0f, theme::STEEL, 0.6f);
+    }
+    if (connected) {
+        const double ms = net->ping_ms();
+        char lat[32];
+        if (ms < 0.0) std::snprintf(lat, sizeof(lat), "-- ms");
+        else std::snprintf(lat, sizeof(lat), "%.0f ms", ms);
+        ui::text_right(info.x + sw - 20.0f, info.y + 34.0f,
+                       TextFormat("%s   %s", net->remote_name().c_str(), lat),
+                       11.0f, theme::PHOS_MID, 1.0f);
+    }
+
+    // --- Salas descubiertas ------------------------------------------------
+    // Un paquete de broadcast al puerto de juego; cada anfitrion contesta con
+    // su nombre. La lista se refresca sola y el socket se cierra al salir.
+    const Rectangle sp{x, py + 120.0f, sw, 24.0f + 4.0f * 30.0f + 8.0f};
+    ui::glass(sp, 0.34f, 4.0f);
+    ui::hline(sp.x, sp.x + sp.width, sp.y + 22.0f, theme::HAIRLINE);
+    ui::text(sp.x + 20.0f, sp.y + 7.0f, "SESIONES EN LA RED", 9.5f,
+             theme::AMBER, 1.8f, ui::Weight::SemiBold);
+
+    const bool escaneando = (net != nullptr) && (net->role() == NetRole::OFFLINE);
+    if (found_.empty()) {
+        const int dots = static_cast<int>(t_ * 3.0) % 4;
+        std::string espera = "BUSCANDO";
+        for (int i = 0; i < dots; ++i) espera += ".";
+        ui::text(sp.x + 20.0f, sp.y + 44.0f,
+                 escaneando ? espera.c_str() : "SIN BUSQUEDA ACTIVA",
+                 10.5f, theme::STEEL, 0.8f);
+    } else {
+        for (std::size_t i = 0; i < found_.size() && i < 4; ++i) {
+            const DiscoveredSession& s = found_[i];
+            const Rectangle r = session_rect(static_cast<int>(i), w);
+            const bool hover = CheckCollisionPointRec(mouse, r) && !s.in_game;
+            if (hover) ui::row_highlight(r, true, false);
+            ui::text(r.x + 12.0f, r.y + 5.0f, s.name.c_str(), 12.0f,
+                     s.in_game ? theme::STEEL_DIM : theme::BONE, 1.0f,
+                     ui::Weight::SemiBold);
+            ui::text(r.x + r.width * 0.45f, r.y + 6.0f,
+                     TextFormat("%s:%d", s.address.c_str(),
+                                static_cast<int>(s.port)),
+                     10.5f, theme::CYAN_, 0.8f);
+            ui::text_right(r.x + r.width - 12.0f, r.y + 6.0f,
+                           s.in_game ? "EN PARTIDA" : "LIBRE",
+                           9.5f, s.in_game ? theme::RED_ : theme::PHOS, 1.0f,
+                           ui::Weight::SemiBold);
+        }
     }
 
     const float fy = static_cast<float>(h) - 52.0f;
@@ -1594,6 +1719,42 @@ void MultiplayerScreen::draw(int w, int h) const {
                                     {{"ENTER"}, "ACEPTAR"},
                                     {{"ESC"}, "VOLVER"}};
         ui::hint_bar_center(static_cast<float>(w) * 0.5f, fy + 10.0f, hs, gp);
+    }
+
+    // Aviso de permisos. Explica por que el sistema va a preguntar y deja
+    // claro que el puerto solo vive mientras el juego este abierto.
+    if (permiso_modal) {
+        DrawRectangle(0, 0, w, h, theme::with_alpha(theme::VOID_, 180));
+        const float cx = static_cast<float>(w) * 0.5f;
+        const float cy = static_cast<float>(h) * 0.5f;
+        const Rectangle mbox{cx - 320.0f, cy - 108.0f, 640.0f, 216.0f};
+        ui::glass(mbox, 0.95f, 6.0f);
+        ui::brackets(mbox, 16.0f, theme::AMBER);
+        ui::text_center(cx, mbox.y + 22.0f, "PERMISO DE RED", 20.0f,
+                        theme::BONE, 2.2f, ui::Weight::SemiBold);
+        ui::text_center(cx, mbox.y + 56.0f,
+                        "El multijugador abre un puerto UDP mientras esta pantalla este abierta:",
+                        11.0f, theme::STEEL, 0.6f);
+        ui::text_center(cx, mbox.y + 74.0f,
+                        TextFormat("busca salas en la red local y escucha en el %d al crear una.",
+                                   static_cast<int>(current_port())),
+                        11.0f, theme::STEEL, 0.6f);
+        ui::text_center(cx, mbox.y + 94.0f,
+                        "Se cierra al volver al menu o al cerrar el juego.",
+                        11.0f, theme::STEEL, 0.6f);
+#if defined(_WIN32)
+        ui::text_center(cx, mbox.y + 112.0f,
+                        "SI WINDOWS PREGUNTA, PERMITE LA RED PRIVADA.",
+                        11.0f, theme::AMBER, 1.2f, ui::Weight::SemiBold);
+#else
+        ui::text_center(cx, mbox.y + 112.0f,
+                        "SI macOS PIDE PERMISO PARA LA APP, ACEPTA.",
+                        11.0f, theme::AMBER, 1.2f, ui::Weight::SemiBold);
+#endif
+        ui::text_center(cx, mbox.y + 168.0f,
+                        permiso_host ? "[ENTER / CLIC]  CREAR LA SALA"
+                                     : "[ENTER / CLIC]  CONTINUAR",
+                        10.5f, theme::PHOS, 1.6f, ui::Weight::SemiBold);
     }
 }
 

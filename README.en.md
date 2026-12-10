@@ -43,13 +43,22 @@ On Windows, `.\compilar.ps1` takes the same commands (`compilar`, `volar`,
 
 ## Multiplayer
 
-A 1v1 duel over UDP on a local network. One machine hosts, the other joins
-with its IP; there is no dedicated server:
+A 1v1 duel over UDP on a local network. One machine hosts, the other joins;
+there is no dedicated server:
 
-1. **MENU → MULTIPLAYER → CREATE ROOM** on the hosting machine. It shows its
-   local IP and the port (45871 by default).
-2. On the other machine, **JOIN**, type that IP and the same port.
-3. Once both say **CONNECTED**, **TAKE OFF**.
+1. **MENU → MULTIPLAYER**. The first time, a network permission notice
+   explains that the game opens a UDP port while that screen or the match is
+   open, and closes it when returning to the menu or quitting.
+2. **CREATE ROOM** on the hosting machine. It shows its local IP and the port
+   (45871 by default). Allow private networks if the system asks.
+3. On the other machine, **SESSIONS ON THE NETWORK** fills itself with the
+   rooms on the segment: one click joins. If the scan misses it, type the IP
+   under **JOIN**.
+4. Once both say **CONNECTED**, **TAKE OFF**.
+
+Scanning broadcasts a probe to the chosen port; every host answers with its
+name and whether it is free or in a match. No external service involved, and
+nothing stays open after quitting.
 
 Each pilot simulates their own aircraft with the full physics and sends its
 state 30 times per second; the other side draws it interpolated. Hits are
@@ -57,8 +66,8 @@ decided by whoever fires and travel as events, so the hull that counts is
 always the receiver's. You respawn after 5 seconds: the duel does not end on
 the first kill.
 
-If the router or the Windows firewall blocks the port, allow UDP on the
-private network. On the same WiFi nothing else is needed.
+If the router or firewall blocks the port, allow UDP on the private network
+for the application. On the same WiFi nothing else is needed.
 
 The release build lands in `raylib/build-final/` and is called
 `maz-simulator`: the binary with its `resources/` folder alongside and, on

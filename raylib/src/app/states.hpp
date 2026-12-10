@@ -139,17 +139,25 @@ public:
     std::string port_text = "45871";
     bool close = false;
     bool start_flight = false;   // el bucle principal arranca el vuelo
+    bool permiso_modal = false;  // aviso de puerto antes de crear sala
+    bool permiso_host = false;   // que hacer al aceptar el aviso
 
     void reset();
-    void update(double dt) { t_ += dt; }
+    void update(double dt);
     void handle_keys();
     void draw(int w, int h) const;
 
 private:
     double t_ = 0.0;
+    double scan_acc_ = 0.0;
+    bool permiso_visto_ = false;   // el aviso de permisos sale una vez
+    std::vector<DiscoveredSession> found_;
     bool ready() const { return net != nullptr && net->connected(); }
+    std::uint16_t current_port() const;
+    void join_session(const DiscoveredSession& s);
     Rectangle row_rect(int i, int w) const;
     Rectangle field_rect(int i, int w) const;
+    Rectangle session_rect(int i, int w) const;
     void begin_host();
     void begin_join();
 };

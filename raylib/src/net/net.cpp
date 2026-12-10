@@ -40,7 +40,7 @@ constexpr std::uint16_t VERSION = 3;
 constexpr double TIMEOUT = 6.0;               // sin paquetes: conexion perdida
 constexpr double STATE_PERIOD = 1.0 / 30.0;
 
-enum PktType : std::uint8_t { PKT_HELLO = 1, PKT_WELCOME = 2, PKT_STATE = 3, PKT_EVENT = 4, PKT_PING = 5 };
+enum PktType : std::uint8_t { PKT_HELLO = 1, PKT_WELCOME = 2, PKT_STATE = 3, PKT_EVENT = 4, PKT_PING = 5, PKT_DISCOVER = 6, PKT_ANNOUNCE = 7 };
 
 #pragma pack(push, 1)
 struct PktHead {
@@ -78,6 +78,16 @@ struct PktEvent {
 struct PktPing {
     PktHead h;
     std::uint32_t stamp;
+};
+// Respuesta a un sondeo de red. No la manda el cliente: la manda cada
+// anfitrion que oye el sondeo, para que el lobby ensene las salas abiertas
+// sin tener que escribir la IP a mano.
+struct PktAnnounce {
+    PktHead h;
+    std::uint16_t port;      // puerto de juego del anfitrion
+    std::uint8_t in_game;    // 1 = ya esta jugando
+    std::uint8_t pad;
+    char name[20];
 };
 #pragma pack(pop)
 
@@ -158,6 +168,11 @@ bool NetSession::open_socket() {
     int rcv = 256 * 1024;
     setsockopt(static_cast<decltype(s)>(sock_), SOL_SOCKET, SO_RCVBUF,
                reinterpret_cast<const char*>(&rcv), sizeof(rcv));
+    // El sondeo de sesiones va por broadcast; sin esta opcion el sistema
+    // rechaza el envio con EACCES.
+    int bcast = 1;
+    setsockopt(static_cast<decltype(s)>(sock_), SOL_SOCKET, SO_BROADCAST,
+               reinterpret_cast<const char*>(&bcast), sizeof(bcast));
     return true;
 }
 
@@ -211,6 +226,42 @@ bool NetSession::join(const std::string& ip, std::uint16_t port) {
     return true;
 }
 
+// Sondeo de salas. Se manda un paquete minimo a la direccion de broadcast y
+// a loopback (para probar dos instancias en el mismo equipo). Cada anfitrion
+// que lo recibe contesta con su nombre y su puerto, y la respuesta se apunta
+// en `sessions_`. El socket se queda abierto para seguir escuchando mientras
+// el lobby este visible: es el mismo que luego usa `join()`, o se cierra al
+// volver al menu.
+void NetSession::scan(std::uint16_t port, bool include_local) {
+    if (role_ == NetRole::HOST || role_ == NetRole::CLIENT) return;
+    if (!open_socket()) return;
+    scanning_ = true;
+    scan_port_ = port;
+
+    PktHead p{};
+    p.magic = MAGIC;
+    p.version = VERSION;
+    p.type = PKT_DISCOVER;
+    p.seq = ++seq_;
+    send_to(htonl(INADDR_BROADCAST), htons(port), &p, static_cast<int>(sizeof(p)));
+    if (include_local)
+        send_to(htonl(INADDR_LOOPBACK), htons(port), &p, static_cast<int>(sizeof(p)));
+    last_scan_ = clock_now();
+}
+
+std::vector<DiscoveredSession> NetSession::fresh_sessions(double max_age) const {
+    const double now = clock_now();
+    std::vector<DiscoveredSession> out;
+    for (const DiscoveredSession& s : sessions_)
+        if (now - s.seen <= max_age) out.push_back(s);
+    std::stable_sort(out.begin(), out.end(),
+                     [](const DiscoveredSession& a, const DiscoveredSession& b) {
+                         if (a.in_game != b.in_game) return !a.in_game;
+                         return a.name < b.name;
+                     });
+    return out;
+}
+
 void NetSession::close() {
     if (active()) {
         if (connected_ && has_peer_) {
@@ -237,15 +288,25 @@ void NetSession::close() {
     remote_.clear();
     events_.clear();
     seen_events_.clear();
+    sessions_.clear();
+    scanning_ = false;
+    in_game_ = false;
+    scan_port_ = 0;
     status_ = "SIN CONEXION";
 }
 
 void NetSession::send_raw(const void* data, int len) {
     if (!active() || !has_peer_) return;
+    send_to(peer_addr_, peer_port_, data, len);
+}
+
+void NetSession::send_to(std::uint32_t addr_be, std::uint16_t port_be,
+                         const void* data, int len) {
+    if (!active()) return;
     sockaddr_in to{};
     to.sin_family = AF_INET;
-    to.sin_addr.s_addr = peer_addr_;
-    to.sin_port = peer_port_;
+    to.sin_addr.s_addr = addr_be;
+    to.sin_port = port_be;
     sendto(static_cast<decltype(socket(AF_INET, SOCK_DGRAM, 0))>(sock_),
            static_cast<const char*>(data), len, 0,
            reinterpret_cast<const sockaddr*>(&to), sizeof(to));
@@ -321,6 +382,58 @@ bool NetSession::poll() {
         PktHead h{};
         std::memcpy(&h, buf, sizeof(h));
         if (h.magic != MAGIC || h.version != VERSION) continue;
+
+        // Sondeo de salas: lo contesta cualquier anfitrion, incluso uno
+        // conectado (para que los demas sepan que la sala existe y esta
+        // ocupada). No crea peer ni toca el latido de la partida.
+        if (h.type == PKT_DISCOVER) {
+            if (role_ == NetRole::HOST) {
+                PktAnnounce a{};
+                a.h.magic = MAGIC;
+                a.h.version = VERSION;
+                a.h.type = PKT_ANNOUNCE;
+                a.h.seq = ++seq_;
+                a.port = htons(port_);
+                a.in_game = (connected_ || in_game_) ? 1u : 0u;
+                std::snprintf(a.name, sizeof(a.name), "%s", name_.c_str());
+                send_to(from.sin_addr.s_addr, from.sin_port, &a,
+                        static_cast<int>(sizeof(a)));
+            }
+            continue;
+        }
+        if (h.type == PKT_ANNOUNCE) {
+            if (role_ == NetRole::HOST) continue;   // no nos anunciamos a nosotros
+            if (n < static_cast<int>(sizeof(PktAnnounce))) continue;
+            PktAnnounce a{};
+            std::memcpy(&a, buf, sizeof(a));
+            a.name[sizeof(a.name) - 1] = '\0';
+            char ip[INET_ADDRSTRLEN] = {0};
+            inet_ntop(AF_INET, &from.sin_addr, ip, sizeof(ip));
+            const std::string addr(ip);
+            std::uint16_t game_port = ntohs(a.port);
+            if (game_port == 0) game_port = ntohs(from.sin_port);
+            bool found = false;
+            for (DiscoveredSession& s : sessions_) {
+                if (s.address != addr || s.port != game_port) continue;
+                s.name = (a.name[0] != '\0') ? a.name : s.name;
+                s.in_game = a.in_game != 0;
+                s.seen = now;
+                found = true;
+                break;
+            }
+            if (!found) {
+                DiscoveredSession s;
+                s.name = (a.name[0] != '\0') ? a.name : "SALA";
+                s.address = addr;
+                s.port = game_port;
+                s.in_game = a.in_game != 0;
+                s.seen = now;
+                sessions_.push_back(s);
+            }
+            scanning_ = true;
+            continue;
+        }
+
         if (!is_peer(from.sin_addr.s_addr, from.sin_port)) {
             // Solo se acepta al rival ya conocido, salvo el saludo inicial
             // del host, que es justamente el que lo da a conocer.

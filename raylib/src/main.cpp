@@ -309,6 +309,9 @@ int main(int argc, char** argv) {
         sim.show_help = true;
     }
     else if (a.screen == "mapa") { state = su57::AppState::FLIGHT; sim.map.open = true; }
+    // El arranque directo a multijugador tambien pasa por el aviso de
+    // permisos y por el primer sondeo de salas.
+    if (state == su57::AppState::MULTIPLAYER) multiplayer.reset();
 
     // Si no se va a ver la pantalla de carga, sus tareas se ejecutan ahora:
     // el mundo, los aerodromos y los contactos tienen que existir antes del
@@ -600,6 +603,10 @@ int main(int argc, char** argv) {
     }
 
     sim.logger.close();
+    // Cerrar la red antes que la ventana: manda el aviso de salida al rival y
+    // libera el puerto UDP en el acto. El destructor tambien lo haria, pero
+    // aqui es explicito y no depende del orden de destruccion.
+    sim.net.close();
     cfg.save();
     sim.sound.shutdown();
     sim.model_su57.unload();
