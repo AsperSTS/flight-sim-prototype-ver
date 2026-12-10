@@ -10,7 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          - os: macos-latest
             preset: macos-release
           - os: windows-latest
             preset: windows-release
@@ -25,7 +25,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake libglm-dev libeigen3-dev libgl1-mesa-dev xorg-dev
+          sudo apt-get install -y cmake libglm-dev libeigen3-dev libgl1-mesa-dev xorg-dev xvfb
 
       - name: Dependencias (macOS)
         if: runner.os == 'macOS'
@@ -39,6 +39,16 @@ jobs:
         working-directory: raylib
         run: cmake --build --preset ${{ matrix.preset }}
 
+      # La prueba de cadena de compilacion abre una ventana de raylib de
+      # verdad; en un servidor Linux sin pantalla eso es SIGSEGV. xvfb da un
+      # framebuffer virtual y la prueba ejerza el mismo camino que en un equipo
+      # con monitor.
+      - name: Pruebas (Linux)
+        if: runner.os == 'Linux'
+        working-directory: raylib
+        run: xvfb-run --auto-servernum ctest --preset ${{ matrix.preset }} --output-on-failure
+
       - name: Pruebas
+        if: runner.os != 'Linux'
         working-directory: raylib
         run: ctest --preset ${{ matrix.preset }} --output-on-failure

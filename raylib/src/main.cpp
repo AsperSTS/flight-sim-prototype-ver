@@ -25,17 +25,12 @@
 #include <string>
 #include <vector>
 
-// GLFW esta enlazado dentro de raylib. Se declara aqui para usar el area de
-// trabajo del monitor, que descuenta barra de tareas en Windows y menu/Dock
-// en macOS. GetMonitorWidth devuelve el modo de video completo.
+// `SetConsoleOutputCP` vive en kernel32. Se declara a mano en vez de incluir
+// <windows.h>: esa cabecera define `CloseWindow`, `ShowCursor` y `Rectangle`
+// con enlace C, y los tres nombres chocan con los de raylib dentro del mismo
+// programa. Con una sola funcion no merece la pena arrastrarla.
 #if defined(_WIN32)
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
+extern "C" __declspec(dllimport) int __stdcall SetConsoleOutputCP(unsigned int cp);
 #endif
 
 #include "app/config.hpp"
