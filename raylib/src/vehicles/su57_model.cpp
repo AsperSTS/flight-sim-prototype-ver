@@ -168,8 +168,10 @@ bool Su57Model::ensure_loaded() {
     loc_ab_layer_     = GetShaderLocation(ab_shader_, "layer");
 
     tex_ext_ = LoadTexture((dir + (is_f22 ? "/f22_albedo.png" : "/su57_albedo.png")).c_str());
-    SetTextureFilter(tex_ext_, TEXTURE_FILTER_TRILINEAR);
+    // Los mipmaps primero: poner el filtro trilineal antes hace que raylib
+    // avise de que la textura todavia no tiene mipmaps.
     GenTextureMipmaps(&tex_ext_);
+    SetTextureFilter(tex_ext_, TEXTURE_FILTER_TRILINEAR);
 
     tex_cockpit_ = LoadTexture((cdir + "/cockpit_albedo.png").c_str());
     SetTextureFilter(tex_cockpit_, TEXTURE_FILTER_BILINEAR);

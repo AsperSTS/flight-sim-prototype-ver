@@ -64,6 +64,8 @@ Texture2D finish(Image& img)
 
     GenTextureMipmaps(&t);
     SetTextureWrap(t, TEXTURE_WRAP_REPEAT);
+    // Trilineal, no anisotropico: en el OpenGL sobre Metal de Apple el filtro
+    // anisotropico x8 hunde la mediana de 10 a 15 ms. Se queda trilineal.
     SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR);
     return t;
 }

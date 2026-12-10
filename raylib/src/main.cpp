@@ -24,6 +24,16 @@
 #include <string>
 #include <vector>
 
+// GLFW esta enlazado dentro de raylib. Se declara aqui para usar el area de
+// trabajo del monitor, que descuenta barra de tareas en Windows y menu/Dock
+// en macOS. GetMonitorWidth devuelve el modo de video completo.
+extern "C" {
+struct GLFWmonitor;
+GLFWmonitor** glfwGetMonitors(int* count);
+void glfwGetMonitorWorkarea(GLFWmonitor* monitor, int* xpos, int* ypos,
+                            int* width, int* height);
+}
+
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -202,16 +212,27 @@ int main(int argc, char** argv) {
     // desplazado arriba y a la derecha. Ajustamos al monitor actual y centramos.
     if (!cfg.fullscreen) {
         const int mon = GetCurrentMonitor();
-        const int mw = GetMonitorWidth(mon);
-        const int mh = GetMonitorHeight(mon);
-        if (mw > 640 && mh > 480) {
-            const int max_w = mw - 24;
-            const int max_h = mh - 110;
+        int wx = 0, wy = 0, ww = 0, wh = 0;
+        int mon_count = 0;
+        GLFWmonitor** monitors = glfwGetMonitors(&mon_count);
+        if (monitors && mon_count > 0) {
+            const int idx = (mon >= 0 && mon < mon_count) ? mon : 0;
+            glfwGetMonitorWorkarea(monitors[idx], &wx, &wy, &ww, &wh);
+        }
+        if (ww <= 0 || wh <= 0) {
+            ww = GetMonitorWidth(mon);
+            wh = GetMonitorHeight(mon);
+            wx = wy = 0;
+        }
+        if (ww > 640 && wh > 480) {
+            const int max_w = ww - 24;
+            const int max_h = wh - 48;
             if (cfg.width > max_w || cfg.height > max_h) {
                 const int fit_w = std::min(cfg.width, max_w);
                 const int fit_h = std::min(cfg.height, max_h);
                 SetWindowSize(fit_w, fit_h);
-                SetWindowPosition((mw - fit_w) / 2, std::max(28, (mh - fit_h) / 2 - 20));
+                SetWindowPosition(wx + (ww - fit_w) / 2,
+                                  wy + std::max(0, (wh - fit_h) / 2));
             }
         }
     }

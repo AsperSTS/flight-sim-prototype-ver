@@ -1297,6 +1297,8 @@ void Simulator::ensure_post(int w, int h) {
     if (!scene_ready_ || scene_tex_.texture.width != w
         || scene_tex_.texture.height != h) {
         if (scene_ready_) UnloadRenderTexture(scene_tex_);
+        // RGBA8, no RGBA16F: medido en M1, el half float sube la mediana de
+        // 8.6-10.1 ms a 14.9 ms. El bloom actual no justifica ese coste.
         scene_tex_ = LoadRenderTexture(w, h);
         SetTextureFilter(scene_tex_.texture, TEXTURE_FILTER_BILINEAR);
         scene_ready_ = true;

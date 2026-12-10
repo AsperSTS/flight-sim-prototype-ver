@@ -92,13 +92,8 @@ void Radar::terrain_ring(float cx, float cy, const Vec3& pos, double psi,
     const float cell = std::max(2.0f, radius * 2.0f / N + 2.0f);
     const double c = std::cos(-psi), s = std::sin(-psi);
     const float lim = (radius - 3) * (radius - 3);
-    // Aditivo: es como se compone la luz de un proyector sobre el cristal.
-    //
-    // Se probo a cachear este relieve en una RenderTexture. En Apple OpenGL
-    // el cambio de textura fuerza un vaciado de lote y el resultado era MAS
-    // LENTO que estos 841 rectangulos, que se funden en el lote 2D normal.
-    // Se queda la version de rectangulos hasta que haya un atlas compartido.
-    BeginBlendMode(BLEND_ADDITIVE);
+    // Aditivo: el llamador abre un solo bloque para el relieve, el barrido y
+    // el aro exterior. Antes cada uno abria y cerraba su propia mezcla.
     for (int i = 0; i < N; ++i) {
         for (int j = 0; j < N; ++j) {
             // Desplazamiento del punto de rejilla respecto al avion, que ya
@@ -117,7 +112,6 @@ void Radar::terrain_ring(float cx, float cy, const Vec3& pos, double psi,
                           static_cast<int>(cell), static_cast<int>(cell), col);
         }
     }
-    EndBlendMode();
 }
 
 void Radar::draw(Rectangle view, const Telemetry& tel, const Vec3& pos,
@@ -149,16 +143,17 @@ void Radar::draw(Rectangle view, const Telemetry& tel, const Vec3& pos,
     // --- Fondo, relieve y anillos -----------------------------------------
     // Velo apenas perceptible: el minimapa flota sobre el mundo, no lo tapa.
     DrawCircleV(Vector2{cx, cy}, R, Color{4, 10, 12, 110});
-    // El recorte circular es lo que permite dibujar el relieve y la cubierta
-    // sin comprobar a mano si cada trozo cae dentro del disco.
-    BeginScissorMode(static_cast<int>(cx - R), static_cast<int>(cy - R),
-                     static_cast<int>(2 * R), static_cast<int>(2 * R));
+
+    // Un solo bloque aditivo para el relieve, el barrido y el aro exterior.
+    // Sin scissor: el relieve ya se recorta por celda, las scanlines se
+    // recortan por fila y los anillos SAM solo se dibujan si caben enteros.
+    // Cada BeginScissorMode costaba un vaciado de lote.
+    BeginBlendMode(BLEND_ADDITIVE);
     terrain_ring(cx, cy, pos, psi, k, terrain);
 
     // Barrido: la linea que gira y deja una estela que se apaga. No es
     // decoracion nostalgica, es lo que distingue de un vistazo un radar VIVO
     // de una imagen congelada por un fallo.
-    BeginBlendMode(BLEND_ADDITIVE);
     const double sweep = std::fmod(GetTime() * 1.15, 2.0 * M_PI);
     for (int i = 0; i < 26; ++i) {
         const double a = sweep - i * 0.055;
@@ -170,39 +165,44 @@ void Radar::draw(Rectangle view, const Telemetry& tel, const Vec3& pos,
                            cy - R * static_cast<float>(std::cos(a))},
                    2.0f, Color{140, 255, 216, al});
     }
-    EndBlendMode();
-
-    // Lineas de barrido horizontales, como las de un tubo de rayos catodicos
-    for (int y = static_cast<int>(cy - R); y < static_cast<int>(cy + R); y += 3)
-        DrawRectangle(static_cast<int>(cx - R), y, static_cast<int>(2 * R), 1,
-                      Color{0, 22, 18, 46});
-
-    // Cubierta del portaaviones, a escala y en su sitio
-    {
-        const double L = Terrain::CARRIER_LEN, W = Terrain::CARRIER_HALF_W;
-        const Vector2 p0 = to_radar(-60.0, -W, pos, psi, k, cx, cy);
-        const Vector2 p1 = to_radar(L, -W, pos, psi, k, cx, cy);
-        const Vector2 p2 = to_radar(L, W, pos, psi, k, cx, cy);
-        const Vector2 p3 = to_radar(-60.0, W, pos, psi, k, cx, cy);
-        DrawLineV(p0, p1, theme::PHOS_MID);
-        DrawLineV(p1, p2, theme::PHOS_MID);
-        DrawLineV(p2, p3, theme::PHOS_MID);
-        DrawLineV(p3, p0, theme::PHOS_MID);
-    }
-    EndScissorMode();
-
-    DrawCircleLinesV(Vector2{cx, cy}, R * 0.33f,
-                     theme::with_alpha(theme::PHOS_DIM, 150));
-    DrawCircleLinesV(Vector2{cx, cy}, R * 0.66f,
-                     theme::with_alpha(theme::PHOS_DIM, 150));
     // Aro exterior con resplandor: le da el borde de cristal iluminado que
     // tiene un instrumento proyectado.
-    BeginBlendMode(BLEND_ADDITIVE);
     for (int i = 4; i >= 1; --i)
         DrawCircleLinesV(Vector2{cx, cy}, R + i,
                          Color{140, 255, 216,
                                static_cast<unsigned char>(34 / i)});
     EndBlendMode();
+
+    // Lineas de barrido horizontales, recortadas a la circunferencia.
+    for (int y = static_cast<int>(cy - R); y < static_cast<int>(cy + R); y += 3) {
+        const float dy = static_cast<float>(y) - cy;
+        const float half = std::sqrt(std::max(0.0f, R * R - dy * dy));
+        if (half < 1.0f) continue;
+        DrawRectangle(static_cast<int>(cx - half), y,
+                      static_cast<int>(2.0f * half), 1, Color{0, 22, 18, 46});
+    }
+
+    // Cubierta del portaaviones, a escala y en su sitio. Solo si esta dentro:
+    // sin scissor, una cubierta lejana dibujaria lineas fuera del radar.
+    {
+        const double L = Terrain::CARRIER_LEN, W = Terrain::CARRIER_HALF_W;
+        const Vector2 cc = to_radar((L - 60.0) * 0.5, 0.0, pos, psi, k, cx, cy);
+        if (std::hypot(cc.x - cx, cc.y - cy) <= R - 8.0f) {
+            const Vector2 p0 = to_radar(-60.0, -W, pos, psi, k, cx, cy);
+            const Vector2 p1 = to_radar(L, -W, pos, psi, k, cx, cy);
+            const Vector2 p2 = to_radar(L, W, pos, psi, k, cx, cy);
+            const Vector2 p3 = to_radar(-60.0, W, pos, psi, k, cx, cy);
+            DrawLineV(p0, p1, theme::PHOS_MID);
+            DrawLineV(p1, p2, theme::PHOS_MID);
+            DrawLineV(p2, p3, theme::PHOS_MID);
+            DrawLineV(p3, p0, theme::PHOS_MID);
+        }
+    }
+
+    DrawCircleLinesV(Vector2{cx, cy}, R * 0.33f,
+                     theme::with_alpha(theme::PHOS_DIM, 150));
+    DrawCircleLinesV(Vector2{cx, cy}, R * 0.66f,
+                     theme::with_alpha(theme::PHOS_DIM, 150));
     DrawCircleLinesV(Vector2{cx, cy}, R, theme::PHOS);
     DrawCircleLinesV(Vector2{cx, cy}, R - 1.0f,
                      theme::with_alpha(theme::PHOS_MID, 190));
@@ -239,12 +239,11 @@ void Radar::draw(Rectangle view, const Telemetry& tel, const Vec3& pos,
             const float d = std::sqrt(dx * dx + dy * dy);
             if (d <= R - 4.0f) {
                 const float sam_r = static_cast<float>(11500.0 * k);
-                if (sam_r > 5.0f && sam_r < R * 1.4f) {
-                    BeginScissorMode(static_cast<int>(cx - R), static_cast<int>(cy - R),
-                                     static_cast<int>(2 * R), static_cast<int>(2 * R));
+                // Solo si el anillo cabe entero en el disco. Antes se
+                // recortaba con un scissor por bateria: un vaciado de lote
+                // por cada SAM.
+                if (sam_r > 5.0f && d + sam_r <= R - 2.0f)
                     DrawCircleLinesV(p, sam_r, Color{235, 70, 50, 75});
-                    EndScissorMode();
-                }
                 DrawTriangle({p.x, p.y - 4.0f}, {p.x - 3.5f, p.y + 3.0f},
                              {p.x + 3.5f, p.y + 3.0f}, theme::AMBER);
             }
