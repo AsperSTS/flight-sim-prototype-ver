@@ -4,6 +4,7 @@ in vec2 fragTexCoord;
 in vec4 fragColor;
 
 uniform sampler2D texture0;
+uniform sampler2D bloomTex; // bloom precalculado a media resolucion
 uniform vec4 colDiffuse;
 
 uniform vec2  uTexel;       // 1.0 / resolution
@@ -62,13 +63,6 @@ vec3 aces(vec3 x)
     return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
 }
 
-vec3 bright_extract(vec3 c)
-{
-    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    float k = smoothstep(0.76, 1.08, l);
-    return c * k;
-}
-
 void main()
 {
     vec2 uv = fragTexCoord;
@@ -117,19 +111,9 @@ void main()
 
     // 4. Multi-scale bloom for flares, tracers, afterburners, explosions & sun
     if (uBloom > 0.01) {
-        // Ocho muestras en lugar de dieciseis. El bloom era el pase mas caro
-        // del post: 16 taps a resolucion completa por cada pixel de pantalla.
-        vec3 glow = vec3(0.0);
-        const vec2 dirs[8] = vec2[8](
-            vec2( 1.0,  0.0), vec2(-1.0,  0.0), vec2( 0.0,  1.0), vec2( 0.0, -1.0),
-            vec2( 0.707,  0.707), vec2(-0.707,  0.707), vec2( 0.707, -0.707), vec2(-0.707, -0.707)
-        );
-        for (int i = 0; i < 8; ++i) {
-            vec2 o = dirs[i] * uTexel * 6.5;
-            glow += bright_extract(texture(texture0, clamp(uv + o, 0.001, 0.999)).rgb);
-        }
-        glow *= (1.0 / 8.0);
-        col += glow * (0.48 * uBloom);
+        // El bloom ya viene desenfocado a media resolucion. Una sola muestra
+        // sustituye a los 8 taps a pantalla completa.
+        col += texture(bloomTex, uv).rgb * (0.48 * uBloom);
     }
 
     // 5. Dynamic explosion flash

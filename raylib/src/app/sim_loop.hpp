@@ -144,6 +144,14 @@ private:
     Shader post_shader_{};
     bool post_ready_ = false;
     int loc_post_[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
+    // Bloom a media resolucion: bright pass + blur horizontal + blur vertical.
+    Shader bloom_shader_{};
+    RenderTexture2D bloom_a_{};
+    RenderTexture2D bloom_b_{};
+    bool bloom_ready_ = false;
+    int loc_bloom_mode_ = -1;
+    int loc_bloom_texel_ = -1;
+    int loc_post_bloom_tex_ = -1;
     void draw_particles();
     void draw_fighter(const Bandit& bd);
     void draw_missile_model(const Vec3& pos, const Vec3& vel, int style);

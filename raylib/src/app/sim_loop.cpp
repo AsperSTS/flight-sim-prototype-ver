@@ -1311,6 +1311,23 @@ void Simulator::ensure_post(int w, int h) {
         SetTextureFilter(scene_tex_.texture, TEXTURE_FILTER_BILINEAR);
         scene_ready_ = true;
     }
+
+    // Bloom a media resolucion. Dos FBO pequenos, no uno a pantalla completa.
+    const int bw = std::max(1, w / 2);
+    const int bh = std::max(1, h / 2);
+    if (!bloom_ready_ || bloom_a_.texture.width != bw
+        || bloom_a_.texture.height != bh) {
+        if (bloom_ready_) {
+            UnloadRenderTexture(bloom_a_);
+            UnloadRenderTexture(bloom_b_);
+        }
+        bloom_a_ = LoadRenderTexture(bw, bh);
+        bloom_b_ = LoadRenderTexture(bw, bh);
+        SetTextureFilter(bloom_a_.texture, TEXTURE_FILTER_BILINEAR);
+        SetTextureFilter(bloom_b_.texture, TEXTURE_FILTER_BILINEAR);
+        bloom_ready_ = bloom_a_.id != 0 && bloom_b_.id != 0;
+    }
+
     if (!post_ready_) {
         post_shader_ = pw::assets::loadShader("post");
         if (post_shader_.id != 0) {
@@ -1322,6 +1339,12 @@ void Simulator::ensure_post(int w, int h) {
             loc_post_[5] = GetShaderLocation(post_shader_, "uBloom");
             loc_post_[6] = GetShaderLocation(post_shader_, "uDaylight");
             loc_post_[7] = GetShaderLocation(post_shader_, "uAA");
+            loc_post_bloom_tex_ = GetShaderLocation(post_shader_, "bloomTex");
+        }
+        bloom_shader_ = pw::assets::loadShader("bloom");
+        if (bloom_shader_.id != 0) {
+            loc_bloom_mode_ = GetShaderLocation(bloom_shader_, "uMode");
+            loc_bloom_texel_ = GetShaderLocation(bloom_shader_, "uTexel");
         }
         post_ready_ = true;
     }
@@ -1407,13 +1430,68 @@ void Simulator::draw(int screen_w, int screen_h) {
         draw_world();
         EndTextureMode();
 
+        // Bloom a media resolucion: bright pass, blur horizontal y blur
+        // vertical. Antes eran 8 muestras de la escena a pantalla completa.
+        if (bloom_ready_ && bloom_shader_.id != 0) {
+            const float bw = static_cast<float>(bloom_a_.texture.width);
+            const float bh = static_cast<float>(bloom_a_.texture.height);
+            const Rectangle scene_src{0.0f, 0.0f,
+                                      static_cast<float>(screen_w),
+                                      -static_cast<float>(screen_h)};
+
+            int mode = 0;
+            BeginTextureMode(bloom_a_);
+            ClearBackground(BLACK);
+            BeginShaderMode(bloom_shader_);
+            SetShaderValue(bloom_shader_, loc_bloom_mode_, &mode, SHADER_UNIFORM_INT);
+            DrawTexturePro(scene_tex_.texture, scene_src,
+                           Rectangle{0.0f, 0.0f, bw, bh}, Vector2{0, 0}, 0.0f, WHITE);
+            EndShaderMode();
+            EndTextureMode();
+
+            mode = 1;
+            const Rectangle bloom_src{0.0f, 0.0f, bw, -bh};
+            const float hx[2] = {1.0f / bw, 0.0f};
+            BeginTextureMode(bloom_b_);
+            ClearBackground(BLACK);
+            BeginShaderMode(bloom_shader_);
+            SetShaderValue(bloom_shader_, loc_bloom_mode_, &mode, SHADER_UNIFORM_INT);
+            SetShaderValue(bloom_shader_, loc_bloom_texel_, hx, SHADER_UNIFORM_VEC2);
+            DrawTexturePro(bloom_a_.texture, bloom_src,
+                           Rectangle{0.0f, 0.0f, bw, bh}, Vector2{0, 0}, 0.0f, WHITE);
+            EndShaderMode();
+            EndTextureMode();
+
+            const float hy[2] = {0.0f, 1.0f / bh};
+            BeginTextureMode(bloom_a_);
+            ClearBackground(BLACK);
+            BeginShaderMode(bloom_shader_);
+            SetShaderValue(bloom_shader_, loc_bloom_mode_, &mode, SHADER_UNIFORM_INT);
+            SetShaderValue(bloom_shader_, loc_bloom_texel_, hy, SHADER_UNIFORM_VEC2);
+            DrawTexturePro(bloom_b_.texture, bloom_src,
+                           Rectangle{0.0f, 0.0f, bw, bh}, Vector2{0, 0}, 0.0f, WHITE);
+            EndShaderMode();
+            EndTextureMode();
+
+            // El bloom va en la unidad 1. SetShaderValueTexture siempre
+            // enlaza en la 0, la misma que texture0 (la escena), y el post
+            // acababa leyendo el bloom como si fuera la escena.
+            rlActiveTextureSlot(1);
+            rlEnableTexture(bloom_a_.texture.id);
+            int bloom_unit = 1;
+            if (loc_post_bloom_tex_ >= 0)
+                SetShaderValue(post_shader_, loc_post_bloom_tex_, &bloom_unit,
+                               SHADER_UNIFORM_INT);
+            rlActiveTextureSlot(0);
+        }
+
         const float texel[2] = {1.0f / std::max(screen_w, 1),
                                 1.0f / std::max(screen_h, 1)};
         const float f_speed = static_cast<float>(speed_blur);
         const float f_gblur = static_cast<float>(g_blur);
         const float f_hit   = static_cast<float>(hit_f);
         const float f_flash = static_cast<float>(exp_f);
-        const float f_bloom = 0.85f;
+        const float f_bloom = (bloom_ready_ && bloom_shader_.id != 0) ? 0.55f : 0.0f;
         const float f_day   = static_cast<float>(clampd(tod.daylight(), 0.0, 1.0));
         // Cuando el post esta activo, el MSAA de la ventana no toca la escena.
         // FXAA da antialiasing real sobre el color base del FBO.
@@ -1432,6 +1510,10 @@ void Simulator::draw(int screen_w, int screen_h) {
         BeginShaderMode(post_shader_);
         DrawTextureRec(scene_tex_.texture, src, Vector2{0.0f, 0.0f}, WHITE);
         EndShaderMode();
+        // Liberar la unidad 1 para que el resto del HUD use solo la 0.
+        rlActiveTextureSlot(1);
+        rlDisableTexture();
+        rlActiveTextureSlot(0);
     } else if (g_blur > 0.01 && scene_ready_) {
         BeginTextureMode(scene_tex_);
         ClearBackground(theme::VOID_);
