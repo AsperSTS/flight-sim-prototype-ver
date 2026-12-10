@@ -78,8 +78,7 @@ public:
     std::uint16_t port() const { return port_; }
 
     std::string local_address() const;
-    std::string peer_address() const;
-    const std::string& status() const { return status_; }
+    std::string peer_address() const;    const std::string& status() const { return status_; }
     std::string remote_name() const { return remote_name_; }
     double seconds_since_packet() const;
     // Ida y vuelta medido con los paquetes de latido. -1 hasta el primero.
@@ -127,6 +126,9 @@ private:
     std::string name_ = "PILOTO";
     std::string remote_name_ = "RIVAL";
     std::string status_ = "SIN CONEXION";
+    // La IP local se calcula una vez: el lobby la pide en cada fotograma y
+    // sondearla abriendo un socket por frame es un desperdicio.
+    mutable std::string local_addr_;
 
     double last_hello_ = 0.0;
     double last_state_ = 0.0;

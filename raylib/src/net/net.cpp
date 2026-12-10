@@ -531,6 +531,7 @@ NetSnapshot NetSession::remote_state(double interpolation) const {
 }
 
 std::string NetSession::local_address() const {
+    if (!local_addr_.empty()) return local_addr_;
     // No se manda nada: conectar un UDP solo fija la ruta por defecto y
     // getsockname devuelve la IP de la interfaz que saldria a Internet, que
     // en una LAN es la que hay que darle al rival.
@@ -567,6 +568,7 @@ std::string NetSession::local_address() const {
     std::string ip = probe("8.8.8.8");
     if (ip.empty()) ip = probe("192.168.1.1");
     if (ip.empty()) ip = "127.0.0.1";
+    local_addr_ = ip;
     return ip;
 }
 

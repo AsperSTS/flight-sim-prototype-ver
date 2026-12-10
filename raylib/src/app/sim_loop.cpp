@@ -38,9 +38,9 @@ void Simulator::prepare_contacts() {
         contacts.push_back(Contact{f.north, f.east, f.elevation,
                                    Contact::AIRFIELD, f.name});
     weapons.init_sams(env.terrain);
-    for (const SamBattery& sb : weapons.sams)
-        contacts.push_back(Contact{sb.pos.x, sb.pos.y, -sb.pos.z,
-                                   Contact::HOSTILE, sb.label});
+    // Las baterias SAM NO se copian aqui: el radar y el mapa ya dibujan las
+    // vivas desde `weapons.sams`, y duplicarlas dejaba dos marcas por bateria
+    // ademas de dejar marcas fantasma en un duelo, donde no hay SAM.
 }
 
 void Simulator::set_arcade_mode(bool on) {

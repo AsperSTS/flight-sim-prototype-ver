@@ -475,6 +475,7 @@ int main(int argc, char** argv) {
 
         case su57::AppState::SETTINGS:
             settings.handle_keys();
+            if (sim.net_mode) sim.net_tick(dt);
             if (settings.close) {
                 settings.close = false;
                 if (sim.settings_from_pause) {
@@ -491,6 +492,9 @@ int main(int argc, char** argv) {
         case su57::AppState::PAUSED:
             pause_menu.update(dt);
             pause_menu.handle_keys();
+            // La pausa congela la fisica, pero la red no puede congelarse: si
+            // no se sigue latiendo, el rival da la sesion por perdida.
+            if (sim.net_mode) sim.net_tick(dt);
             if (pause_menu.action == su57::PauseMenu::RESUME) {
                 state = su57::AppState::FLIGHT;
             } else if (pause_menu.action == su57::PauseMenu::SAVE_NOW) {
