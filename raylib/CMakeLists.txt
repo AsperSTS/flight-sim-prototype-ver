@@ -114,17 +114,24 @@ find_path(EIGEN_INC Eigen/Dense
 
 if(NOT GLM_INC OR NOT EIGEN_INC)
 	include(FetchContent)
+	# GLM y Eigen son SOLO CABECERAS. Si se añaden con add_subdirectory, CMake
+	# configura tambien sus pruebas, demos y backends (Eigen llega a buscar
+	# CUDA, Qt y Boost), y en Windows eso termina en un add_custom_target que
+	# falla. SOURCE_SUBDIR apuntando a una carpeta inexistente descarga el
+	# codigo pero no lo configura: solo se usa su carpeta de cabeceras.
 	if(NOT GLM_INC)
 		FetchContent_Declare(glm
 			GIT_REPOSITORY https://github.com/g-truc/glm.git
-			GIT_TAG 1.0.1)
+			GIT_TAG 1.0.1
+			SOURCE_SUBDIR "cmake/sin-cmakelists")
 		FetchContent_MakeAvailable(glm)
 		set(GLM_INC "${glm_SOURCE_DIR}")
 	endif()
 	if(NOT EIGEN_INC)
 		FetchContent_Declare(eigen
 			GIT_REPOSITORY https://gitlab.com/libeigen/eigen.git
-			GIT_TAG 3.4.0)
+			GIT_TAG 3.4.0
+			SOURCE_SUBDIR "cmake/sin-cmakelists")
 		FetchContent_MakeAvailable(eigen)
 		set(EIGEN_INC "${eigen_SOURCE_DIR}")
 	endif()

@@ -30,6 +30,7 @@
 // modo por lotes y las pruebas no necesitan saber nada de esto.
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
