@@ -111,11 +111,13 @@ int main() {
 
     // ------------------------------------------------------------- raylib
     std::printf("\n4. raylib (ventana, 3D y entrada)\n");
-    // Un servidor de CI puede no tener sesion grafica: GLFW moria dentro de
-    // InitWindow, antes de poder comprobar IsWindowReady. Con esta variable
-    // se salta solo la ventana; el resto de la cadena se sigue probando.
-    if (std::getenv("SU57_SIN_VENTANA") != nullptr) {
-        std::printf("  [SALTA] sin sesion grafica (SU57_SIN_VENTANA)\n");
+    // La ventana NO se abre por defecto. Crear un contexto OpenGL desde una
+    // terminal sin sesion grafica (CI, pantalla bloqueada, SSH) mata el
+    // proceso dentro de InitWindow, y esta prueba se usa para comprobar la
+    // cadena de compilacion, no el driver. Con SU57_CON_VENTANA=1 se hace la
+    // pasada completa, incluido un cuadro 3D.
+    if (std::getenv("SU57_CON_VENTANA") == nullptr) {
+        std::printf("  [SALTA] sin SU57_CON_VENTANA=1\n");
     } else {
         SetTraceLogLevel(LOG_ERROR);   // sin ruido de arranque
         // NO se usa FLAG_WINDOW_HIDDEN. En macOS, una ventana oculta no llega
