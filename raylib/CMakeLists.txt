@@ -80,8 +80,15 @@ if(MSVC) # If using the VS compiler...
 
 	#YOU CAN REMOVE THE CONSOLE WITH THIS LINE! YOU CAN EVEN DO AN IF PRODUCTION_BUILD TO REMOVE IT ONLY IN PRODUCTION BUILDS
 	#set_target_properties("${CMAKE_PROJECT_NAME}" PROPERTIES LINK_FLAGS "/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup") #no console
-	
 
+	# En la entrega se quita la consola: el jugador no tiene por que ver una
+	# ventana negra detras del simulador. En la compilacion de desarrollo se
+	# queda, porque ahi los mensajes de --log y de los avisos sirven.
+	if(PRODUCTION_BUILD)
+		set_target_properties("${CMAKE_PROJECT_NAME}" PROPERTIES
+			LINK_FLAGS "/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup")
+	endif()
+	
 
 endif()
 
