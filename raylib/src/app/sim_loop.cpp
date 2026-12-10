@@ -16,7 +16,7 @@
 namespace su57 {
 
 Simulator::Simulator()
-    : dyn(env), terrain_mesh(env.terrain), airfields(env.terrain),
+    : dyn(env), peer_dyn_(env), terrain_mesh(env.terrain), airfields(env.terrain),
       mesh_air(build_su57()), mesh_gear(build_gear()) {
     env.set_weather(0);          // cielo despejado por defecto
     // Aqui NO se toca el terreno salvo lo imprescindible: el mundo de 256 km
@@ -41,6 +41,19 @@ void Simulator::prepare_contacts() {
     // Las baterias SAM NO se copian aqui: el radar y el mapa ya dibujan las
     // vivas desde `weapons.sams`, y duplicarlas dejaba dos marcas por bateria
     // ademas de dejar marcas fantasma en un duelo, donde no hay SAM.
+}
+
+void Simulator::rebuild_world(std::uint32_t seed, int preset) {
+    net.set_world(seed, preset);
+    if (env.terrain.seed() == seed && env.terrain.preset() == preset) return;
+    const bool was_ready = env.terrain.ready();
+    env.terrain.reseed(seed, preset);
+    if (!was_ready) return;
+    terrain_mesh.reset();
+    airfields.reset();
+    map.unload();
+    prepare_contacts();
+    notify(TextFormat("MUNDO REGENERADO: %s #%u", world_preset_name(preset), seed));
 }
 
 void Simulator::set_arcade_mode(bool on) {
@@ -230,7 +243,10 @@ void Simulator::handle_input(double dt) {
             if (IsGamepadButtonPressed(gp, GAMEPAD_BUTTON_RIGHT_FACE_LEFT)) {
                 const int m_antes = weapons.missiles_left;
                 weapons.launch_missile(dyn);
-                if (weapons.missiles_left < m_antes) sound.missile_launch();
+                if (weapons.missiles_left < m_antes) {
+                    sound.missile_launch();
+                    cam.add_hit_shake(0.28);
+                }
             }
             if (IsGamepadButtonPressed(gp, GAMEPAD_BUTTON_RIGHT_FACE_UP)) cam.cycle();
             if (IsGamepadButtonPressed(gp, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) {
@@ -435,7 +451,10 @@ void Simulator::key_events() {
         if (shift_held) shift_used_combo_ = true;
         const int antes = weapons.missiles_left;
         weapons.launch_missile(dyn);
-        if (weapons.missiles_left < antes) sound.missile_launch();
+        if (weapons.missiles_left < antes) {
+            sound.missile_launch();
+            cam.add_hit_shake(0.28);
+        }
     }
     if (IsKeyPressed(KEY_L)) { weapons.reload(); notify("ARMAMENTO REPUESTO"); }
     // La I queda como alias del panel: quien ya la tenia en los dedos no
@@ -536,22 +555,44 @@ void Simulator::step_once(double h) {
     const int hits_antes = weapons.shots_hit;
     weapons.update(h, env.terrain, &dyn);
     if (weapons.kill_event) sound.kill_chime();
+    if (weapons.radio_beep_event) sound.radio_beep();
     if (weapons.shots_hit > hits_antes) sound.hit_confirm();
     if (weapons.bullet_hit_player) sound.airframe_hit();
     for (int i = 0; i < weapons.missile_near_miss; ++i) sound.missile_pass();
     // Cada explosion nueva suena una vez, con fuerza y brillo segun la
-    // distancia: lejos es un trueno grave, cerca es un golpe seco.
+    // distancia: lejos es un trueno grave, cerca es un golpe seco + onda de choque.
     for (const Blast& b : weapons.new_blasts) {
         const double d = glm::length(b.pos - dyn.pos);
         const double atten = clampd(1.0 - d / 7000.0, 0.18, 1.0);
         sound.explosion(clampd(b.power * 0.8 * atten + 0.1, 0.18, 1.0), d);
+        if (d < 550.0 && b.power > 0.35) {
+            const double shock = clampd((1.0 - d / 550.0) * b.power * 0.95, 0.12, 1.15);
+            cam.add_hit_shake(shock);
+        }
     }
+    // Vibracion tactil al disparar el canon GSh-30-1 de 30 mm.
+    if (weapons.firing) cam.add_hit_shake(0.11);
 
     // Integridad del casco: el dano llega acumulado desde las armas.
     if (weapons.pending_damage > 0.0 && !dyn.crashed) {
-        weapons.hull -= weapons.pending_damage;
+        const double dmg = weapons.pending_damage;
+        const double heavy = std::max(weapons.player_hit_heavy, dmg);
+        weapons.hull -= dmg;
         weapons.pending_damage = 0.0;
-        cam.add_hit_shake(0.6);
+        weapons.player_hit_heavy = 0.0;
+
+        // Sacudida proporcional al calibre: una bala da un golpe seco; un misil
+        // sacude toda la celula e imprime un impulso angular real en 6-DOF.
+        const bool is_missile = (heavy >= 20.0);
+        cam.add_hit_shake(is_missile ? 1.45 : clampd(0.42 + dmg * 0.04, 0.42, 0.85));
+        if (!dyn.tel.on_ground) {
+            const Vec3 loc = dcm_mul(quat_to_dcm(dyn.quat), weapons.player_hit_from - dyn.pos);
+            const double sy = (loc.y >= 0.0) ? -1.0 : 1.0;
+            const double sz = (loc.z >= 0.0) ? -1.0 : 1.0;
+            const double kick = is_missile ? 0.58 : clampd(0.08 + dmg * 0.012, 0.08, 0.22);
+            dyn.omega.x += sy * kick;
+            dyn.omega.y += sz * kick * 0.45;
+        }
         if (weapons.hull > 0.0) sound.crash_light();
         if (weapons.hull <= 0.0) {
             weapons.hull = 0.0;
@@ -580,13 +621,23 @@ void Simulator::step_once(double h) {
     }
 
     // Mision: al volver a portaaviones O cualquier base aerea se abre el parte.
-    // En Arcade no hace falta aterrizar.
+    // En CAPTURA DE BASE hace falta aterrizar (o pasada baja <220m en Arcade).
     double af_h = 0.0;
     const bool on_any_base = env.terrain.on_runway(dyn.pos.x, dyn.pos.y)
         || airfields.surface_at(dyn.pos.x, dyn.pos.y, af_h);
     if (weapons.mission.phase == MissionPhase::RTB && !dyn.crashed) {
-        const bool landed = dyn.tel.on_ground && dyn.tel.tas < 14.0 && on_any_base;
-        if (landed || arcade_mode) {
+        const bool landed = dyn.tel.on_ground && dyn.tel.tas < 18.0 && on_any_base;
+        const bool is_cap = (weapons.mission.kind == MissionKind::AIRFIELD_CAPTURE);
+        const bool low_pass_cap = is_cap && arcade_mode && weapons.mission.has_objective
+            && glm::length(dyn.pos - weapons.mission.objective_pos) < 520.0
+            && dyn.tel.agl < 220.0;
+        if (landed || low_pass_cap) {
+            if (is_cap) {
+                weapons.score += 1000;
+                weapons.push_feed(WeaponSystem::FeedEntry::KILL,
+                                  "BASE AEREA CAPTURADA  +1000 PTS");
+                notify("BASE AEREA CAPTURADA (+1000 PTS)");
+            }
             weapons.mission.phase = MissionPhase::DEBRIEF;
             debrief_t_ = 0.0;
             sound.kill_chime();
@@ -594,7 +645,10 @@ void Simulator::step_once(double h) {
     }
     if (weapons.mission_event) {
         sound.kill_chime();
-        notify("OBJETIVO CUMPLIDO - REGRESA A LA PISTA");
+        if (weapons.mission.kind == MissionKind::AIRFIELD_CAPTURE)
+            notify("DEFENSORES ABATIDOS - ATERRIZA PARA CAPTURAR LA BASE");
+        else
+            notify("OBJETIVO CUMPLIDO - ATERRIZA EN CUALQUIER BASE O PORTAAVIONES");
     }
 
     // Estampido sonico al romper Mach 1.0
@@ -605,18 +659,54 @@ void Simulator::step_once(double h) {
     }
     was_supersonic_ = supersonic;
 
-    // Reabastecimiento y rearmado automatico al aterrizar en portaaviones o cualquier base
+    // Captura libre de bases enemigas al aterrizar en cualquier aeropuerto hostil
+    // (o en pasada rasante <180 m en Arcade si no hay cazas enemigos encima).
+    if (!dyn.crashed && !net_mode) {
+        const bool landed_af = dyn.tel.on_ground && dyn.tel.tas < 22.0
+            && airfields.surface_at(dyn.pos.x, dyn.pos.y, af_h);
+        bool low_pass_af = false;
+        if (arcade_mode && dyn.tel.agl < 180.0) {
+            bool hostile_near = false;
+            for (const Bandit& b : weapons.bandits)
+                if (b.alive && !b.ally && !b.friendly
+                    && glm::length(b.pos - dyn.pos) < 2800.0) { hostile_near = true; break; }
+            low_pass_af = !hostile_near;
+        }
+        if (landed_af || low_pass_af) {
+            const int cap_idx = airfields.capture_at(dyn.pos.x, dyn.pos.y, landed_af ? 1200.0 : 520.0);
+            if (cap_idx >= 0) {
+                const auto& afs = airfields.all();
+                const char* bname = afs[static_cast<std::size_t>(cap_idx)].name;
+                weapons.score += 1000;
+                weapons.hull = 100.0;
+                weapons.reload();
+                dyn.fuel = CFG.fuel_capacity;
+                sound.kill_chime();
+                weapons.kill_banner = std::string("TERRITORIO CAPTURADO · ") + bname + "  +1000";
+                weapons.kill_banner_t = 3.2;
+                weapons.push_feed(WeaponSystem::FeedEntry::KILL,
+                                  std::string("CONTROL: ") + bname + " CAPTURADA ("
+                                  + std::to_string(airfields.captured_count()) + "/"
+                                  + std::to_string(afs.size()) + ")");
+                notify(TextFormat("BASE CAPTURADA: %s (+1000 PTS)", bname));
+            }
+        }
+    }
+
+    // Reabastecimiento, reparacion y rearmado automatico al aterrizar en base o portaaviones
     rearm_cd_ = std::max(0.0, rearm_cd_ - h);
-    if (dyn.tel.on_ground && !dyn.crashed && dyn.tel.tas < 14.0 && rearm_cd_ <= 0.0
+    if (dyn.tel.on_ground && !dyn.crashed && dyn.tel.tas < 16.0 && rearm_cd_ <= 0.0
         && on_any_base) {
         const int max_m = arcade_mode ? WeaponSystem::MISSILE_COUNT_ARCADE : WeaponSystem::MISSILE_COUNT;
         const int max_r = arcade_mode ? WeaponSystem::GUN_ROUNDS_ARCADE : WeaponSystem::GUN_ROUNDS;
         if (dyn.fuel < CFG.fuel_capacity * 0.92 || weapons.missiles_left < max_m
-            || weapons.rounds < max_r) {
+            || weapons.rounds < max_r || weapons.hull < 99.0) {
             dyn.fuel = CFG.fuel_capacity;
+            weapons.hull = 100.0;
             weapons.reload();
             rearm_cd_ = 12.0;
-            notify("REABASTECIDO Y REARMADO EN BASE");
+            sound.radio_beep();
+            notify("REPARADO, REABASTECIDO Y REARMADO EN BASE");
         }
     }
 }
@@ -1557,16 +1647,16 @@ void Simulator::draw(int screen_w, int screen_h) {
     map.draw(env.terrain, dyn.tel, dyn.pos, contacts, trail_,
              Rectangle{0.0f, 0.0f, static_cast<float>(screen_w),
                        static_cast<float>(screen_h)},
-             &weapons);
+             &weapons, &airfields);
     draw_status_bar(view, screen_h);
     if (message_t > 0.0 && !dyn.tel.crashed) {
         const float cx = view.x + view.width * 0.5f;
         const float tw = ui::width(message.c_str(), 10.5f, 1.4f,
                                    ui::Weight::SemiBold);
-        const Rectangle r{cx - tw * 0.5f - 18.0f, 62.0f, tw + 36.0f, 24.0f};
+        const Rectangle r{cx - tw * 0.5f - 18.0f, 94.0f, tw + 36.0f, 24.0f};
         ui::glass(r, 0.72f, 4.0f);
         ui::outline(r, theme::with_alpha(theme::PHOS_DIM, 160), 4.0f);
-        ui::text_center(cx, 69.0f, message.c_str(), 10.5f, theme::PHOS_MID,
+        ui::text_center(cx, 101.0f, message.c_str(), 10.5f, theme::PHOS_MID,
                         1.4f, ui::Weight::SemiBold);
     }
     if (weapons.mission.phase == MissionPhase::DEBRIEF && !dyn.tel.crashed)

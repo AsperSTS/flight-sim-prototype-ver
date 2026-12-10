@@ -43,7 +43,7 @@ std::vector<Terrain::StripSite> Terrain::strip_sites(int count) const {
         c.site.temperature = s.temperature;
         c.site.moisture = s.moisture;
         c.dist = std::hypot(c.site.north, c.site.east);
-        if (c.dist < 6000.0 || c.dist > 54000.0) continue;
+        if (c.dist < 6000.0 || c.dist > 110000.0) continue;
         candidates.push_back(c);
     }
     std::sort(candidates.begin(), candidates.end(),
@@ -61,7 +61,7 @@ std::vector<Terrain::StripSite> Terrain::strip_sites(int count) const {
             bool far = true;
             for (const StripSite& o : out)
                 if (std::hypot(o.north - c.site.north, o.east - c.site.east)
-                    < 7000.0) { far = false; break; }
+                    < 15000.0) { far = false; break; }
             if (!far) continue;
             out.push_back(c.site);
             break;
@@ -73,7 +73,7 @@ std::vector<Terrain::StripSite> Terrain::strip_sites(int count) const {
             bool far = true;
             for (const StripSite& o : out)
                 if (std::hypot(o.north - c.site.north, o.east - c.site.east)
-                    < 7000.0) { far = false; break; }
+                    < 15000.0) { far = false; break; }
             if (!far) continue;
             out.push_back(c.site);
         }

@@ -88,6 +88,9 @@ public:
                     const Vec3& vel_ned, const TimeOfDay& tod) const;
     // Fuera de Mode3D: el destello es de pantalla.
     void draw_screen(const Environment& env, Rectangle view) const;
+
+private:
+    double weather_time_ = 0.0;
 };
 
 }  // namespace su57

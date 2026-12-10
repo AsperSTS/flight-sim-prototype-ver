@@ -1,3 +1,4 @@
+#include "app/user_dir.hpp"
 #include "app/save_game.hpp"
 
 #include <raylib.h>
@@ -51,9 +52,7 @@ std::string read_all(const std::string& path) {
 }  // namespace
 
 std::string default_save_path() {
-    const char* dir = GetApplicationDirectory();
-    if (dir && dir[0]) return std::string(dir) + "su57-partida.json";
-    return "su57-partida.json";
+    return user_file("su57-partida.json", GetApplicationDirectory());
 }
 
 bool save_flight(const Simulator& sim, const std::string& path) {

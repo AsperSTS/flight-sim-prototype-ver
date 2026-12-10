@@ -19,6 +19,7 @@
 
 #include "core/procedural_world.hpp"
 #include "core/world.hpp"
+#include "view/pw/pw_config.hpp"
 
 namespace su57 {
 namespace pw {
@@ -46,15 +47,14 @@ public:
 
     uint32_t seed() const { return terrain_->world().params().seed; }
 
-    // Rectangulo del escenario cubierto por el mundo generado, en metros.
-    // El quadtree coloca sus nodos a partir de estas dos esquinas.
+    // Semiancho del rectangulo que dibuja el quadtree. Incluye el borde de
+    // oceano alrededor de la rejilla procedural.
     float halfExtent() const {
-        return terrain_->world().half_extent();
+        return cfg::WORLD_SIZE * 0.5f;
     }
     // El origen del escenario es el portaaviones: sim = mundo - origen, asi
-    // que la esquina -half del mundo cae en sim = -half - origen. Con el
-    // fondeadero 109 km al sur del centro, el mundo empieza 18 km al sur del
-    // portaaviones y acaba 237 km al norte.
+    // que la esquina -half del quadtree cae en sim = -half - origen. El
+    // quadtree agrega 32 km de oceano a cada lado del mundo generado.
     float minX() const {
         return -halfExtent() - static_cast<float>(terrain_->origin_n());
     }

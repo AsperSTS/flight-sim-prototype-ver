@@ -41,8 +41,14 @@ comprobar_dependencias() {
 final() {
     comprobar_dependencias
     verde "· Configurando entrega (${NUCLEOS} nucleos)"
+    # En macOS la entrega es universal (Apple Silicon + Intel) salvo que se
+    # pida lo contrario con UNIVERSAL=0; el minimo coincide con el Info.plist.
+    local extra=()
+    if [ "$(uname)" = "Darwin" ] && [ "${UNIVERSAL:-1}" = "1" ]; then
+        extra=(-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0)
+    fi
     cmake -S "$DIR" -B "$BUILD_FINAL" -DCMAKE_BUILD_TYPE=Release \
-          -DPRODUCTION_BUILD=ON >/dev/null
+          -DPRODUCTION_BUILD=ON ${extra[@]+"${extra[@]}"} >/dev/null
     verde "· Compilando"
     cmake --build "$BUILD_FINAL" -j"$NUCLEOS" --target su57-sim
 
@@ -80,11 +86,23 @@ empaquetar_macos() {
 	<key>CFBundleShortVersionString</key><string>1.0</string>
 	<key>LSMinimumSystemVersion</key><string>11.0</string>
 	<key>NSHighResolutionCapable</key><true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>El multijugador busca salas y se conecta con otros pilotos en tu red local.</string>
+	<key>NSPrincipalClass</key><string>NSApplication</string>
 	<key>NSSupportsAutomaticGraphicsSwitching</key><true/>
 </dict>
 </plist>
 PLIST
+    # Firma ad hoc: no es una notarizacion, pero sin firma el sistema trata
+    # el binario como danado en Apple Silicon. Con un Developer ID propio:
+    #   FIRMA="Developer ID Application: ..." ./compilar.sh final
+    codesign --force --deep --sign "${FIRMA:--}" "$app" 2>/dev/null \
+        && verde "· Firmado (${FIRMA:-ad hoc})" || rojo "· No se pudo firmar"
+    # El zip conserva permisos y la firma; es lo que se reparte.
+    ( cd "$BUILD_FINAL" && rm -f "$NOMBRE_FINAL-macos.zip" \
+        && ditto -c -k --keepParent "$NOMBRE_FINAL.app" "$NOMBRE_FINAL-macos.zip" )
     verde "· Bundle: $app"
+    echo  "  Si macOS lo marca como danado tras descargarlo: xattr -cr $NOMBRE_FINAL.app"
 }
 
 compilar() {
@@ -102,7 +120,7 @@ case "${1:-compilar}" in
     pruebas)
         comprobar_dependencias
         cmake -S "$DIR" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release >/dev/null
-        cmake --build "$BUILD" -j"$NUCLEOS" --target physics_test toolchain_test sound_test net_test mp_test
+        cmake --build "$BUILD" -j"$NUCLEOS" --target physics_test toolchain_test sound_test net_test mp_test mandos_test
         ( cd "$BUILD" && ctest --output-on-failure )
         ;;
     sonidos)

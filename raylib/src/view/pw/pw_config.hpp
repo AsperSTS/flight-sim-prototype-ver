@@ -13,9 +13,11 @@ namespace pw {
 namespace cfg {
 
 // --- mundo ---------------------------------------------------------------
-// El lado del mundo lo manda `WorldParams::size`; aqui solo se repite para
-// las cuentas del quadtree (tamano de nodo raiz).
-inline constexpr float WORLD_SIZE = 256000.0f;
+// El generador conserva su rejilla de 256 km. El quadtree cubre ademas un
+// borde de oceano de 32 km por lado para que el mapa no termine junto al
+// punto de aparicion ni muestre el borde del terreno.
+inline constexpr float WORLD_OCEAN_APRON = 32000.0f;
+inline constexpr float WORLD_SIZE = 256000.0f + 2.0f * WORLD_OCEAN_APRON;
 
 // --- detalle del quadtree ------------------------------------------------
 // 20x20 cuadrados por nodo. El nodo mas pequeno mide MIN_NODE_SIZE: con
@@ -35,8 +37,9 @@ inline constexpr float GEN_BUDGET_MS = 2.5f;
 inline constexpr int NODE_CACHE = 1200;
 
 // --- props ---------------------------------------------------------------
-// Los arboles solo se generan en nodos de este tamano o menos.
-inline constexpr float PROPS_MAX_NODE = 640.0f;
+// Los arboles detallados solo se cargan en nodos cercanos (320 m): evita
+// parpadeos lejanos y mantiene el framerate alto sobre bosques densos.
+inline constexpr float PROPS_MAX_NODE = 320.0f;
 // El cesped es lo mas denso: solo en nodos muy cercanos.
 inline constexpr float GRASS_MAX_NODE = 320.0f;
 

@@ -53,7 +53,9 @@ public:
     // que elige el generador. El ancla queda a ~1 km de la orilla; con esto
     // la cubierta queda a mas de 3 km de la playa y despegar es mar abierto,
     // no una pista pegada a la costa.
-    static constexpr double CARRIER_SETBACK = 2400.0;
+    // El fondeadero queda ~500 m al sur de la costa; 6.5 km extra colocan el
+    // portaaviones a ~7 km de la linea de costa en mar abierto.
+    static constexpr double CARRIER_SETBACK = 6500.0;
 
     explicit Terrain(unsigned seed = 1337);
 
@@ -150,9 +152,8 @@ public:
     }
 
     // --- Aeródromos -------------------------------------------------------
-    // Candidatos a pista: tierra firme, llana y sin agua. Se eligen del
-    // relieve generado; ya no hay tres coordenadas escritas a mano que solo
-    // tenían sentido con el escenario anterior.
+    // Candidatos a pista: tierra firme, llana y sin agua, repartidos hasta
+    // 110 km del portaaviones para que haya destinos por todo el teatro.
     struct StripSite {
         double north, east, elevation, heading;
         float temperature, moisture;
@@ -161,6 +162,21 @@ public:
 
     const ProceduralWorld& world() const { ensure_ready(); return world_; }
     ProceduralWorld& world() { ensure_ready(); return world_; }
+
+    uint32_t seed() const { return world_.params().seed; }
+    int preset() const { return world_.params().preset; }
+    void reseed(uint32_t new_seed, int new_preset) {
+        if (world_.params().seed == new_seed
+            && world_.params().preset == new_preset) return;
+        if (!ready_) {
+            // Antes de la pantalla de carga: mantiene la generacion perezosa.
+            world_ = ProceduralWorld(world_params_for_preset(new_seed, new_preset), true);
+            return;
+        }
+        world_ = ProceduralWorld(world_params_for_preset(new_seed, new_preset), false);
+        ready_ = false;
+        finish();
+    }
 
     // Desplazamiento entre el origen del escenario (portaaviones) y el
     // origen del mundo procedural.

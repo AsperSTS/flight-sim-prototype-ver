@@ -87,6 +87,7 @@ public:
     void crash_light();                // golpe de dano que no destruye
     void sonic_boom();                 // estampido sonico al cruzar Mach 1.0
     void kill_chime();                 // confirmacion tactica de baja
+    void radio_beep();                 // pitido corto de radio tactica / AWACS
     void set_combat_tones(bool locked, bool rwr_track, bool rwr_launch,
                           double sam_prox = 0.0);
     void gear(bool down);              // tren

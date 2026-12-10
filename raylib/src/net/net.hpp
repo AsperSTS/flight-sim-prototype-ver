@@ -26,6 +26,26 @@ namespace su57 {
 
 enum class NetRole { OFFLINE, HOST, CLIENT };
 
+// Modos de la sala. El anfitrion lo elige y el invitado lo recibe al conectar.
+//   DUEL    1 contra 1, sin IA.
+//   COOP    los dos pilotos son aliados contra bots y defensas aereas.
+//   VERSUS  los dos pilotos son enemigos; cada bando trae sus bots y SAM.
+enum class NetMode : std::uint8_t { DUEL = 0, COOP = 1, VERSUS = 2 };
+inline const char* net_mode_name(NetMode m) {
+    switch (m) {
+    case NetMode::COOP: return "COOPERATIVO";
+    case NetMode::VERSUS: return "ENEMIGOS";
+    default: return "DUELO";
+    }
+}
+inline const char* net_mode_desc(NetMode m) {
+    switch (m) {
+    case NetMode::COOP: return "Aliados contra bots y defensas aereas.";
+    case NetMode::VERSUS: return "Pilotos enemigos; cada bando con sus bots y SAM.";
+    default: return "1 contra 1, sin IA.";
+    }
+}
+
 // Estado de un avion en un instante. Es lo unico que cruza la red: posicion,
 // actitud, velocidad, gas, casco y cuatro banderas.
 struct NetSnapshot {
@@ -43,8 +63,13 @@ struct NetSnapshot {
 // Suceso puntual. Se manda tres veces porque UDP pierde, y el receptor
 // descarta los repetidos por `id`.
 struct NetEvent {
-    enum Kind : std::uint8_t { MISSILE = 1, HIT = 2, BYE = 3 };
+    // HIT: daño al piloto que lo recibe. BOT_HIT: daño a un bot del anfitrion
+    // (`target` = net_id). FLARE: bengala del invitado, para que el anfitrion
+    // desvie los misiles que le persiguen. START: el anfitrion despega.
+    enum Kind : std::uint8_t { MISSILE = 1, HIT = 2, BYE = 3, FLARE = 4,
+                               BOT_HIT = 5, START = 6 };
     Kind kind = HIT;
+    std::uint16_t target = 0;
     std::uint32_t id = 0;
     Vec3 pos{0.0};
     Vec3 vel{0.0};
@@ -55,11 +80,42 @@ struct NetEvent {
 // IP: se manda un sondeo por broadcast al puerto de juego y cada anfitrion
 // contesta con su nombre y su estado.
 struct DiscoveredSession {
+    NetMode mode = NetMode::DUEL;
     std::string name;
     std::string address;          // IP de quien contesta
     std::uint16_t port = 0;
     bool in_game = false;
     double seen = 0.0;            // reloj local del ultimo anuncio
+};
+
+// Bots y defensas del anfitrion, tal como los ve el invitado. Se manda a
+// ~15 Hz; el invitado extrapola con la velocidad entre paquetes.
+struct NetBot {
+    std::uint16_t id = 0;
+    std::uint8_t hp = 100;
+    bool alive = true;
+    bool firing = false;
+    std::uint8_t team = 0;        // 0 hostil al anfitrion, 1 hostil al invitado
+    std::uint8_t arch = 0;        // arquetipo (0..3): solo para el nombre
+    Vec3 pos{0.0}, vel{0.0};
+    float bank = 0.0f;
+};
+struct NetMissile {
+    Vec3 pos{0.0}, vel{0.0};
+    bool at_peer = false;         // persigue al invitado
+    bool from_air = false;
+    bool decoyed = false;
+};
+struct NetBotsFrame {
+    static constexpr int MAX_BOTS = 16;
+    static constexpr int MAX_MISSILES = 8;
+    std::uint8_t sam_alive = 0;   // un bit por bateria
+    std::uint8_t sam_track = 0;
+    std::int32_t score = 0;
+    std::int16_t kills = 0;
+    std::int16_t wave = 1;
+    std::vector<NetBot> bots;
+    std::vector<NetMissile> missiles;
 };
 
 class NetSession {
@@ -87,6 +143,22 @@ public:
     std::vector<DiscoveredSession> fresh_sessions(double max_age = 4.0) const;
 
     void set_name(const std::string& n) { name_ = n; }
+    // Modo de la sala. Lo fija el anfitrion; el invitado lo aprende del
+    // saludo de bienvenida y de los anuncios.
+    void set_mode(NetMode m) { mode_ = m; }
+    NetMode mode() const { return mode_; }
+    // Semilla y preajuste de mundo: el anfitrion los manda en el saludo para
+    // que ambos pilotos vuelen exactamente sobre el mismo continente.
+    void set_world(std::uint32_t seed, int preset) {
+        world_seed_ = seed;
+        world_preset_ = preset;
+    }
+    std::uint32_t world_seed() const { return world_seed_; }
+    int world_preset() const { return world_preset_; }
+    // Bots del anfitrion: se manda a ~15 Hz (la propia sesion limita la
+    // frecuencia) y el invitado lo recoge con `take_bots`.
+    void send_bots(const NetBotsFrame& f);
+    bool take_bots(NetBotsFrame& out);
     // Marca la sesion como "ya en vuelo" para que los demas la vean ocupada
     // al escanear. La red no sabe si hay partida; lo dice el simulador.
     void set_in_game(bool v) { in_game_ = v; }
@@ -103,7 +175,8 @@ public:
     std::uint16_t port() const { return port_; }
 
     std::string local_address() const;
-    std::string peer_address() const;    const std::string& status() const { return status_; }
+    std::string peer_address() const;
+    const std::string& status() const { return status_; }
     std::string remote_name() const { return remote_name_; }
     double seconds_since_packet() const;
     // Ida y vuelta medido con los paquetes de latido. -1 hasta el primero.
@@ -171,10 +244,19 @@ private:
     std::vector<NetEvent> events_;
     std::deque<std::uint32_t> seen_events_;
     std::vector<DiscoveredSession> sessions_;
+    NetMode mode_ = NetMode::DUEL;
+    std::uint32_t world_seed_ = 1337u;
+    int world_preset_ = 0;
+    NetBotsFrame bots_in_;
+    bool bots_new_ = false;
+    double last_bots_ = 0.0;
+    std::uint32_t bots_seq_ = 0;
     bool scanning_ = false;
     bool in_game_ = false;
     std::uint16_t scan_port_ = 0;
     double last_scan_ = 0.0;
+    std::vector<std::uint32_t> bcast_;   // broadcast dirigido por interfaz
+    double bcast_at_ = 0.0;
 };
 
 }  // namespace su57

@@ -18,6 +18,7 @@
 #include "combat/weapons.hpp"
 #include "core/dynamics.hpp"
 #include "core/world.hpp"
+#include "view/airfields.hpp"
 
 namespace su57 {
 
@@ -26,10 +27,12 @@ public:
     ~WorldMap();
 
     bool open = false;
-    // Extension cubierta, en metros desde el origen. Abarca el escenario
-    // entero: portaaviones, mar, costa y continente de 256 km.
-    double half_extent = 140000.0;
-    static constexpr int SAMPLES = 320;   // resolucion del relieve muestreado
+    // Extension inicial enfocada en el teatro tactico de 40-60 km: centrada
+    // 28 km al norte del portaaviones para abarcar costa, bases y cordillera
+    // sin desperdiciar media carta en mar vacio al sur.
+    double half_extent = 50000.0;
+    double center_n = 28000.0;
+    static constexpr int SAMPLES = 384;   // resolucion del relieve muestreado
 
     void toggle() { open = !open; }
     void zoom(double d);
@@ -42,7 +45,8 @@ public:
     void draw(const Terrain& terrain, const Telemetry& tel, const Vec3& pos,
               const std::vector<Contact>& contacts,
               const std::vector<Vec3>& trail, Rectangle view,
-              const WeaponSystem* weapons = nullptr);
+              const WeaponSystem* weapons = nullptr,
+              const Airfields* airfields = nullptr);
     void unload();
 
 private:

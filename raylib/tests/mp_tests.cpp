@@ -36,9 +36,86 @@ void correr(su57::Simulator& a, su57::Simulator& b, int frames) {
     }
 }
 
+// Cooperativo: el anfitrion simula bots y SAM contra los DOS pilotos, y el
+// invitado los ve, les dispara y recibe dano de ellos por la red.
+void prueba_cooperativo() {
+    constexpr std::uint16_t PORT = 45994;
+    su57::Simulator host;
+    su57::Simulator client;
+    host.weapons.init_sams(host.env.terrain);
+    client.weapons.init_sams(client.env.terrain);
+    host.net.set_mode(su57::NetMode::COOP);
+    check(host.net.host(PORT), "coop: el anfitrion abre el puerto");
+    check(client.net.join("127.0.0.1", PORT), "coop: el cliente se une");
+    bool ok = false;
+    for (int i = 0; i < 200 && !ok; ++i) {
+        host.net.poll();
+        client.net.poll();
+        ok = host.net.connected() && client.net.connected();
+        esperar(5);
+    }
+    check(ok, "coop: conectan");
+    check(client.net.mode() == su57::NetMode::COOP, "coop: el invitado aprende el modo");
+
+    host.start_net();
+    client.start_net();
+    int bots_host = 0;
+    for (const su57::Bandit& b : host.weapons.bandits)
+        if (!b.remote && !b.ally) ++bots_host;
+    check(bots_host > 0, "coop: el anfitrion tiene bots");
+    check(!host.weapons.sams.empty(), "coop: hay defensas antiaereas");
+    check(client.weapons.passive, "coop: el invitado no simula la IA");
+
+    correr(host, client, 90);
+    int bots_cli = 0;
+    for (const su57::Bandit& b : client.weapons.bandits)
+        if (b.remote && b.net_id >= 100 && b.alive) ++bots_cli;
+    check(bots_cli == bots_host, "coop: el invitado ve los mismos bots");
+    bool companero_aliado = false;
+    for (const su57::Bandit& b : client.weapons.bandits)
+        if (b.remote && b.net_id == 0 && b.friendly) companero_aliado = true;
+    check(companero_aliado, "coop: el companero se ve como aliado");
+
+    // El invitado derriba un bot: el impacto viaja como BOT_HIT y el
+    // anfitrion lo cuenta.
+    const int kills_antes = host.weapons.kills_air;
+    for (const su57::Bandit& b : client.weapons.bandits) {
+        if (!(b.remote && b.net_id >= 100 && b.alive)) continue;
+        su57::Missile m;
+        m.pos = b.pos;
+        m.vel = su57::Vec3{300.0, 0.0, 0.0};
+        m.owner = 0;
+        client.weapons.missiles.push_back(m);
+        break;
+    }
+    correr(host, client, 60);
+    check(host.weapons.kills_air > kills_antes,
+          "coop: el derribo del invitado suma en el anfitrion");
+
+    // Un bot dispara al invitado: el anfitrion lo confirma y el invitado
+    // resta casco.
+    const float hull = client.weapons.hull;
+    {
+        // Donde el anfitrion VE al invitado (llega con retraso de red), no
+        // donde esta de verdad: el impacto se decide con lo que ve el anfitrion.
+        su57::Bullet b;
+        b.pos = host.peer_dyn_.pos;
+        b.prev = host.peer_dyn_.pos;
+        b.vel = su57::Vec3{0.0, 0.0, 0.0};
+        b.owner = 1;
+        host.weapons.bullets.push_back(b);
+    }
+    correr(host, client, 60);
+    check(client.weapons.hull < hull - 1.0, "coop: el fuego de un bot hiere al invitado");
+
+    client.net.close();
+    host.net.close();
+}
+
 }  // namespace
 
 int main() {
+    prueba_cooperativo();
     constexpr std::uint16_t PORT = 45993;
 
     su57::Simulator host;

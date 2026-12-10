@@ -97,10 +97,12 @@ void EngineSynth::render(float* out, unsigned frames, double sample_rate,
     if (p.sonic_boom > 0.0) boom_env_ = 1.0;
     if (p.kill_chime > 0.0) { kill_env_ = 1.0; kill_t_ = 0.0; }
     const double d_hitc = std::exp(-1.0 / (sample_rate * 0.07));
+    const double d_radio = std::exp(-1.0 / (sample_rate * 0.045));
     const double d_clang = std::exp(-1.0 / (sample_rate * 0.20));
     const double d_whoosh = std::exp(-1.0 / (sample_rate * 0.55));
     const double d_light = std::exp(-1.0 / (sample_rate * 0.30));
     if (p.hit_confirm > 0.0) hitc_env_ = 1.0;
+    if (p.radio_beep > 0.0) radio_env_ = 1.0;
     if (p.airframe_hit > 0.0) clang_env_ = 1.0;
     if (p.whoosh > 0.0) { whoosh_env_ = 1.0; whoosh_t_ = 0.0; }
     if (p.light_hit > 0.0) light_env_ = 1.0;
@@ -238,6 +240,7 @@ void EngineSynth::render(float* out, unsigned frames, double sample_rate,
         flare_env_ *= d_flare;
         blast_env_ *= d_blast;
         hitc_env_ *= d_hitc;
+        radio_env_ *= d_radio;
         clang_env_ *= d_clang;
         whoosh_env_ *= d_whoosh;
         light_env_ *= d_light;
@@ -345,9 +348,9 @@ void EngineSynth::render(float* out, unsigned frames, double sample_rate,
 
         // 2) Efectos ambientales y combate (misiles, canon, bengalas, explosiones, SAM, Mach 1)
         const double combat_sfx =
-            (gun_punch * 0.52 + missile_whoosh * 0.62 + flare_pop * 0.48
-             + blast_boom * 0.75 + sam_shriek * 0.65 + sonic_crack * 0.78 + g_strain
-             + airframe * 0.8 + light_thump * 0.6 + whoosh * 0.7) * sfx_gain;
+            (gun_punch * 0.62 + missile_whoosh * 0.72 + flare_pop * 0.52
+             + blast_boom * 0.96 + sam_shriek * 0.72 + sonic_crack * 0.82 + g_strain
+             + airframe * 1.08 + light_thump * 0.95 + whoosh * 0.92) * sfx_gain;
 
         // 3) Tonos de avionica (auricular del piloto)
         avionics_t_ += 1.0 / sample_rate;
@@ -382,6 +385,11 @@ void EngineSynth::render(float* out, unsigned frames, double sample_rate,
             hitc_phase_ += two_pi * 2650.0 / sample_rate;
             if (hitc_phase_ > two_pi) hitc_phase_ -= two_pi;
             avionics += 0.30 * hitc_env_ * std::sin(hitc_phase_);
+        }
+        if (radio_env_ > 0.01) {
+            radio_phase_ += two_pi * 1480.0 / sample_rate;
+            if (radio_phase_ > two_pi) radio_phase_ -= two_pi;
+            avionics += 0.18 * radio_env_ * std::sin(radio_phase_);
         }
         avionics *= sfx_gain;
 

@@ -1,3 +1,4 @@
+#include "app/user_dir.hpp"
 #include "app/config.hpp"
 
 #include <raylib.h>
@@ -52,9 +53,7 @@ void put_bool(std::FILE* f, const char* key, bool v, bool last = false) {
 // lanza desde un acceso directo de Windows con otro "Start in", los ajustes
 // siguen encontrandose. GetApplicationDirectory no necesita ventana creada.
 std::string Config::path() {
-    const char* dir = GetApplicationDirectory();
-    if (dir && dir[0]) return std::string(dir) + "su57-ajustes.json";
-    return "su57-ajustes.json";
+    return user_file("su57-ajustes.json", GetApplicationDirectory());
 }
 
 // --------------------------------------------------------------------------
@@ -116,6 +115,8 @@ bool Config::load(const std::string& file) {
     find_bool(src, "forest", forest);
     find_bool(src, "clouds", clouds);
     if (find_num(src, "texture_bits", v)) texture_bits = static_cast<int>(v);
+    if (find_num(src, "world_preset", v)) world_preset = static_cast<int>(v);
+    if (find_num(src, "world_seed", v) && v >= 1.0) world_seed = static_cast<unsigned int>(v);
 
     if (find_num(src, "units", v)) units = static_cast<int>(v);
     if (find_num(src, "weather", v)) weather = static_cast<int>(v);
@@ -123,6 +124,7 @@ bool Config::load(const std::string& file) {
     if (find_num(src, "g_tolerance", v)) g_tolerance = v;
     find_bool(src, "arcade_mode", arcade_mode);
     if (find_num(src, "aircraft", v)) aircraft = static_cast<int>(v);
+    if (find_num(src, "ai_difficulty", v)) ai_difficulty = static_cast<int>(v);
 
     find_bool(src, "hud_panel", hud_panel);
     if (find_num(src, "panel_alpha", v)) panel_alpha = v;
@@ -171,6 +173,8 @@ bool Config::save(const std::string& file) const {
     put_bool(f, "forest", forest);
     put_bool(f, "clouds", clouds);
     put_int(f, "texture_bits", texture_bits);
+    put_int(f, "world_preset", world_preset);
+    put_int(f, "world_seed", static_cast<long>(world_seed));
 
     put_int(f, "units", units);
     put_int(f, "weather", weather);
@@ -178,6 +182,7 @@ bool Config::save(const std::string& file) const {
     put_num(f, "g_tolerance", g_tolerance, 2, false);
     put_bool(f, "arcade_mode", arcade_mode);
     put_int(f, "aircraft", aircraft);
+    put_int(f, "ai_difficulty", ai_difficulty);
 
     put_bool(f, "hud_panel", hud_panel);
     put_num(f, "panel_alpha", panel_alpha, 2, false);

@@ -51,9 +51,9 @@ void FxSystem::explosion(const Vec3& c, double power) {
     // Nucleo: destello breve y enorme. Es lo que ciega un instante.
     {
         Particle p; p.kind = Particle::GLOW; p.pos = c;
-        p.life = 0.22 + 0.10 * power;
-        p.size0 = static_cast<float>(10.0 * power); p.size1 = static_cast<float>(46.0 * power);
-        p.r = 255; p.g = 238; p.b = 190; p.a = 255;
+        p.life = 0.28 + 0.14 * power;
+        p.size0 = static_cast<float>(14.0 * power); p.size1 = static_cast<float>(58.0 * power);
+        p.r = 255; p.g = 242; p.b = 205; p.a = 255;
         add(p);
     }
     for (int i = 0; i < n_fire; ++i) {
@@ -109,24 +109,25 @@ void FxSystem::explosion(const Vec3& c, double power) {
 void FxSystem::impact(const Vec3& c, const Vec3& dir, Surface s) {
     const Vec3 back = -dir;
     if (s == METAL) {
-        // Chispas naranjas que rebotan, un destello y un hilo de humo oscuro.
-        Particle g; g.kind = Particle::GLOW; g.pos = c; g.life = 0.12;
-        g.size0 = 1.2f; g.size1 = 4.0f; g.r = 255; g.g = 220; g.b = 150; g.a = 255;
+        // Chispas naranjas que rebotan, un destello fuerte y humo oscuro
+        // para que cada impacto de 30 mm se lea a distancia.
+        Particle g; g.kind = Particle::GLOW; g.pos = c; g.life = 0.16;
+        g.size0 = 2.0f; g.size1 = 6.2f; g.r = 255; g.g = 232; g.b = 165; g.a = 255;
         add(g);
-        for (int i = 0; i < 14; ++i) {
+        for (int i = 0; i < 22; ++i) {
             Particle p; p.kind = Particle::SPARK; p.pos = c;
-            p.vel = back * (20.0 + 40.0 * rnd()) + rand_dir() * (30.0 + 50.0 * rnd());
-            p.life = 0.25 + 0.45 * rnd();
-            p.size0 = 0.12f; p.size1 = 0.03f; p.gravity = 9.8f; p.drag = 0.8f;
-            p.r = 255; p.g = static_cast<unsigned char>(170 + 70 * rnd()); p.b = 80; p.a = 255;
+            p.vel = back * (28.0 + 55.0 * rnd()) + rand_dir() * (38.0 + 68.0 * rnd());
+            p.life = 0.30 + 0.52 * rnd();
+            p.size0 = 0.16f; p.size1 = 0.04f; p.gravity = 9.8f; p.drag = 0.75f;
+            p.r = 255; p.g = static_cast<unsigned char>(175 + 75 * rnd()); p.b = 85; p.a = 255;
             add(p);
         }
-        for (int i = 0; i < 3; ++i) {
+        for (int i = 0; i < 4; ++i) {
             Particle p; p.kind = Particle::SMOKE; p.pos = c;
-            p.vel = rand_dir() * 3.0 + Vec3{0.0, 0.0, -3.0};
-            p.life = 1.2 + 0.8 * rnd();
-            p.size0 = 0.6f; p.size1 = 3.2f; p.drag = 1.0f; p.gravity = -1.0f;
-            p.r = 30; p.g = 30; p.b = 34; p.a = 150;
+            p.vel = rand_dir() * 4.5 + Vec3{0.0, 0.0, -3.5};
+            p.life = 1.4 + 0.9 * rnd();
+            p.size0 = 0.9f; p.size1 = 4.2f; p.drag = 0.95f; p.gravity = -1.2f;
+            p.r = 32; p.g = 32; p.b = 36; p.a = 175;
             add(p);
         }
     } else if (s == WATER) {

@@ -133,7 +133,10 @@ class MultiplayerScreen {
 public:
     NetSession* net = nullptr;   // la sesion la posee el simulador
 
-    int sel = 0;                 // 0 crear, 1 unirse, 2 volver
+    int sel = 0;                 // 0 crear, 1 unirse, 2 modo, 3 despegar, 4 volver
+    NetMode mode = NetMode::COOP;
+    std::string name = "PILOTO";
+    bool editing_name = false;
     int field = 0;               // 0 ninguno, 1 IP, 2 puerto
     std::string ip;              // vacia hasta que se escriba la del anfitrion
     std::string port_text = "45871";
@@ -157,8 +160,12 @@ private:
     void join_session(const DiscoveredSession& s);
     Rectangle row_rect(int i, int w) const;
     Rectangle field_rect(int i, int w) const;
-    Rectangle session_rect(int i, int w) const;
+    Rectangle session_rect(int i, int w, int h) const;
+    int visible_sessions(int h) const;
+    float panel_top() const;
+    void cycle_mode(int dir);
     void begin_host();
+    void begin_flight_if_host();
     void begin_join();
 };
 

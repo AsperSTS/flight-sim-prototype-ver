@@ -620,10 +620,9 @@ void FlightDynamics::reset(bool in_air) {
     prop.failed[0] = prop.failed[1] = false;
     thermal.skin_temp = 288.15;
     if (in_air) {
-        // Mar abierto, 20 km al sur del portaaviones: lejos de las baterias
-        // SAM y de la patrulla enemiga, para tener tiempo de mirar el HUD y
-        // subir el gas antes de que empiece el combate.
-        pos = Vec3{-20000.0, 1200.0, -2600.0};
+        // En vuelo frente al portaaviones, a ~5.8 km de la costa: el buque
+        // queda detras y las montanas y bahias entran de inmediato en vista.
+        pos = Vec3{1200.0, 900.0, -2600.0};
         quat = Quat{1.0, 0.0, 0.0, 0.0};
         vel = Vec3{220.0, 0.0, 0.0};
         prop.spool = 0.6;

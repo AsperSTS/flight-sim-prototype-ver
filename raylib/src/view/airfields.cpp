@@ -119,6 +119,14 @@ Airfields::~Airfields() {
     if (material_ready_) UnloadMaterial(material_);
 }
 
+void Airfields::reset() {
+    for (FieldGfx& g : gfx_)
+        if (g.ready) UnloadMesh(g.mesh);
+    gfx_.clear();
+    fields_.clear();
+    built_ = false;
+}
+
 void Airfields::build() const {
     if (built_) return;
     built_ = true;
@@ -140,7 +148,7 @@ void Airfields::build() const {
         const double cn = std::cos(s.heading) * len * 0.5;
         const double ce = std::sin(s.heading) * len * 0.5;
         Airfield f{NAMES[k], s.north - cn, s.east - ce, s.heading,
-                   len, HALF_W[k], 0.0, k < 7};
+                   len, HALF_W[k], 0.0, k < 7, k == 0};
         // La cota se toma en el centro de la pista y se aplana todo a ella.
         f.elevation = std::max(s.elevation, 4.0);
         fields_.push_back(f);

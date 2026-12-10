@@ -149,7 +149,9 @@ message(STATUS "Eigen: ${EIGEN_INC}")
 target_include_directories("${CMAKE_PROJECT_NAME}" PUBLIC ${GLM_INC} ${EIGEN_INC})
 
 # --- Optimizacion -----------------------------------------------------------
-if(APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES "arm64")
+# -mcpu=apple-m1 solo vale para arm64: en un binario universal (arm64 +
+# x86_64) el compilador lo rechaza al compilar la mitad Intel.
+if(APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES "arm64" AND NOT CMAKE_OSX_ARCHITECTURES MATCHES ";")
 	target_compile_options("${CMAKE_PROJECT_NAME}" PRIVATE -mcpu=apple-m1)
 endif()
 
@@ -204,6 +206,17 @@ set_property(TARGET sound_test PROPERTY CXX_STANDARD 17)
 target_include_directories(sound_test PRIVATE
 	"${CMAKE_CURRENT_SOURCE_DIR}/src/" ${GLM_INC} ${EIGEN_INC})
 add_test(NAME sound COMMAND sound_test)
+
+# Mandos: la tabla de perfiles se prueba sin mando, sin ventana y sin raylib.
+# Lo que se fija por escrito es donde cae cada boton y cada eje en macOS y en
+# Windows, porque un mapeo mal escrito no falla de forma visible: o GLFW lo
+# rechaza entero y el mando queda mudo, o lo acepta y el avion responde a los
+# controles equivocados.
+add_executable(mandos_test
+	${CMAKE_CURRENT_SOURCE_DIR}/tests/mandos_tests.cpp)
+set_property(TARGET mandos_test PROPERTY CXX_STANDARD 17)
+target_include_directories(mandos_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/")
+add_test(NAME mandos COMMAND mandos_test)
 
 # Red: dos sesiones UDP reales en loopback. Sin ventana, sin GPU y sin audio.
 # Es lo unico que puede demostrar que el descubrimiento, la interpolacion y

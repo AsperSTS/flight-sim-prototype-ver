@@ -116,6 +116,7 @@ struct SoundManager::Impl {
     std::atomic<int> ev_flare{0};
     std::atomic<int> ev_boom{0};
     std::atomic<int> ev_kill{0};
+    std::atomic<int> ev_radio{0};
     std::atomic<float> ev_blast{0.0f};
     std::atomic<float> ev_blast_far{0.0f};
     std::atomic<int> ev_hitc{0};
@@ -361,6 +362,7 @@ void SoundManager::Impl::render(void* buffer, unsigned frames) {
     p.light_hit = ev_lighthit.exchange(0, std::memory_order_relaxed) > 0 ? 1.0 : 0.0;
     p.sonic_boom = ev_boom.exchange(0, std::memory_order_relaxed) > 0 ? 1.0 : 0.0;
     p.kill_chime = ev_kill.exchange(0, std::memory_order_relaxed) > 0 ? 1.0 : 0.0;
+    p.radio_beep = ev_radio.exchange(0, std::memory_order_relaxed) > 0 ? 1.0 : 0.0;
     p.sam_prox = a_sam_prox.load(std::memory_order_relaxed);
     p.touch = ev_touch.exchange(0.0f, std::memory_order_relaxed);
     p.locked = a_locked.load(std::memory_order_relaxed);
@@ -645,6 +647,9 @@ void SoundManager::sonic_boom() {
 
 void SoundManager::kill_chime() {
     if (impl_) impl_->ev_kill.fetch_add(1, std::memory_order_relaxed);
+}
+void SoundManager::radio_beep() {
+    if (impl_) impl_->ev_radio.fetch_add(1, std::memory_order_relaxed);
 }
 
 void SoundManager::set_combat_tones(bool locked, bool rwr_track, bool rwr_launch,

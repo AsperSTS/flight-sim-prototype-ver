@@ -442,16 +442,14 @@ int main(int argc, char** argv) {
                 multiplayer.reset();
                 state = su57::AppState::MULTIPLAYER;
             } else if (menu.action == su57::Menu::CONTINUE_SAVE) {
-                sim.net.close();
-                sim.net_mode = false;
+                sim.net_leave();
                 if (su57::load_flight(sim)) {
                     sim.autosave_acc = 0.0;
                     state = su57::AppState::FLIGHT;
                 }
             } else if (menu.action == su57::Menu::START_RUNWAY
                        || menu.action == su57::Menu::START_AIR) {
-                sim.net.close();
-                sim.net_mode = false;
+                sim.net_leave();
                 sim.start(menu.action == su57::Menu::START_RUNWAY);
                 sim.autosave_acc = 0.0;
                 state = su57::AppState::FLIGHT;
@@ -501,7 +499,7 @@ int main(int argc, char** argv) {
                 state = su57::AppState::FLIGHT;
             } else if (pause_menu.action == su57::PauseMenu::SAVE_NOW) {
                 if (su57::save_flight(sim)) {
-                    pause_menu.flash("PARTIDA GUARDADA EN su57-partida.json");
+                    pause_menu.flash("PARTIDA GUARDADA");
                     menu.refresh_save();
                 } else {
                     pause_menu.flash("NO SE PUEDE GUARDAR CON EL AVION AVERIADO");
@@ -517,8 +515,7 @@ int main(int argc, char** argv) {
                 state = su57::AppState::FLIGHT;
             } else if (pause_menu.action == su57::PauseMenu::MAIN_MENU) {
                 if (!sim.dyn.crashed && !sim.net_mode) su57::save_flight(sim);
-                sim.net.close();
-                sim.net_mode = false;
+                sim.net_leave();
                 menu.refresh_save();
                 state = su57::AppState::MENU;
             } else if (pause_menu.action == su57::PauseMenu::QUIT_APP) {
@@ -555,8 +552,7 @@ int main(int argc, char** argv) {
             } else if (sim.exit_to_menu) {
                 sim.exit_to_menu = false;
                 if (!sim.dyn.crashed && !sim.net_mode) su57::save_flight(sim);
-                sim.net.close();
-                sim.net_mode = false;
+                sim.net_leave();
                 menu.refresh_save();
                 state = su57::AppState::MENU;
             } else if (sim.open_settings) {

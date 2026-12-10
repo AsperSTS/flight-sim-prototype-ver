@@ -146,11 +146,25 @@ struct Blast {
     double fade() const { return clampd(1.0 - t / life, 0.0, 1.0); }
 };
 
-// Estados del piloto enemigo. Los tres primeros son ofensivos; EVADE es la
-// respuesta a un misil o a un tirador en la cola; EXTEND es salir de la
-// pelea para recuperar energia cuando se paso de largo.
-enum class BanditState { PATROL, INTERCEPT, ATTACK, EVADE, EXTEND, RTB };
+// Estados del piloto enemigo. Los cuatro primeros son ofensivos; EVADE y
+// SCISSORS responden a un misil o a un tirador en la cola; EXTEND es salir
+// de la pelea para recuperar energia antes de volver a entrar.
+enum class BanditState { PATROL, INTERCEPT, ATTACK, HIGH_YOYO, SCISSORS, EVADE, EXTEND, RTB };
 enum class EvadeKind { NOTCH, SPLIT_S, JINK };
+
+inline const char* bandit_state_tag(BanditState s) {
+    switch (s) {
+    case BanditState::PATROL:    return "PATRULLA";
+    case BanditState::INTERCEPT: return "INTERCEPTA";
+    case BanditState::ATTACK:    return "ATACA";
+    case BanditState::HIGH_YOYO: return "YO-YO";
+    case BanditState::SCISSORS:  return "TIJERAS";
+    case BanditState::EVADE:     return "EVADE";
+    case BanditState::EXTEND:    return "EXTIENDE";
+    case BanditState::RTB:       return "RTB";
+    }
+    return "";
+}
 
 // Caza controlado por IA. Vuela con un modelo cinematico con limite de G,
 // perdida de energia en viraje y alabeo derivado de la aceleracion lateral:
@@ -194,6 +208,18 @@ struct Bandit {
     bool remote = false;
     int remote_id = 0;
 
+    // Multijugador cooperativo / por equipos. `net_id` (>=100) identifica al
+    // bot entre las dos maquinas: lo asigna el anfitrion, que es quien lo
+    // simula. `team` 0 = hostil al anfitrion, 1 = hostil al invitado.
+    // `friendly` es la vista LOCAL (no se manda tal cual): un bot del equipo
+    // 1 es aliado para el anfitrion y enemigo para el invitado.
+    int net_id = 0;
+    int team = 0;
+    bool friendly = false;
+    bool firing_now = false;         // cañon en rafaga: el rival dibuja trazadoras
+    // Extrapolacion en el cliente entre paquetes del anfitrion.
+    Vec3 net_pos{0.0};
+
     // Gira la velocidad hacia `want` con el limite de G y devuelve la
     // aceleracion usada [G]. Gestiona energia y alabeo.
     void fly(double dt, const Vec3& want, double want_speed);
@@ -232,6 +258,11 @@ struct SamBattery {
     double lock_t = 0.0;
     double cooldown = 5.0;
     double hp = 30.0;
+    // Quien puede ser blanco de la bateria: bit 0 el anfitrion, bit 1 el
+    // invitado. Cooperativo = 3; por equipos, cada sitio defiende a un lado.
+    int targets = 1;
+    bool tracking_peer = false;  // el radar sigue al otro piloto, no al local
+    bool friendly = false;       // defiende a MI bando (vista local, por equipos)
 };
 
 struct SamMissile {
@@ -251,6 +282,8 @@ struct SamMissile {
     Vec3 los{0.0};
     bool has_los = false;
     bool from_air = false;      // lanzado por un caza, no por una bateria
+    bool at_peer = false;       // persigue al otro piloto humano, no al local
+    bool visual = false;        // copia replicada en el cliente: solo se dibuja
     double decoy_check = 0.0;
     double burn = BURN;
     double last_d = 1e9;
@@ -259,6 +292,8 @@ struct SamMissile {
 
     void update(double dt, const Terrain& terrain, const Vec3& player_pos,
                 const std::vector<Vec3>& flare_positions, double decoy_p);
+    // Copia replicada: avanza con su velocidad y deja estela, sin guiado.
+    void step_visual(double dt);
 };
 
 struct Flare {
@@ -267,6 +302,7 @@ struct Flare {
     static constexpr double LIFE = 3.6;
     bool alive = true;
     double smoke_acc = 0.0;
+    bool net_sent = false;      // ya anunciada al otro piloto
     void update(double dt);
 };
 
@@ -275,7 +311,7 @@ struct Flare {
 // premia el combate aereo; SEAD, evadir y destruir SAM; el ataque naval y
 // el convoy, el uso de misiles contra blancos de superficie. Al cumplir el
 // objetivo hay que VOLVER a pista: el rearme y el parte solo ocurren alli.
-enum class MissionKind { INTERCEPT, SEAD, ANTI_SHIP, CONVOY };
+enum class MissionKind { INTERCEPT, CANYON_RUN, SEAD, AIRFIELD_CAPTURE, ANTI_SHIP, CONVOY };
 enum class MissionPhase { ACTIVE, RTB, DEBRIEF };
 enum class WingCmd { FORMATION, ATTACK, COVER, RTB };
 
@@ -292,6 +328,9 @@ struct Mission {
     int kills_start = 0;
     int sams_start = 0;
     int ground_start = 0;
+    bool has_objective = false;     // punto tactico en el mapa (canon, base a capturar)
+    Vec3 objective_pos{0.0};
+    std::string objective_name;
 };
 
 // --------------------------------------------------------------------------
@@ -306,6 +345,29 @@ public:
     static constexpr int FLARE_COUNT_ARCADE = 90;
 
     bool arcade_mode = false;
+    int ai_difficulty = 1;               // 0 cadete, 1 piloto, 2 veterano, 3 as
+    void set_ai_difficulty(int d);
+    static const char* ai_difficulty_name(int d);
+
+    // Registro tactico de radio y combate (ultimos sucesos en pantalla)
+    struct FeedEntry {
+        enum Kind : unsigned char { INFO, KILL, WARN, RADIO };
+        Kind kind = INFO;
+        std::string text;
+        double age = 0.0;
+    };
+    std::vector<FeedEntry> feed;
+    void push_feed(FeedEntry::Kind kind, const std::string& text);
+
+    // Retroalimentacion inmediata de impacto y baja en el HUD
+    double hit_marker_t = 0.0;           // 0..1 destello en X sobre la mira
+    bool hit_marker_kill = false;        // true = baja o impacto de misil
+    std::string kill_banner;             // cartel central breve al derribar
+    double kill_banner_t = 0.0;
+    int kill_streak = 0;
+    double kill_streak_t = 0.0;
+    double player_hit_heavy = 0.0;       // magnitud del ultimo golpe recibido
+    Vec3 player_hit_from{0.0};           // origen del ultimo golpe (para impulso 6DOF)
     std::vector<Bullet> bullets;
     std::vector<Missile> missiles;
     std::vector<Blast> blasts;
@@ -329,6 +391,8 @@ public:
 
     // --- Estado ampliado del combate -------------------------------------
     std::vector<Flare> enemy_flares;
+    // Bengalas del otro piloto humano: engañan a los misiles que le persiguen.
+    std::vector<Flare> peer_flares;
     std::vector<GroundTarget> ground;
     std::vector<Wreck> wrecks;
     std::vector<Blast> new_blasts;       // explosiones de este paso (para el sonido)
@@ -348,6 +412,7 @@ public:
     double hit_flash = 0.0;              // 0..1 parpadeo rojo al ser golpeado
     double hit_dir_x = 0.0, hit_dir_y = 0.0;   // direccion del impacto en el HUD
     bool mission_event = false;          // se cumplio/cambio de fase este paso
+    bool radio_beep_event = false;       // nuevo aviso tactico de radio (sonido)
     bool bullet_hit_player = false;      // evento para el sonido (golpe en cabina)
     int missile_near_miss = 0;           // eventos de pasada de misil (sonido)
     double missile_prox = 0.0;           // 0..1 cercania del misil enemigo mas cercano
@@ -359,6 +424,22 @@ public:
     // que manda es el del otro cliente.
     struct RemoteHit { int remote_id; double damage; Vec3 pos; };
     std::vector<RemoteHit> remote_hits;
+
+    // --- Modos de red con bots --------------------------------------------
+    // El anfitrion simula bots y defensas contra DOS pilotos: el suyo y el
+    // del invitado (`peer`, un FlightDynamics rellenado desde la red). El
+    // invitado no simula nada de eso (`passive`): recibe copias.
+    const FlightDynamics* peer = nullptr;
+    int peer_bullet_owner = 1;       // propietario de las balas que hieren al invitado
+    bool passive = false;
+    // Daño de un bot confirmado por el piloto que le disparo. Devuelve true
+    // si lo derribo.
+    bool damage_bot(int net_id, double amount, bool by_peer);
+    // Añade un escuadron sin tocar los bots que ya existen.
+    void spawn_squad(int wave_num, const Vec3& center_ned, int team, bool friendly);
+    int living_hostiles(int team) const;
+    // Bateria destruida por el invitado (el anfitrion lleva el marcador).
+    void kill_sam(int idx, bool by_peer);
 
     void start_mission(int number, const Vec3& player_pos, const Terrain& terrain);
     void command_wingman(WingCmd c);
@@ -415,7 +496,16 @@ private:
     std::string sm_launch_label_;
     double cooldown_ = 0.0;
     double arcade_reload_t_ = 0.0;
-    void note(const std::string& text) { last_event = text; event_t = 1.6; }
+    double radio_cd_ = 4.0;
+    bool hull_warn50_ = false;
+    bool hull_warn25_ = false;
+    void note(const std::string& text,
+              FeedEntry::Kind k = FeedEntry::INFO) {
+        last_event = text;
+        event_t = 1.8;
+        push_feed(k, text);
+    }
+    void register_kill_feedback(const std::string& target_label, int pts);
 };
 
 }  // namespace su57

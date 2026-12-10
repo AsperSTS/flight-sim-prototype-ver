@@ -28,6 +28,7 @@ struct Airfield {
     double length, half_w;   // dimensiones [m]
     double elevation;        // cota del terreno, se rellena al construir
     bool tower;              // tiene torre con faro rotativo
+    bool friendly = false;   // territorio aliado (capturado o base inicial)
 };
 
 class Airfields {
@@ -39,12 +40,35 @@ public:
     // Es una tarea de carga: antes de que el mundo exista no hay donde buscar
     // pistas, y consultarlo dispararia toda la generacion.
     void build() const;
+    // Libera pistas generadas tras regenerar el mundo con otra semilla.
+    void reset();
 
     // Las luces se encienden de noche, como las de verdad: por debajo de
     // cierta luz ambiente, no antes.
     bool lights_forced = false;
 
     const std::vector<Airfield>& all() const { build(); return fields_; }
+    std::vector<Airfield>& all_mut() { build(); return fields_; }
+    int captured_count() const {
+        build();
+        int n = 0;
+        for (const Airfield& f : fields_) if (f.friendly) ++n;
+        return n;
+    }
+    // Captura la base hostil mas cercana dentro de `max_dist` metros.
+    // Devuelve el indice capturado o -1 si ya era aliada o no hay ninguna.
+    int capture_at(double n, double e, double max_dist = 900.0) {
+        build();
+        int best = -1;
+        double best_d = max_dist;
+        for (std::size_t i = 0; i < fields_.size(); ++i) {
+            if (fields_[i].friendly) continue;
+            const double d = std::hypot(fields_[i].north - n, fields_[i].east - e);
+            if (d < best_d) { best_d = d; best = static_cast<int>(i); }
+        }
+        if (best >= 0) fields_[static_cast<std::size_t>(best)].friendly = true;
+        return best;
+    }
 
     // Cota del suelo si un punto cae sobre una pista; NaN si no. Lo usa el
     // tren de aterrizaje para que la pista sea SOLIDA, no pintada.

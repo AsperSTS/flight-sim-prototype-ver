@@ -912,10 +912,32 @@ void Hud::symbology(const Simulator& sim, Rectangle view) {
                            col);
             }
             const std::string d = f1("%.1f km", sim.weapons.lock_range / 1000.0);
+            txt(static_cast<int>(p.x - s) - 26, static_cast<int>(p.y - s) - 2,
+                "TGT", 9, theme::RED_);
             txt(static_cast<int>(p.x + s) + 6, static_cast<int>(p.y - s) - 12,
                 d.c_str(), 11, col);
             txt(static_cast<int>(p.x + s) + 6, static_cast<int>(p.y + s) + 2,
                 sim.weapons.lock_label.c_str(), 10, col);
+            if (sim.weapons.lock_bandit >= 0
+                && sim.weapons.lock_bandit < static_cast<int>(sim.weapons.bandits.size())) {
+                const Bandit& lb = sim.weapons.bandits[static_cast<std::size_t>(sim.weapons.lock_bandit)];
+                if (lb.alive) {
+                    const char* stag = bandit_state_tag(lb.state);
+                    if (!lb.remote && stag[0]) {
+                        txt(static_cast<int>(p.x + s) + 6, static_cast<int>(p.y - s) + 2,
+                            stag, 9, theme::AMBER);
+                    }
+                    const float bw = std::max(36.0f, s * 2.0f);
+                    const float bx = p.x - bw * 0.5f;
+                    const float by = p.y - s - 8.0f;
+                    const double hfr = clampd(lb.hp / 100.0, 0.0, 1.0);
+                    DrawRectangle(static_cast<int>(bx), static_cast<int>(by),
+                                  static_cast<int>(bw), 4, theme::with_alpha(theme::VOID_, 190));
+                    DrawRectangle(static_cast<int>(bx), static_cast<int>(by),
+                                  static_cast<int>(bw * hfr), 4,
+                                  hfr > 0.5 ? theme::AMBER : theme::RED_);
+                }
+            }
             const bool use_gp = sim.gamepad_enabled && IsGamepadAvailable(0);
             txt(static_cast<int>(p.x - s), static_cast<int>(p.y + s) + 16,
                 use_gp ? "FIJADO [X] LANZAR" : "FIJADO [BKSP] LANZAR", 10, theme::AMBER);
@@ -973,14 +995,35 @@ void Hud::symbology(const Simulator& sim, Rectangle view) {
         }
     }
 
+    // --- Marcador 3D del objetivo de mision (canon, base a capturar, sector) ---
+    if (!sim.net_mode && sim.weapons.mission.has_objective
+        && sim.weapons.mission.phase != MissionPhase::DEBRIEF) {
+        const Vec3& op = sim.weapons.mission.objective_pos;
+        const Proj p = project(op, c);
+        if (p.vis && CheckCollisionPointRec(Vector2{p.x, p.y}, view)) {
+            const float r = 10.0f;
+            const Color oc = (sim.weapons.mission.phase == MissionPhase::RTB)
+                ? theme::PHOS : theme::AMBER;
+            DrawLineEx(Vector2{p.x, p.y - r}, Vector2{p.x + r, p.y}, 2.0f, oc);
+            DrawLineEx(Vector2{p.x + r, p.y}, Vector2{p.x, p.y + r}, 2.0f, oc);
+            DrawLineEx(Vector2{p.x, p.y + r}, Vector2{p.x - r, p.y}, 2.0f, oc);
+            DrawLineEx(Vector2{p.x - r, p.y}, Vector2{p.x, p.y - r}, 2.0f, oc);
+            const double dist = glm::length(op - sim.dyn.pos);
+            txt(static_cast<int>(p.x + r) + 6, static_cast<int>(p.y) - 9,
+                f1("%s %.1fkm", sim.weapons.mission.objective_name.c_str(), dist / 1000.0).c_str(),
+                10, oc);
+        }
+    }
+
     // --- Marcadores 3D en HUD de bandidos, ala aliada, misiles y SAM -------
     for (const Bandit& bd : sim.weapons.bandits) {
         if (!bd.alive) continue;
         const Proj p = project(bd.pos, c);
         if (!p.vis || !CheckCollisionPointRec(Vector2{p.x, p.y}, view)) continue;
         const float r = 8.0f;
-        const Color bc = bd.ally ? theme::CYAN_ : theme::RED_;
-        if (bd.ally) {
+        const bool is_friend = bd.ally || bd.friendly;
+        const Color bc = is_friend ? theme::CYAN_ : theme::RED_;
+        if (is_friend) {
             DrawCircleLines(static_cast<int>(p.x), static_cast<int>(p.y), r, theme::with_alpha(bc, 215));
         } else {
             DrawRectangleLines(static_cast<int>(p.x - r), static_cast<int>(p.y - r),
@@ -990,6 +1033,19 @@ void Hud::symbology(const Simulator& sim, Rectangle view) {
         const double dist = glm::length(bd.pos - sim.dyn.pos);
         txt(static_cast<int>(p.x + r) + 5, static_cast<int>(p.y - r) - 2,
             f1("%s %.1fkm", bd.label.c_str(), dist / 1000.0).c_str(), 9, bc);
+        // Barra de integridad del blanco cuando ya recibio dano: evita disparar
+        // a ciegas sin saber cuanto le falta para caer.
+        if (!is_friend && bd.hp < 99.5) {
+            const float bw = 34.0f;
+            const float bx = p.x - bw * 0.5f;
+            const float by = p.y + r + 4.0f;
+            const double frac = clampd(bd.hp / 100.0, 0.0, 1.0);
+            const Color hcol = (frac > 0.5) ? theme::AMBER : theme::RED_;
+            DrawRectangle(static_cast<int>(bx), static_cast<int>(by),
+                          static_cast<int>(bw), 3, theme::with_alpha(theme::VOID_, 180));
+            DrawRectangle(static_cast<int>(bx), static_cast<int>(by),
+                          static_cast<int>(bw * frac), 3, hcol);
+        }
     }
     for (const Missile& m : sim.weapons.missiles) {
         const Proj p = project(m.pos, c);
@@ -1275,20 +1331,22 @@ void Hud::cockpit_panel(const Simulator& sim, Rectangle view) {
          sim.arcade_mode, theme::PHOS);
 
     // --- Avisos RWR (pildora visual con tecla/boton) -----------------------
+    // En primera persona va justo bajo la cinta de rumbo (y=58), con maxima
+    // prioridad visual y sin solapar subtitulos de radio ni notificaciones.
     const bool has_gp = sim.gamepad_enabled && IsGamepadAvailable(0);
     if (w.rwr_launch) {
         const bool blink = (static_cast<int>(GetTime() * 6.0) % 2) == 0;
         if (blink) {
-            const Rectangle rb{cx - 178.0f, view.y + 88.0f, 356.0f, 28.0f};
+            const Rectangle rb{cx - 178.0f, view.y + 58.0f, 356.0f, 26.0f};
             ui::glass(rb, 0.86f, 5.0f);
             ui::outline(rb, theme::RED_, 5.0f, 1.5f);
-            ui::text(rb.x + 14.0f, rb.y + 7.0f, "MISIL ENTRANTE", 11.5f, theme::RED_,
+            ui::text(rb.x + 14.0f, rb.y + 6.0f, "MISIL ENTRANTE", 11.5f, theme::RED_,
                      1.6f, ui::Weight::SemiBold);
-            ui::hint(rb.x + 178.0f, rb.y + 6.0f, has_gp ? "L3" : "ESPACIO",
+            ui::hint(rb.x + 178.0f, rb.y + 5.0f, has_gp ? "L3" : "ESPACIO",
                      "BENGALAS", has_gp, theme::AMBER);
         }
     } else if (w.rwr_tracking) {
-        const Rectangle rb{cx - 135.0f, view.y + 88.0f, 270.0f, 24.0f};
+        const Rectangle rb{cx - 135.0f, view.y + 58.0f, 270.0f, 24.0f};
         ui::glass(rb, 0.72f, 5.0f);
         ui::outline(rb, theme::with_alpha(theme::AMBER, 180), 5.0f);
         ui::text_center(cx, rb.y + 6.0f, "RWR · RADAR RASTREANDO", 10.0f,
@@ -1317,19 +1375,19 @@ void Hud::cockpit_panel(const Simulator& sim, Rectangle view) {
         }
     }
 
-    // --- Estado de las armas y eventos tacticos (en cabina va arriba, sin tapar MFD) ---
-    const float ev_y = (sim.cam.mode == FlightCamera::COCKPIT)
-        ? (view.y + 62.0f) : (bot - 142.0f);
-    if (w.event_t > 0.0) {
-        const float ew = ui::width(w.last_event.c_str(), 10.5f, 1.2f, ui::Weight::SemiBold) + 28.0f;
-        const Rectangle eb{cx - ew * 0.5f, ev_y, ew, 22.0f};
-        ui::glass(eb, 0.76f, 4.0f);
-        ui::outline(eb, theme::with_alpha(theme::AMBER, 175), 4.0f);
-        ui::text_center(cx, eb.y + 5.0f, w.last_event.c_str(), 10.5f,
-                        theme::AMBER, 1.2f, ui::Weight::SemiBold);
-    } else if (w.firing) {
-        ui::text_center(cx, ev_y + 4.0f, "FUEGO", 10.0f, theme::RED_,
+    // --- Indicador de fuego / aviso puntual (sin solapar RWR ni radio) -----
+    if (w.firing) {
+        ui::text_center(cx, cy + 88.0f, "FUEGO", 10.0f, theme::RED_,
                         2.0f, ui::Weight::SemiBold);
+    } else if (w.event_t > 0.0 && w.kill_banner_t <= 0.01
+               && !w.rwr_launch && !w.rwr_tracking && sim.message_t <= 0.0) {
+        const float ev_y = view.y + 94.0f;
+        const float ew = ui::width(w.last_event.c_str(), 10.0f, 1.2f, ui::Weight::SemiBold) + 28.0f;
+        const Rectangle eb{cx - ew * 0.5f, ev_y, ew, 22.0f};
+        ui::glass(eb, 0.72f, 4.0f);
+        ui::outline(eb, theme::with_alpha(theme::AMBER, 175), 4.0f);
+        ui::text_center(cx, eb.y + 5.0f, w.last_event.c_str(), 10.0f,
+                        theme::AMBER, 1.2f, ui::Weight::SemiBold);
     }
 }
 

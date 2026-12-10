@@ -32,6 +32,8 @@ struct Config {
     bool forest = true;
     bool clouds = true;
     int texture_bits = 32;       // profundidad de color de la textura
+    int world_preset = 0;        // 0 cordillera, 1 himalaya, 2 canon rojo, 3 archipielago
+    unsigned int world_seed = 1337u;
 
     // --- Vuelo ------------------------------------------------------------
     int units = 0;               // 0 metrico, 1 aeronautico, 2 imperial
@@ -40,6 +42,7 @@ struct Config {
     double g_tolerance = 1.0;
     bool arcade_mode = false;    // false = simulacion realista, true = arcade
     int aircraft = 0;            // 0 = Su-57 Felon, 1 = F-22 Raptor
+    int ai_difficulty = 1;       // 0 = cadete, 1 = piloto, 2 = veterano, 3 = as
 
     // --- Interfaz ----------------------------------------------------------
     bool hud_panel = false;      // panel lateral visible al entrar en vuelo

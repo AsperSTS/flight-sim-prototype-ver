@@ -73,6 +73,8 @@ public:
     // tiempo. Es una tarea de carga: si no se llama, el primer fotograma de
     // vuelo los va generando poco a poco.
     void prepare(const Vec3& ac_pos, const TimeOfDay& tod);
+    // Descarta el quadtree actual tras regenerar el mundo con otra semilla.
+    void reset() { quad_.reset(); last_distance_ = -1.0; }
 
     // Terreno y props opacos. Llamar dentro de BeginMode3D.
     void draw(const Vec3& ac_pos, const TimeOfDay& tod, const Camera3D* cam = nullptr);

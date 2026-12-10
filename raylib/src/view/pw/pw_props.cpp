@@ -830,16 +830,20 @@ bool scatterPropsChunk(MeshBuilder& b, const World& world, const NodeGrid& grid,
         xf.pos = {px, y, pz};
         xf.yaw = hash01(ci, cj, rule.salt + 4u) * 2.0f * PI;
         const float sRand = hash01(ci, cj, rule.salt + 5u);
-        xf.scale = 0.68f + 0.62f * sRand;
-        if (rule.type == PropType::Grass) {
+        // Arboles monumentales (20-30 m en bosques y selvas) para dar escala
+        // real y sensacion de velocidad en vuelo rasante.
+        xf.scale = 1.10f + 0.85f * sRand;
+        if (rule.type == PropType::Grass || rule.type == PropType::LilyPad) {
             xf.scale = 0.7f + 0.5f * sRand;
         } else if (rule.type == PropType::Bush) {
-            xf.scale = 0.5f + 0.4f * sRand;
+            xf.scale = 0.55f + 0.45f * sRand;
             if (surf.jungle > 0.5f) xf.scale *= 1.8f;   // selva: más grandes
         } else if (rule.type == PropType::Baobab) {
-            xf.scale = 0.85f + 0.40f * sRand;           // siempre monumentales
+            xf.scale = 1.25f + 0.55f * sRand;           // siempre monumentales
         } else if (rule.type == PropType::Palm) {
-            xf.scale = 0.78f + 0.48f * sRand;
+            xf.scale = 1.05f + 0.60f * sRand;
+        } else if (rule.type == PropType::Rock || rule.type == PropType::Cactus) {
+            xf.scale = 0.85f + 0.55f * sRand;
         }
 
         b.setTransform(xf);

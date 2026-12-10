@@ -42,6 +42,9 @@ class Simulator {
 public:
     Environment env;
     FlightDynamics dyn;
+    // Reflejo del otro piloto humano para la IA del anfitrion (bots, SAM).
+    // Solo lo rellena la red; la fisica propia nunca lo integra.
+    FlightDynamics peer_dyn_;
     FlyByWire fbw;
     ThrustVectoring tvc;
     Controls controls;
@@ -100,12 +103,20 @@ public:
     // aviones; `net_tick` manda el estado propio y coloca al rival.
     NetSession net;
     bool net_mode = false;
+    NetMode net_kind() const { return net.mode(); }
+    // Marcador del duelo / por equipos (el cooperativo usa el de `weapons`).
+    int net_kills = 0;
+    int net_deaths = 0;
     void start_net();
+    // Sale de la red y deja el simulador listo para volar en solitario.
+    void net_leave();
     void net_tick(double dt);
 
     // Rellena la lista de contactos (portaaviones, torres, blancos, pistas).
     // Se llama desde la carga, cuando el relieve ya existe.
     void prepare_contacts();
+    // Regenera el mundo con nueva semilla o preajuste (y sincroniza red).
+    void rebuild_world(std::uint32_t seed, int preset);
 
     // Compila shaders y crea texturas de efectos antes del primer vuelo. Sin
     // esto, el primer disparo o el primer fotograma con post compilan en
@@ -154,6 +165,15 @@ private:
     bool net_was_connected_ = false;
     double net_fire_acc_ = 0.0;
     double net_respawn_t_ = 0.0;
+    int net_next_bot_ = 100;
+    double net_bots_t_[2] = {0.0, 0.0};
+    bool net_dead_ = false;
+    double net_bot_fire_acc_ = 0.0;
+    bool net_bots_seen_ = false;
+    std::vector<Vec3> net_bot_prev_;
+    void net_host_bots(double dt);
+    void net_client_bots(double dt);
+    void net_sync_peer_dyn();
     void net_ensure_remote();
     void net_strip_ai();
     void net_place_squad();

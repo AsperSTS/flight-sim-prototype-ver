@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 
 #include "core/atmosphere.hpp"
 #include "core/dynamics.hpp"
@@ -324,9 +325,51 @@ void WeaponSystem::fire_gun_ai(Bandit& b, const Vec3& aim, double spread, int ow
     fx.muzzle_flash(bl.pos, fwd);
 }
 
+const char* WeaponSystem::ai_difficulty_name(int d) {
+    static const char* const NAMES[4] = {"CADETE", "PILOTO", "VETERANO", "AS"};
+    return NAMES[std::max(0, std::min(3, d))];
+}
+
+void WeaponSystem::set_ai_difficulty(int d) {
+    const int nd = std::max(0, std::min(3, d));
+    if (nd == ai_difficulty) return;
+    const double bias[4] = {-0.22, 0.0, 0.16, 0.28};
+    const double delta = bias[nd] - bias[ai_difficulty];
+    ai_difficulty = nd;
+    for (Bandit& b : bandits) {
+        if (!b.alive || b.remote || b.ally) continue;
+        b.skill = clampd(b.skill + delta, 0.20, 0.98);
+    }
+}
+
+void WeaponSystem::push_feed(FeedEntry::Kind kind, const std::string& text) {
+    if (text.empty()) return;
+    // Evitar duplicar el mismo aviso si ya aparece entre las ultimas 3 lineas.
+    for (const FeedEntry& fe : feed)
+        if (fe.text == text && fe.age < 6.0) return;
+    feed.push_back(FeedEntry{kind, text, 0.0});
+    if (feed.size() > 5) feed.erase(feed.begin());
+    if (kind == FeedEntry::RADIO || kind == FeedEntry::WARN) radio_beep_event = true;
+}
+
+void WeaponSystem::register_kill_feedback(const std::string& target_label, int pts) {
+    hit_marker_t = 1.0;
+    hit_marker_kill = true;
+    kill_streak = (kill_streak_t > 0.0) ? (kill_streak + 1) : 1;
+    kill_streak_t = 16.0;
+    std::string prefix = "OBJETIVO DERRIBADO · ";
+    if (kill_streak == 2) prefix = "DOBLE BAJA · ";
+    else if (kill_streak == 3) prefix = "TRIPLE BAJA · ";
+    else if (kill_streak >= 4) prefix = "RACHA x" + std::to_string(kill_streak) + " · ";
+    kill_banner = prefix + target_label + "  +" + std::to_string(pts);
+    kill_banner_t = 2.6;
+}
+
 void WeaponSystem::hurt_player(double amount, const char* cause, const Vec3& from,
                                const FlightDynamics& player) {
     pending_damage += amount;
+    player_hit_heavy = std::max(player_hit_heavy, amount);
+    player_hit_from = from;
     damage_cause = cause;
     hit_flash = 1.0;
     ++hits_taken;
@@ -339,6 +382,64 @@ void WeaponSystem::hurt_player(double amount, const char* cause, const Vec3& fro
 void WeaponSystem::apply_remote_hit(double amount, const Vec3& from,
                                     const FlightDynamics& p) {
     hurt_player(amount, "Fuego del rival", from, p);
+}
+
+void SamMissile::step_visual(double dt) {
+    t += dt;
+    pos += vel * dt;
+    if (trail.size() < 180 && (trail.empty() || glm::length(pos - trail.back().pos) > 12.0))
+        trail.push_back(Missile::TrailPt{pos, t});
+    if (t > LIFE) alive = false;
+}
+
+bool WeaponSystem::damage_bot(int net_id, double amount, bool by_peer) {
+    for (Bandit& b : bandits) {
+        if (!b.alive || b.net_id != net_id || b.remote || b.ally) continue;
+        b.hp -= amount;
+        if (b.hp > 0.0) return false;
+        kill_bandit(b, true);
+        ++kills_air;
+        score += 500;
+        add_blast(b.pos, 3.0, 1.2);
+        note(std::string(by_peer ? "+500 EQUIPO: " : "+500 ") + b.label + " DERRIBADO");
+        return true;
+    }
+    return false;
+}
+
+void WeaponSystem::kill_sam(int idx, bool by_peer) {
+    if (idx < 0 || idx >= static_cast<int>(sams.size())) return;
+    SamBattery& sb = sams[static_cast<std::size_t>(idx)];
+    if (!sb.alive) return;
+    sb.alive = false;
+    ++sams_destroyed;
+    score += 300;
+    add_blast(sb.pos, 3.2, 1.6);
+    note(std::string(by_peer ? "+300 EQUIPO: " : "+300 ") + sb.label + " DESTRUIDO");
+}
+
+int WeaponSystem::living_hostiles(int team) const {
+    int n = 0;
+    for (const Bandit& b : bandits)
+        if (b.alive && !b.ally && !b.remote && b.team == team) ++n;
+    return n;
+}
+
+void WeaponSystem::spawn_squad(int wave_num, const Vec3& center_ned, int team,
+                               bool friendly) {
+    // `spawn_wave` borra los cazas previos; se guardan y se devuelven junto
+    // a los nuevos para poder tener un escuadron por bando a la vez.
+    std::vector<Bandit> old = bandits;
+    spawn_wave(wave_num, center_ned);
+    std::vector<Bandit> fresh;
+    for (const Bandit& b : bandits)
+        if (!b.ally) fresh.push_back(b);
+    bandits = old;
+    for (Bandit& b : fresh) {
+        b.team = team;
+        b.friendly = friendly;
+        bandits.push_back(b);
+    }
 }
 
 void WeaponSystem::kill_bandit(Bandit& b, bool by_player) {
@@ -360,47 +461,58 @@ void WeaponSystem::spawn_wave(int wave_num, const Vec3& center_ned) {
                                  [](const Bandit& b) { return !b.ally; }),
                   bandits.end());
     wave = wave_num;
-    const int count = std::min(6, 2 + (wave_num + 1) / 2);
+    const int diff = std::max(0, std::min(3, ai_difficulty));
+    // Escala de dificultad: Cadete (0), Piloto (1), Veterano (2), As (3).
+    const double skill_bias[4] = {-0.22, 0.0, 0.16, 0.28};
+    const double g_scale[4]    = {0.78, 1.00, 1.10, 1.18};
+    const double msl_cd_mul[4] = {1.65, 1.00, 0.72, 0.55};
+    const int flare_base[4]    = {6, 12, 18, 24};
+
+    const int count = std::min(6, 2 + (wave_num + 1) / 2 + (diff == 3 ? 1 : 0));
     for (int i = 0; i < count; ++i) {
         Bandit b;
         const double ang = static_cast<double>(i) * (2.0 * M_PI / count) + wave_num * 0.7;
-        b.orbit_cx = std::max(center_ned.x + 15000.0, 9500.0) + (i % 2) * 3800.0;
-        b.orbit_cy = center_ned.y + (static_cast<double>(i) - 0.5 * (count - 1)) * 3200.0;
-        b.orbit_alt = 2400.0 + (i % 3) * 950.0;
-        b.orbit_r = 2400.0 + (i % 2) * 900.0;
+        // Distancia de encuentro mas dinamica (~7.8 a 10.6 km) para evitar
+        // largos tramos en cielo vacio antes de entrar en combate.
+        b.orbit_cx = center_ned.x + 7800.0 + (i % 2) * 2600.0;
+        b.orbit_cy = center_ned.y + (static_cast<double>(i) - 0.5 * (count - 1)) * 2800.0;
+        b.orbit_alt = 2100.0 + (i % 3) * 850.0;
+        b.orbit_r = 2100.0 + (i % 2) * 800.0;
         // Variedad de arquetipos enemigos: As de dogfight, Interceptor veloz,
         // Caza polivalente y Cazabombardero pesado.
         const int arch = (i + wave_num) % 4;
         if (arch == 0) {
             // As de Dogfight (Su-35 / F-16 agil)
-            b.cruise = 240.0 + wave_num * 5.0;
-            b.skill = clampd(0.55 + 0.08 * wave_num, 0.5, 0.96);
-            b.g_limit = 9.4;
-            b.missiles = 2;
+            b.cruise = 245.0 + wave_num * 5.0;
+            b.skill = clampd(0.56 + 0.07 * wave_num + skill_bias[diff], 0.20, 0.98);
+            b.g_limit = std::min(10.5, 9.4 * g_scale[diff]);
+            b.missiles = (diff == 0) ? 1 : 2 + (diff >= 3 ? 1 : 0);
             b.label = "AS-SU35-" + std::to_string(i + 1);
         } else if (arch == 1) {
             // Interceptor supersonico BVR (MiG-31)
             b.cruise = 295.0 + wave_num * 6.0;
-            b.skill = clampd(0.45 + 0.07 * wave_num, 0.4, 0.92);
-            b.g_limit = 6.8;
-            b.missiles = 3 + (wave_num >= 3 ? 1 : 0);
+            b.skill = clampd(0.46 + 0.06 * wave_num + skill_bias[diff], 0.20, 0.95);
+            b.g_limit = std::min(9.0, 6.8 * g_scale[diff]);
+            b.missiles = (diff == 0) ? 2 : 3 + (wave_num >= 2 ? 1 : 0);
             b.label = "MIG31-" + std::to_string(i + 1);
         } else if (arch == 2) {
             // Caza furtivo polivalente (J-20)
-            b.cruise = 255.0 + wave_num * 5.0;
-            b.skill = clampd(0.50 + 0.07 * wave_num, 0.45, 0.94);
-            b.g_limit = 8.6;
-            b.missiles = 2 + (wave_num >= 2 ? 1 : 0);
+            b.cruise = 260.0 + wave_num * 5.0;
+            b.skill = clampd(0.52 + 0.07 * wave_num + skill_bias[diff], 0.20, 0.97);
+            b.g_limit = std::min(10.2, 8.6 * g_scale[diff]);
+            b.missiles = (diff == 0) ? 1 : 2 + (wave_num >= 2 || diff >= 2 ? 1 : 0);
             b.label = "J20-" + std::to_string(i + 1);
         } else {
             // Cazabombardero pesado (Su-34)
-            b.cruise = 205.0 + wave_num * 4.0;
-            b.skill = clampd(0.38 + 0.06 * wave_num, 0.35, 0.85);
-            b.g_limit = 7.2;
+            b.cruise = 210.0 + wave_num * 4.0;
+            b.skill = clampd(0.40 + 0.06 * wave_num + skill_bias[diff], 0.18, 0.88);
+            b.g_limit = std::min(8.5, 7.2 * g_scale[diff]);
             b.hp = 135.0;
-            b.missiles = 2;
+            b.missiles = (diff == 0) ? 1 : 2;
             b.label = "SU34-" + std::to_string(i + 1);
         }
+        b.flares = flare_base[diff];
+        b.evade_side = (i % 2 == 0) ? 1.0 : -1.0;
         b.speed = b.cruise;
         b.phase = ang;
         b.pos = Vec3{b.orbit_cx + b.orbit_r * std::cos(ang),
@@ -408,9 +520,12 @@ void WeaponSystem::spawn_wave(int wave_num, const Vec3& center_ned) {
                      -b.orbit_alt};
         b.vel = Vec3{-b.speed * std::sin(ang), b.speed * std::cos(ang), 0.0};
         b.heading = std::atan2(b.vel.y, b.vel.x);
-        b.msl_cd = 9.0 + 5.5 * i;
+        b.msl_cd = (8.0 + 4.5 * i) * msl_cd_mul[diff];
         bandits.push_back(b);
     }
+    push_feed(FeedEntry::RADIO,
+              "CONTROL: " + std::to_string(count) + " BANDIDOS EN SECTOR ("
+              + ai_difficulty_name(diff) + ")");
 }
 
 void WeaponSystem::spawn_ground(int count, GroundTarget::Kind kind,
@@ -436,10 +551,10 @@ void WeaponSystem::spawn_ground(int count, GroundTarget::Kind kind,
             }
         }
     } else if (kind == GroundTarget::TRUCK) {
-        // Un convoy es una fila de camiones sobre tierra firme.
-        for (int tries = 0; tries < 120; ++tries) {
-            const double n0 = 6500.0 + 9000.0 * rnd();
-            const double e0 = (rnd() - 0.5) * 8000.0;
+        // Un convoy es una fila de camiones sobre tierra firme en valles interiores.
+        for (int tries = 0; tries < 140; ++tries) {
+            const double n0 = 14000.0 + 18000.0 * rnd();
+            const double e0 = (rnd() - 0.5) * 22000.0;
             bool ok = true;
             for (int i = 0; i < count; ++i)
                 if (terrain.is_sea(n0, e0 + i * 45.0)) { ok = false; break; }
@@ -456,6 +571,28 @@ void WeaponSystem::spawn_ground(int count, GroundTarget::Kind kind,
                 ground.push_back(g);
             }
             return;
+        }
+    } else if (kind == GroundTarget::RADAR) {
+        // Complejo de bunker/radar en un valle o canon interior (mision Top Gun).
+        double best_n = around.x, best_e = around.y;
+        double best_h = 1e9;
+        for (int tries = 0; tries < 120; ++tries) {
+            const double n0 = around.x + (rnd() - 0.5) * 6000.0;
+            const double e0 = around.y + (rnd() - 0.5) * 6000.0;
+            if (terrain.is_sea(n0, e0)) continue;
+            const double h = terrain.deck_height(n0, e0);
+            if (h > 40.0 && h < best_h) { best_h = h; best_n = n0; best_e = e0; }
+        }
+        for (int i = 0; i < count; ++i) {
+            const double ang = static_cast<double>(i) * (2.0 * M_PI / std::max(count, 1));
+            const double n = best_n + std::cos(ang) * 160.0;
+            const double e = best_e + std::sin(ang) * 160.0;
+            GroundTarget g;
+            g.kind = GroundTarget::RADAR;
+            g.pos = Vec3{n, e, -terrain.deck_height(n, e)};
+            g.hp = g.hp_max = 110.0;
+            g.label = "BUNKER-" + std::to_string(i + 1);
+            ground.push_back(g);
         }
     }
 }
@@ -476,42 +613,95 @@ void WeaponSystem::start_mission(int number, const Vec3& player_pos,
     m.sams_start = sams_destroyed;
     m.ground_start = ground_destroyed;
     m.brief_t = 9.0;
-    const int cycle = (number - 1) % 4;
-    const int tier = (number - 1) / 4;
+    const int cycle = (number - 1) % 6;
+    const int tier = (number - 1) / 6;
     m.kind = static_cast<MissionKind>(cycle);
     for (SamBattery& sb : sams) { sb.alive = true; sb.lock_t = 0.0; sb.cooldown = 6.0; }
 
+    // Cada mision ocurre en un sector distinto del teatro (40-60 km) para no
+    // repetir el combate siempre sobre la misma bahia.
+    const double sector_e[6] = {0.0, -14000.0, 15000.0, -9000.0, 12000.0, -16000.0};
+    const double sector_n[6] = {14000.0, 26000.0, 22000.0, 30000.0, 10000.0, 24000.0};
+    Vec3 zone{sector_n[cycle], sector_e[cycle], -2400.0};
+
     wave = number;
-    // Combate aereo: la cantidad depende del tipo de mision.
-    spawn_wave(number, player_pos);
+    spawn_wave(number, zone);
     const int n_air = static_cast<int>(bandits.size());
     switch (m.kind) {
     case MissionKind::INTERCEPT:
-        m.name = "INTERCEPCION";
+        m.name = "PATRULLA CORDILLERA";
         m.goal = n_air;
-        m.brief = "Cazas hostiles sobre el continente. Derribalos a todos.";
+        m.has_objective = true;
+        m.objective_pos = Vec3{zone.x + 6000.0, zone.y, -3500.0};
+        m.objective_name = "SECTOR CORDILLERA";
+        m.brief = "Cazas hostiles cruzando la cordillera. Interceptalos y despeja el cielo.";
         break;
+    case MissionKind::CANYON_RUN: {
+        m.name = "CORREDOR DEL CANON";
+        spawn_ground(3 + std::min(tier, 2), GroundTarget::RADAR, terrain, zone);
+        m.goal = static_cast<int>(ground.size());
+        if (!ground.empty()) {
+            m.has_objective = true;
+            m.objective_pos = ground[0].pos;
+            m.objective_name = "COMPLEJO CANON";
+        }
+        while (bandits.size() > 3) bandits.pop_back();
+        m.brief = "Vuela bajo entre los valles, destruye los bunkers del canon y evade los SAM.";
+        break;
+    }
     case MissionKind::SEAD:
         m.name = "SUPRESION DE DEFENSAS";
-        m.goal = 3 + std::min(tier, 2);
-        // El resto de cazas se reduce: el peligro aqui es el SAM.
+        m.goal = 3 + std::min(tier, 3);
         while (bandits.size() > 2) bandits.pop_back();
-        m.brief = "Destruye las baterias SAM. Vigila el RWR y usa bengalas.";
+        if (!sams.empty()) {
+            m.has_objective = true;
+            m.objective_pos = sams[std::min<std::size_t>(2, sams.size() - 1)].pos;
+            m.objective_name = "RED SAM INTERIOR";
+        }
+        m.brief = "Caza las baterias SAM repartidas por los valles y pasos de montana.";
         break;
+    case MissionKind::AIRFIELD_CAPTURE: {
+        m.name = "CAPTURA DE BASE AEREA";
+        const auto sites = terrain.strip_sites(6);
+        Vec3 base_pos{24000.0, 8000.0, -200.0};
+        if (!sites.empty()) {
+            const auto& st = sites[static_cast<std::size_t>(number) % sites.size()];
+            base_pos = Vec3{st.north, st.east, -st.elevation};
+        }
+        // Reubicar patrulla defensiva alrededor de la base a capturar
+        spawn_wave(number, base_pos - Vec3{7800.0, 0.0, 0.0});
+        while (bandits.size() > 3) bandits.pop_back();
+        m.goal = static_cast<int>(bandits.size());
+        m.has_objective = true;
+        m.objective_pos = base_pos;
+        m.objective_name = "BASE A CAPTURAR";
+        m.brief = "Despeja los defensores de la base interior y ATERRIZA en su pista para capturarla.";
+        break;
+    }
     case MissionKind::ANTI_SHIP:
         m.name = "ATAQUE NAVAL";
         m.goal = 3 + tier;
         spawn_ground(m.goal, GroundTarget::SHIP, terrain, player_pos);
         m.goal = static_cast<int>(ground.size());
+        if (!ground.empty()) {
+            m.has_objective = true;
+            m.objective_pos = ground[0].pos;
+            m.objective_name = "FLOTILLA HOSTIL";
+        }
         while (bandits.size() > 2) bandits.pop_back();
-        m.brief = "Hunde la flotilla al sur de la costa. Misiles contra buques.";
+        m.brief = "Hunde la flotilla enemiga cerca de las islas exteriores.";
         break;
     case MissionKind::CONVOY:
-        m.name = "CONVOY";
+        m.name = "CONVOY DEL VALLE";
         m.goal = 5 + tier;
-        spawn_ground(m.goal, GroundTarget::TRUCK, terrain, player_pos);
+        spawn_ground(m.goal, GroundTarget::TRUCK, terrain, zone);
         m.goal = static_cast<int>(ground.size());
-        m.brief = "Destruye el convoy en tierra antes de que alcance el puerto.";
+        if (!ground.empty()) {
+            m.has_objective = true;
+            m.objective_pos = ground[0].pos;
+            m.objective_name = "CONVOY BLINDADO";
+        }
+        m.brief = "Intercepta y destruye la columna blindada cruzando el interior.";
         break;
     }
     if (m.goal <= 0) m.goal = 1;     // nunca una mision ya cumplida
@@ -551,21 +741,26 @@ void WeaponSystem::init_sams(const Terrain& terrain) {
     score = 0;
     wave = 1;
     wave_respawn_t = 0.0;
-    const struct { double n, e; const char* name; } sites[5] = {
-        {12200.0,  -1800.0, "SAM-1 COSTA"},
-        {16400.0,   2800.0, "SAM-2 VALLE"},
-        {21200.0,  -3600.0, "SAM-3 MESETA"},
-        {26800.0,   1900.0, "SAM-4 NORTE"},
-        {14200.0,   5400.0, "SAM-5 BAHIA"},
+    // Defensas SAM repartidas por todo el teatro de 40-60 km (costa, canones,
+    // valles, pasos de montana y mesetas) en vez de apiñarse en la orilla.
+    const struct { double n, e; const char* name; } sites[8] = {
+        {13500.0,  -4200.0, "SAM-1 COSTA OESTE"},
+        {19500.0,  11200.0, "SAM-2 VALLE ESTE"},
+        {26500.0, -14800.0, "SAM-3 CANON ROJO"},
+        {32000.0,   3400.0, "SAM-4 PASO ALPINO"},
+        {38500.0, -10500.0, "SAM-5 CORDILLERA"},
+        {44000.0,  14000.0, "SAM-6 MESETA NORTE"},
+        {24000.0,  18500.0, "SAM-7 BASE ESTE"},
+        {16500.0, -16500.0, "SAM-8 BAHIA OESTE"},
     };
     for (const auto& s : sites) {
         double n = s.n, e = s.e;
-        for (int k = 0; k < 14 && terrain.is_sea(n, e); ++k) n += 650.0;
+        for (int k = 0; k < 18 && terrain.is_sea(n, e); ++k) n += 750.0;
         const double h = std::max(terrain.deck_height(n, e), SEA_LEVEL);
         SamBattery b;
         b.pos = Vec3{n, e, -h};
         b.label = s.name;
-        b.cooldown = 4.0 + static_cast<double>(sams.size()) * 1.3;
+        b.cooldown = 5.0 + static_cast<double>(sams.size()) * 1.4;
         sams.push_back(b);
     }
     start_mission(1, Vec3{0.0, 0.0, -2600.0}, terrain);
@@ -574,7 +769,18 @@ void WeaponSystem::init_sams(const Terrain& terrain) {
 void WeaponSystem::reset_combat(const Terrain& terrain) {
     hull = 100.0;
     pending_damage = 0.0;
+    player_hit_heavy = 0.0;
     hit_flash = 0.0;
+    hit_marker_t = 0.0;
+    hit_marker_kill = false;
+    kill_banner.clear();
+    kill_banner_t = 0.0;
+    kill_streak = 0;
+    kill_streak_t = 0.0;
+    feed.clear();
+    radio_cd_ = 3.5;
+    hull_warn50_ = false;
+    hull_warn25_ = false;
     hits_taken = shots_fired = shots_hit = flares_used = 0;
     damage_cause.clear();
     score = 0;
@@ -657,7 +863,7 @@ void WeaponSystem::track(const FlightDynamics& dyn,
     // engancha: seria un fuego amigo por un descuido de la mira.
     for (int i = 0; i < static_cast<int>(bandits.size()); ++i) {
         const Bandit& b = bandits[static_cast<std::size_t>(i)];
-        if (!b.alive || b.ally) continue;
+        if (!b.alive || b.ally || b.friendly) continue;
         const Vec3 rel = b.pos - dyn.pos;
         const double d = glm::length(rel);
         if (d < nearest_hostile_dist) {
@@ -784,15 +990,20 @@ void WeaponSystem::think_bandit(int idx, double dt, const Terrain& terrain,
         if (d < threat) { threat = d; tlos = (m.pos - b.pos) / std::max(d, 1.0); }
     }
     b.threat_dist = threat;
-    const double react = 3200.0 + 3800.0 * b.skill;   // distancia a la que lo ve venir
+    const int diff = std::max(0, std::min(3, ai_difficulty));
+    const double react = (2400.0 + 4400.0 * b.skill) * (0.82 + 0.14 * diff);   // distancia a la que ve el misil
 
     auto enter = [&](BanditState s) {
+        if (b.state == s) return;
         b.state = s;
         b.t_state = 0.0;
     };
 
     const bool tail_danger = pl.crashed ? false
-        : (deviation < 0.14 && range < 1500.0 && aspect > 1.2);
+        : (deviation < (0.14 + 0.06 * b.skill) && range < 1700.0 && aspect > 1.25);
+    const bool close_tail = pl.crashed ? false
+        : (range < 950.0 && aspect > 1.65 && deviation < 0.45);
+    const double pl_spd = glm::length(pv);
 
     if (pl.crashed) {
         if (b.state != BanditState::PATROL) enter(BanditState::PATROL);
@@ -802,30 +1013,52 @@ void WeaponSystem::think_bandit(int idx, double dt, const Terrain& terrain,
             b.flare_pulses = 0;
             b.evade_side = (rnd() < 0.5) ? 1.0 : -1.0;
             if (threat > 1800.0) b.evade_kind = EvadeKind::NOTCH;
-            else if (-b.pos.z > 1800.0 && b.skill > 0.5) b.evade_kind = EvadeKind::SPLIT_S;
+            else if (-b.pos.z > 1600.0 && b.skill > 0.48) b.evade_kind = EvadeKind::SPLIT_S;
             else b.evade_kind = EvadeKind::JINK;
         }
         b.clear_t = 0.0;
-    } else if (tail_danger && b.state != BanditState::EVADE && b.state != BanditState::EXTEND) {
+    } else if (close_tail && b.skill > 0.46 && b.state != BanditState::SCISSORS
+               && b.state != BanditState::EVADE) {
+        // Tijeras defensivas: obliga al perseguidor a pasarse de largo en vez
+        // de regalarle la cola en linea recta.
+        enter(BanditState::SCISSORS);
+        b.evade_side = (rnd() < 0.5) ? 1.0 : -1.0;
+        b.clear_t = 0.0;
+    } else if (tail_danger && b.state != BanditState::EVADE && b.state != BanditState::SCISSORS
+               && b.state != BanditState::EXTEND) {
         enter(BanditState::EVADE);
-        b.evade_kind = EvadeKind::JINK;
+        b.evade_kind = (-b.pos.z > 1500.0 && b.skill > 0.62) ? EvadeKind::SPLIT_S : EvadeKind::JINK;
         b.evade_side = (rnd() < 0.5) ? 1.0 : -1.0;
         b.clear_t = 0.0;
     } else if (b.state == BanditState::EVADE) {
         b.clear_t += dt;
-        if (b.clear_t > 1.8 && b.t_state > 3.0) enter(BanditState::EXTEND);
+        if (b.clear_t > (2.0 - 0.5 * b.skill) && b.t_state > 2.4) enter(BanditState::EXTEND);
+    } else if (b.state == BanditState::SCISSORS) {
+        // Sale de tijeras cuando el perseguidor ya quedo delante o lejos.
+        if (aspect < 1.0 || range > 1400.0 || b.t_state > 5.5) enter(BanditState::ATTACK);
     }
 
-    const double detect = 9000.0 + 16000.0 * b.skill;
+    const double detect = 10500.0 + 16500.0 * b.skill;
     if (!pl.crashed) {
         if (b.state == BanditState::PATROL && range < detect) enter(BanditState::INTERCEPT);
-        else if (b.state == BanditState::INTERCEPT && range < 6500.0) enter(BanditState::ATTACK);
+        else if (b.state == BanditState::INTERCEPT && range < 5800.0) enter(BanditState::ATTACK);
         else if (b.state == BanditState::ATTACK) {
-            if (range > 9500.0) enter(BanditState::INTERCEPT);
+            if (range > 9000.0) enter(BanditState::INTERCEPT);
+            // High Yo-Yo: demasiado rapido cerrando sobre el blanco; sube para
+            // convertir velocidad en altura y caer de nuevo a las 6.
+            else if (b.skill > 0.45 && range < 1150.0 && b.speed > pl_spd + 42.0
+                     && aspect < 0.75 && -b.pos.z > 700.0)
+                enter(BanditState::HIGH_YOYO);
             // Paso de largo: ya esta detras mio y muy cerca.
-            else if (range < 300.0 || (aspect > 2.0 && range < 1800.0)) enter(BanditState::EXTEND);
+            else if (range < 260.0 || (aspect > 2.1 && range < 1500.0)) enter(BanditState::EXTEND);
+        } else if (b.state == BanditState::HIGH_YOYO) {
+            if (b.t_state > 2.8 || b.speed < pl_spd + 10.0 || range > 2200.0)
+                enter(BanditState::ATTACK);
         } else if (b.state == BanditState::EXTEND) {
-            if (b.t_state > 7.0 || range > 7000.0) enter(BanditState::INTERCEPT);
+            // Re-entrada mas agresiva en dificultades altas para mantener presion.
+            const double ext_max = 5.2 - 1.6 * b.skill;
+            if (b.t_state > ext_max || (range > 3400.0 && b.speed > b.cruise * 0.95))
+                enter(BanditState::INTERCEPT);
         }
     }
 
@@ -840,12 +1073,51 @@ void WeaponSystem::think_bandit(int idx, double dt, const Terrain& terrain,
         want_speed = b.cruise;
         break;
     }
-    case BanditState::INTERCEPT:
-    case BanditState::ATTACK: {
-        const double t_go = clampd(range / std::max(b.speed + 120.0, 200.0), 0.0, 9.0);
-        const Vec3 aim = pl.pos + pv * (t_go * (0.5 + 0.5 * b.skill));
+    case BanditState::INTERCEPT: {
+        const double t_go = clampd(range / std::max(b.speed + 120.0, 200.0), 0.0, 8.5);
+        Vec3 aim = pl.pos + pv * (t_go * (0.5 + 0.5 * b.skill));
+        // En Veterano/As, flanqueo (bracketing) en aproximacion para no entrar
+        // todos en fila india frente al morro del jugador.
+        if (b.skill > 0.62 && range > 4200.0) {
+            Vec3 h = los;
+            h.z = 0.0;
+            h = norm_or(h, Vec3{1.0, 0.0, 0.0});
+            const Vec3 side = glm::cross(h, UP_NED) * b.evade_side;
+            aim += side * clampd(range * 0.24, 600.0, 2400.0);
+            aim.z -= 450.0 * b.skill;   // busca ventaja de altura
+        }
         want = aim - b.pos;
-        want_speed = (b.state == BanditState::ATTACK) ? 310.0 : 340.0;
+        want_speed = 335.0 + 25.0 * b.skill;
+        break;
+    }
+    case BanditState::ATTACK: {
+        const double t_go = clampd(range / std::max(b.speed + 120.0, 200.0), 0.0, 6.0);
+        // Adelanto proporcional a la habilidad; a corta distancia regula gas
+        // para no pasarse del blanco.
+        const Vec3 aim = pl.pos + pv * (t_go * (0.45 + 0.55 * b.skill));
+        want = aim - b.pos;
+        if (range < 850.0 && aspect < 0.45 && b.speed > pl_spd + 25.0)
+            want_speed = std::max(185.0, pl_spd - 15.0);
+        else
+            want_speed = 305.0 + 30.0 * b.skill;
+        break;
+    }
+    case BanditState::HIGH_YOYO: {
+        // Trepa fuerte girando hacia el interior del viraje del blanco.
+        Vec3 to_p = norm_or(rel, fwd);
+        want = to_p * 0.55 + Vec3{0.0, 0.0, -0.85};
+        want_speed = 290.0;
+        break;
+    }
+    case BanditState::SCISSORS: {
+        // Inversiones alternas de alabeo y viraje cerrado para forzar el overshoot.
+        Vec3 h = los;
+        h.z = 0.0;
+        h = norm_or(h, Vec3{1.0, 0.0, 0.0});
+        const double osc = std::sin(b.t_state * (2.3 + 0.7 * b.skill));
+        const Vec3 perp = glm::cross(h, UP_NED) * (b.evade_side * (osc >= 0.0 ? 1.0 : -1.0));
+        want = perp * 0.92 + (-h) * 0.25 + Vec3{0.0, 0.0, 0.30 * std::cos(b.t_state * 2.1)};
+        want_speed = 235.0;
         break;
     }
     case BanditState::EVADE: {
@@ -916,8 +1188,10 @@ void WeaponSystem::think_bandit(int idx, double dt, const Terrain& terrain,
     b.fly(dt, want, want_speed);
 
     // --- Armas ------------------------------------------------------------
-    if (pl.crashed || b.state == BanditState::EVADE || b.state == BanditState::EXTEND) {
+    if (pl.crashed || b.state == BanditState::EVADE || b.state == BanditState::EXTEND
+        || b.state == BanditState::SCISSORS) {
         b.burst_t = 0.0;
+        b.firing_now = false;
         return;
     }
     // Canon: solo si la mira esta sobre el blanco con adelanto.
@@ -925,36 +1199,44 @@ void WeaponSystem::think_bandit(int idx, double dt, const Terrain& terrain,
     const Vec3 gun_aim = (pl.pos + (pv - b.vel) * t_bullet) - b.pos;
     const Vec3 gun_dir = norm_or(gun_aim, fwd);
     const double gun_err = std::acos(clampd(glm::dot(fwd, gun_dir), -1.0, 1.0));
-    if (b.state == BanditState::ATTACK && range < 1250.0 && gun_err < 0.075) {
-        if (b.burst_t <= 0.0 && b.burst_pause <= 0.0) b.burst_t = 0.7 + 0.8 * rnd();
+    const double gun_range = 1050.0 + 350.0 * b.skill;
+    if ((b.state == BanditState::ATTACK || b.state == BanditState::HIGH_YOYO)
+        && range < gun_range && gun_err < (0.065 + 0.025 * b.skill)) {
+        if (b.burst_t <= 0.0 && b.burst_pause <= 0.0) b.burst_t = 0.55 + 0.85 * b.skill * rnd();
     }
     b.burst_pause -= dt;
+    b.firing_now = false;
     if (b.burst_t > 0.0) {
         b.burst_t -= dt;
-        if (b.burst_t <= 0.0) b.burst_pause = 2.2 + 2.0 * rnd();
+        if (b.burst_t <= 0.0) b.burst_pause = (2.8 - 1.2 * b.skill) + 1.6 * rnd();
         if (b.gun_cd <= 0.0 && gun_err < 0.12) {
             b.gun_cd = 60.0 / 1000.0;
-            fire_gun_ai(b, gun_dir, 0.006 + 0.012 * (1.0 - b.skill), 1);
+            const double spread = 0.004 + 0.018 * (1.0 - b.skill);
+            fire_gun_ai(b, gun_dir, spread, b.team == 1 ? 4 : 1);
+            b.firing_now = true;
         }
     }
     // Misil: dentro de su envolvente y con la nariz cerca del blanco.
-    const double rmax = 7000.0 + 4500.0 * b.skill;
+    const double rmax = 6500.0 + 5000.0 * b.skill;
+    const double cd_mul[4] = {1.55, 1.0, 0.72, 0.55};
     if ((b.state == BanditState::ATTACK || b.state == BanditState::INTERCEPT)
-        && b.missiles > 0 && b.msl_cd <= 0.0 && range > 1800.0 && range < rmax
-        && aspect < 0.55 && !pl.tel.on_ground) {
+        && b.missiles > 0 && b.msl_cd <= 0.0 && range > 1600.0 && range < rmax
+        && aspect < (0.48 + 0.16 * b.skill) && !pl.tel.on_ground) {
         std::size_t live = 0;
         for (const SamMissile& s : sam_missiles) if (s.from_air && s.alive) ++live;
-        if (live < 3) {
+        const std::size_t max_live = (diff >= 2) ? 4 : 3;
+        if (live < max_live) {
             SamMissile sm;
             sm.from_air = true;
+            sm.at_peer = (&pl == peer);
             sm.burn = 5.0;
             sm.pos = b.pos + fwd * 7.0 + Vec3{0.0, 0.0, 1.2};
             sm.vel = b.vel + fwd * 55.0;
             sm_launch_label_ = b.label;
             sam_missiles.push_back(sm);
             --b.missiles;
-            b.msl_cd = 24.0 + 12.0 * rnd();
-            note("MISIL ENEMIGO: " + b.label + " LANZO");
+            b.msl_cd = (20.0 + 10.0 * rnd()) * cd_mul[diff];
+            note("MISIL ENEMIGO: " + b.label + " LANZO — BENGALAS!", FeedEntry::WARN);
         }
     }
 }
@@ -1055,8 +1337,10 @@ void WeaponSystem::update_mission(double dt, const FlightDynamics* player) {
     if (mission.phase == MissionPhase::ACTIVE) {
         int done = 0;
         switch (mission.kind) {
-        case MissionKind::INTERCEPT: done = kills_air - mission.kills_start; break;
+        case MissionKind::INTERCEPT:
+        case MissionKind::AIRFIELD_CAPTURE: done = kills_air - mission.kills_start; break;
         case MissionKind::SEAD: done = sams_destroyed - mission.sams_start; break;
+        case MissionKind::CANYON_RUN:
         case MissionKind::ANTI_SHIP:
         case MissionKind::CONVOY: done = ground_destroyed - mission.ground_start; break;
         }
@@ -1067,7 +1351,10 @@ void WeaponSystem::update_mission(double dt, const FlightDynamics* player) {
             mission.bonus = 600 + static_cast<int>(std::max(0.0, 400.0 - mission.t * 2.0));
             score += mission.bonus;
             mission_event = true;
-            note("OBJETIVO CUMPLIDO - REGRESA A BASE");
+            if (mission.kind == MissionKind::AIRFIELD_CAPTURE)
+                note("DEFENSORES ABATIDOS — ATERRIZA EN LA PISTA PARA CAPTURAR LA BASE", FeedEntry::KILL);
+            else
+                note("OBJETIVO CUMPLIDO — ATERRIZA EN CUALQUIER BASE O PORTAAVIONES", FeedEntry::KILL);
         }
     }
 }
@@ -1076,6 +1363,7 @@ void WeaponSystem::update_mission(double dt, const FlightDynamics* player) {
 void WeaponSystem::update(double dt, const Terrain& terrain, const FlightDynamics* player) {
     player_hit_by_sam = false;
     kill_event = false;
+    radio_beep_event = false;
     new_blasts.clear();
     bullet_hit_player = false;
     missile_near_miss = 0;
@@ -1084,7 +1372,57 @@ void WeaponSystem::update(double dt, const Terrain& terrain, const FlightDynamic
     // perderia antes de que el bucle de red lo mande. Lo consume la capa de
     // red, que es quien lo vacia.
     hit_flash = std::max(0.0, hit_flash - dt * 1.4);
+    hit_marker_t = std::max(0.0, hit_marker_t - dt * 3.6);
+    kill_banner_t = std::max(0.0, kill_banner_t - dt);
+    kill_streak_t = std::max(0.0, kill_streak_t - dt);
+    if (kill_streak_t <= 0.0) kill_streak = 0;
+    for (FeedEntry& fe : feed) fe.age += dt;
+    feed.erase(std::remove_if(feed.begin(), feed.end(),
+                              [](const FeedEntry& fe) { return fe.age > 9.5; }),
+               feed.end());
     const bool pl_ok = player && !player->crashed;
+
+    // Avisos tacticos de radio (AWACS / casco) para que el jugador tenga
+    // contexto constante sin llenar la pantalla.
+    if (pl_ok && !passive) {
+        if (hull <= 50.0 && !hull_warn50_) {
+            hull_warn50_ = true;
+            push_feed(FeedEntry::WARN, "CASCO AL 50% — DANO MODERADO");
+        } else if (hull > 65.0) {
+            hull_warn50_ = false;
+        }
+        if (hull <= 25.0 && !hull_warn25_) {
+            hull_warn25_ = true;
+            push_feed(FeedEntry::WARN, "CASCO CRITICO (<25%) — EVADE Y REGRESA");
+        } else if (hull > 40.0) {
+            hull_warn25_ = false;
+        }
+        radio_cd_ -= dt;
+        if (radio_cd_ <= 0.0 && !player->tel.on_ground) {
+            radio_cd_ = 16.0;
+            int n_host = 0;
+            double best_d = 1e12;
+            const Bandit* near_b = nullptr;
+            for (const Bandit& b : bandits) {
+                if (!b.alive || b.ally || b.friendly) continue;
+                ++n_host;
+                const double d = glm::length(b.pos - player->pos);
+                if (d < best_d) { best_d = d; near_b = &b; }
+            }
+            if (near_b != nullptr && best_d < 28000.0) {
+                const Vec3 rel = near_b->pos - player->pos;
+                int brg = static_cast<int>(std::round(std::atan2(rel.y, rel.x) * R2D));
+                brg = ((brg % 360) + 360) % 360;
+                const int km = std::max(1, static_cast<int>(std::round(best_d / 1000.0)));
+                char buf[96];
+                std::snprintf(buf, sizeof(buf),
+                              "CONTROL: %d HOSTIL%s · MAS CERCANO %s A %d KM (HDG %03d)",
+                              n_host, n_host == 1 ? "" : "ES",
+                              near_b->label.c_str(), km, brg);
+                push_feed(FeedEntry::RADIO, buf);
+            }
+        }
+    }
 
     // --- Bandidos y aliado ------------------------------------------------
     wing_alive = false;
@@ -1096,8 +1434,22 @@ void WeaponSystem::update(double dt, const Terrain& terrain, const FlightDynamic
             wing_alive = true;
             wing_index = i;
             if (player) think_wingman(i, dt, terrain, *player);
-        } else if (player && !b.remote) {
-            think_bandit(i, dt, terrain, *player);
+        } else if (player && !b.remote && !passive) {
+            // Con un segundo piloto humano, cada bot elige a quien perseguir:
+            // el mas cercano si es cooperativo, o solo al del bando rival si
+            // es por equipos (team 1 caza al invitado, team 0 al anfitrion).
+            const FlightDynamics* tgt = player;
+            if (peer != nullptr) {
+                const bool peer_up = !peer->crashed;
+                if (b.team == 1) {
+                    tgt = peer;
+                } else if (peer_bullet_owner == 1 && peer_up
+                           && (player->crashed
+                               || glm::length(peer->pos - b.pos) < glm::length(player->pos - b.pos))) {
+                    tgt = peer;      // cooperativo: ambos son blanco
+                }
+            }
+            think_bandit(i, dt, terrain, *tgt);
         }
         // Dano visible: humo cuando esta herido, fuego cuando esta a punto de caer.
         if (b.hp < 60.0) {
@@ -1133,6 +1485,7 @@ void WeaponSystem::update(double dt, const Terrain& terrain, const FlightDynamic
     for (Missile& m : missiles) m.update(dt, terrain, efl);
     for (Flare& f : flares) f.update(dt);
     for (Flare& f : enemy_flares) f.update(dt);
+    for (Flare& f : peer_flares) f.update(dt);
     // Humo fino tras cada bengala: es lo que la hace visible de dia.
     for (Flare& f : flares) {
         f.smoke_acc += dt;
@@ -1165,15 +1518,20 @@ void WeaponSystem::update(double dt, const Terrain& terrain, const FlightDynamic
     const double bandit_dmg = arcade_mode ? 55.0 : 28.0;
     for (Bandit& bd : bandits) {
         if (!bd.alive) continue;
-        if (bd.ally) {
-            // El ala no recibe dano de fuego amigo, pero el caza si.
+        if (bd.ally || bd.friendly) {
+            // El ala no recibe dano de fuego amigo, pero el caza si. Tampoco
+            // el companero humano ni los bots de mi bando.
             continue;
         }
         for (Bullet& b : bullets) {
-            if (!b.alive || b.owner == 1 || b.visual) continue;
+            if (!b.alive || b.owner == 1 || b.owner == 4 || b.visual) continue;
             if (seg_dist(b.prev, b.pos, bd.pos) < 22.0) {
                 b.alive = false;
-                if (b.owner == 0) ++shots_hit;
+                if (b.owner == 0) {
+                    ++shots_hit;
+                    hit_marker_t = 1.0;
+                    hit_marker_kill = false;
+                }
                 fx.impact(b.pos, norm_or(b.vel, Vec3{1, 0, 0}), FxSystem::METAL);
                 if (bd.remote) {
                     // El casco del rival lo lleva su cliente: aqui solo se
@@ -1186,10 +1544,14 @@ void WeaponSystem::update(double dt, const Terrain& terrain, const FlightDynamic
                 if (bd.hp <= 0.0) {
                     kill_bandit(bd, true);
                     ++kills_air;
-                    score += (b.owner == 0) ? 500 : 250;
-                    if (b.owner == 0) kill_event = true;
-                    add_blast(bd.pos, 3.0, 1.2);
-                    note("+500 " + bd.label + " DERRIBADO");
+                    const int pts = (b.owner == 0) ? 500 : 250;
+                    score += pts;
+                    if (b.owner == 0) {
+                        kill_event = true;
+                        register_kill_feedback(bd.label, pts);
+                    }
+                    add_blast(bd.pos, 3.2, 1.45);
+                    note("+" + std::to_string(pts) + " " + bd.label + " DERRIBADO", FeedEntry::KILL);
                     break;
                 }
             }
@@ -1199,19 +1561,27 @@ void WeaponSystem::update(double dt, const Terrain& terrain, const FlightDynamic
             if (!m.alive || m.visual) continue;
             if (glm::length(m.pos - bd.pos) < 46.0) {
                 m.alive = false;
-                if (m.owner == 0) ++shots_hit;
+                if (m.owner == 0) {
+                    ++shots_hit;
+                    hit_marker_t = 1.0;
+                    hit_marker_kill = true;
+                }
                 if (bd.remote) {
                     if (m.owner == 0)
                         remote_hits.push_back(RemoteHit{bd.remote_id, 120.0, bd.pos});
-                    add_blast(bd.pos, 3.2, 1.65);
+                    add_blast(bd.pos, 3.4, 1.85);
                     break;
                 }
                 kill_bandit(bd, true);
                 ++kills_air;
-                score += (m.owner == 0) ? 500 : 250;
-                if (m.owner == 0) kill_event = true;
-                add_blast(bd.pos, 3.2, 1.65);
-                note("+500 " + bd.label + " DERRIBADO");
+                const int pts = (m.owner == 0) ? 500 : 250;
+                score += pts;
+                if (m.owner == 0) {
+                    kill_event = true;
+                    register_kill_feedback(bd.label, pts);
+                }
+                add_blast(bd.pos, 3.4, 1.85);
+                note("+" + std::to_string(pts) + " " + bd.label + " IMPACTO R-77", FeedEntry::KILL);
                 break;
             }
         }
@@ -1238,6 +1608,20 @@ void WeaponSystem::update(double dt, const Terrain& terrain, const FlightDynamic
         }
     }
 
+    // --- Balas de los bots contra el otro piloto humano ----------------------
+    // Se confirma aqui (quien dispara decide) y viaja como evento al
+    // invitado, que resta casco. En duelo `peer` es nulo y esto no corre.
+    if (peer != nullptr && !peer->crashed) {
+        for (Bullet& b : bullets) {
+            if (!b.alive || b.owner != peer_bullet_owner || b.visual) continue;
+            if (seg_dist(b.prev, b.pos, peer->pos) < 7.5) {
+                b.alive = false;
+                fx.impact(b.pos, norm_or(b.vel, Vec3{1, 0, 0}), FxSystem::METAL);
+                remote_hits.push_back(RemoteHit{-1, arcade_mode ? 1.8 : 6.5, b.pos});
+            }
+        }
+    }
+
     // --- Blancos de superficie ---------------------------------------------
     for (int gi = 0; gi < static_cast<int>(ground.size()); ++gi) {
         GroundTarget& g = ground[static_cast<std::size_t>(gi)];
@@ -1256,13 +1640,18 @@ void WeaponSystem::update(double dt, const Terrain& terrain, const FlightDynamic
         } else {
             g.heading = std::atan2(g.vel.y, g.vel.x);
         }
-        const double r = (g.kind == GroundTarget::SHIP) ? 34.0 : 9.0;
-        const Vec3 center = g.pos + Vec3{0.0, 0.0, g.kind == GroundTarget::SHIP ? -6.0 : -1.5};
+        const double r = (g.kind == GroundTarget::SHIP) ? 34.0
+                       : ((g.kind == GroundTarget::RADAR) ? 18.0 : 9.0);
+        const Vec3 center = g.pos + Vec3{0.0, 0.0, g.kind == GroundTarget::SHIP ? -6.0 : -2.0};
         for (Bullet& b : bullets) {
             if (!b.alive || b.owner == 1 || b.visual) continue;
             if (seg_dist(b.prev, b.pos, center) < r) {
                 b.alive = false;
-                if (b.owner == 0) ++shots_hit;
+                if (b.owner == 0) {
+                    ++shots_hit;
+                    hit_marker_t = 1.0;
+                    hit_marker_kill = false;
+                }
                 g.hp -= (g.kind == GroundTarget::SHIP) ? 4.0 : 14.0;
                 fx.impact(b.pos, norm_or(b.vel, Vec3{1, 0, 0}), FxSystem::METAL);
             }
@@ -1271,9 +1660,13 @@ void WeaponSystem::update(double dt, const Terrain& terrain, const FlightDynamic
             if (!m.alive || m.visual) continue;
             if (glm::length(m.pos - center) < r + 18.0) {
                 m.alive = false;
-                if (m.owner == 0) ++shots_hit;
+                if (m.owner == 0) {
+                    ++shots_hit;
+                    hit_marker_t = 1.0;
+                    hit_marker_kill = true;
+                }
                 g.hp -= 190.0;
-                add_blast(center, 2.6, g.kind == GroundTarget::SHIP ? 1.5 : 1.0);
+                add_blast(center, 2.8, g.kind == GroundTarget::SHIP ? 1.7 : 1.15);
             }
         }
         if (g.hp < g.hp_max * 0.5 && g.hp > 0.0) {
@@ -1287,30 +1680,47 @@ void WeaponSystem::update(double dt, const Terrain& terrain, const FlightDynamic
         if (g.hp <= 0.0) {
             g.alive = false;
             if (g.in_mission) ++ground_destroyed;
-            const int pts = (g.kind == GroundTarget::SHIP) ? 400 : 150;
+            const int pts = (g.kind == GroundTarget::SHIP) ? 400
+                          : ((g.kind == GroundTarget::RADAR) ? 350 : 150);
             score += pts;
             kill_event = true;
-            add_blast(center, 3.2, g.kind == GroundTarget::SHIP ? 2.0 : 1.3);
-            note("+" + std::to_string(pts) + " " + g.label + " DESTRUIDO");
+            register_kill_feedback(g.label, pts);
+            add_blast(center, 3.4, g.kind == GroundTarget::SHIP ? 2.1 : 1.4);
+            note("+" + std::to_string(pts) + " " + g.label + " DESTRUIDO", FeedEntry::KILL);
         }
     }
 
     // --- Impacto de balas/misiles del jugador contra baterias SAM ---------
     for (SamBattery& sb : sams) {
-        if (!sb.alive) continue;
+        if (!sb.alive || sb.friendly) continue;
+        // Indice estable de la bateria: es el "blanco" que viaja por la red.
+        const int sam_idx = static_cast<int>(&sb - &sams[0]);
         for (Bullet& b : bullets) {
-            if (b.alive && !b.visual && b.owner != 1 && seg_dist(b.prev, b.pos, sb.pos) < 28.0) {
+            if (b.alive && !b.visual && b.owner != 1 && b.owner != 4
+                && seg_dist(b.prev, b.pos, sb.pos) < 28.0) {
                 b.alive = false;
-                if (b.owner == 0) ++shots_hit;
+                if (b.owner == 0) {
+                    ++shots_hit;
+                    hit_marker_t = 1.0;
+                    hit_marker_kill = false;
+                }
                 sb.hp -= 10.0;
                 fx.impact(b.pos, norm_or(b.vel, Vec3{1, 0, 0}), FxSystem::METAL);
                 if (sb.hp <= 0.0) {
                     sb.alive = false;
+                    // El cliente no puntua ni destruye de verdad: avisa al
+                    // anfitrion, que es quien lleva el marcador.
+                    if (passive) {
+                        remote_hits.push_back(RemoteHit{60000 + sam_idx, 100.0, sb.pos});
+                        add_blast(sb.pos, 3.0, 1.35);
+                        break;
+                    }
                     ++sams_destroyed;
                     score += 300;
                     kill_event = true;
+                    register_kill_feedback(sb.label, 300);
                     add_blast(sb.pos, 3.0, 1.35);
-                    note("+300 " + sb.label + " DESTRUIDO");
+                    note("+300 " + sb.label + " DESTRUIDO", FeedEntry::KILL);
                     break;
                 }
             }
@@ -1319,70 +1729,140 @@ void WeaponSystem::update(double dt, const Terrain& terrain, const FlightDynamic
         for (Missile& m : missiles) {
             if (m.alive && !m.visual && glm::length(m.pos - sb.pos) < 52.0) {
                 m.alive = false;
-                if (m.owner == 0) ++shots_hit;
+                if (m.owner == 0) {
+                    ++shots_hit;
+                    hit_marker_t = 1.0;
+                    hit_marker_kill = true;
+                }
                 sb.alive = false;
+                if (passive) {
+                    remote_hits.push_back(RemoteHit{60000 + sam_idx, 100.0, sb.pos});
+                    add_blast(sb.pos, 3.2, 1.6);
+                    break;
+                }
                 ++sams_destroyed;
                 score += 300;
                 kill_event = true;
+                register_kill_feedback(sb.label, 300);
                 add_blast(sb.pos, 3.2, 1.6);
-                note("+300 " + sb.label + " DESTRUIDO");
+                note("+300 " + sb.label + " DESTRUIDO", FeedEntry::KILL);
                 break;
             }
         }
     }
 
     // --- Radar y disparo de baterias SAM activas --------------------------
+    // Cada bateria elige UN blanco entre los pilotos a los que defiende
+    // (`targets`): el local, el invitado de red, o el mas cercano de los dos.
     rwr_tracking = false;
     threats.clear();
     auto bearing_of = [&](const Vec3& from) {
         const Vec3 local = dcm_mul(quat_to_dcm(player->quat), from - player->pos);
         return std::atan2(local.y, local.x);   // + a la derecha del morro
     };
-    if (pl_ok && !player->tel.on_ground) {
-        std::vector<Vec3> fpos;
-        fpos.reserve(flares.size());
+    const bool host_air = pl_ok && !player->tel.on_ground;
+    const bool peer_ok = peer != nullptr && !peer->crashed;
+    const bool peer_air = peer_ok && !peer->tel.on_ground;
+    const double decoy_p = arcade_mode ? 0.85 : 0.6;
+
+    if (passive) {
+        // Cliente de red: las baterias y los misiles son copias del
+        // anfitrion. Aqui solo se ve lo que le afecta (RWR y silbido).
+        for (SamBattery& sb : sams) {
+            sb.radar_angle += dt * (sb.tracking ? 1.9 : 1.5);
+            if (sb.alive && sb.tracking && sb.tracking_peer && pl_ok)
+                threats.push_back(Threat{bearing_of(sb.pos),
+                                         glm::length(player->pos - sb.pos), false});
+        }
+        if (sams.size() > 0 && pl_ok)
+            for (const SamBattery& sb : sams)
+                if (sb.alive && sb.tracking && sb.tracking_peer) { rwr_tracking = true; break; }
+        for (SamMissile& sm : sam_missiles) {
+            sm.step_visual(dt);
+            // En el cliente `at_peer` significa "me persigue a mi": el
+            // anfitrion marca asi los misiles dirigidos al invitado.
+            if (!pl_ok || sm.decoyed || !sm.at_peer) continue;
+            const double dpl = glm::length(sm.pos - player->pos);
+            if (sm.last_d < 260.0 && dpl > sm.last_d && !sm.passed) {
+                sm.passed = true;
+                ++missile_near_miss;
+            }
+            threats.push_back(Threat{bearing_of(sm.pos), dpl, true});
+            sm.last_d = dpl;
+        }
+    } else {
+        std::vector<Vec3> fpos, ppos;
         for (const Flare& f : flares) if (f.alive) fpos.push_back(f.pos);
-        const double decoy_p = arcade_mode ? 0.85 : 0.6;
+        for (const Flare& f : peer_flares) if (f.alive) ppos.push_back(f.pos);
 
         for (SamBattery& sb : sams) {
-            if (!sb.alive) continue;
+            if (!sb.alive) { sb.tracking = false; sb.tracking_peer = false; continue; }
             sb.radar_angle += dt * 1.9;
             sb.cooldown = std::max(0.0, sb.cooldown - dt);
-            const Vec3 rel = player->pos - sb.pos;
-            const double dist = glm::length(rel);
-            const bool in_range = (dist > 350.0 && dist < 11500.0 && player->tel.agl > 60.0);
-            sb.tracking = in_range;
-            if (in_range) {
-                rwr_tracking = true;
-                threats.push_back(Threat{bearing_of(sb.pos), dist, false});
-                sb.lock_t += dt;
-                if (sb.lock_t >= 3.2 && sb.cooldown <= 0.0 && sam_missiles.size() < 4) {
-                    SamMissile sm;
-                    sm.pos = sb.pos + Vec3{0.0, 0.0, -5.0};
-                    const Vec3 dir = rel / std::max(dist, 1.0);
-                    sm.vel = glm::normalize(dir + Vec3{0.0, 0.0, -0.35}) * 95.0;
-                    sam_missiles.push_back(sm);
-                    sb.lock_t = 0.0;
-                    sb.cooldown = arcade_mode ? 13.0 : 9.5;
-                    note("ALERTA RWR: " + sb.label + " LANZO MISIL");
+            const FlightDynamics* tg = nullptr;
+            bool tg_peer = false;
+            double tg_d = 1e12;
+            if ((sb.targets & 1) && host_air) {
+                const double d = glm::length(player->pos - sb.pos);
+                if (d > 350.0 && d < 11500.0 && player->tel.agl > 60.0) { tg = player; tg_d = d; }
+            }
+            if ((sb.targets & 2) && peer_air) {
+                const double d = glm::length(peer->pos - sb.pos);
+                if (d > 350.0 && d < 11500.0 && peer->tel.agl > 60.0 && d < tg_d) {
+                    tg = peer; tg_peer = true; tg_d = d;
                 }
-            } else {
+            }
+            sb.tracking = (tg != nullptr);
+            sb.tracking_peer = (tg != nullptr) && tg_peer;
+            if (tg == nullptr) {
                 sb.lock_t = std::max(0.0, sb.lock_t - dt * 1.5);
+                continue;
+            }
+            if (!tg_peer) {
+                rwr_tracking = true;
+                threats.push_back(Threat{bearing_of(sb.pos), tg_d, false});
+            }
+            sb.lock_t += dt;
+            if (sb.lock_t >= 3.2 && sb.cooldown <= 0.0 && sam_missiles.size() < 6) {
+                SamMissile sm;
+                sm.pos = sb.pos + Vec3{0.0, 0.0, -5.0};
+                const Vec3 dir = (tg->pos - sb.pos) / std::max(tg_d, 1.0);
+                sm.vel = glm::normalize(dir + Vec3{0.0, 0.0, -0.35}) * 95.0;
+                sm.at_peer = tg_peer;
+                sam_missiles.push_back(sm);
+                sb.lock_t = 0.0;
+                sb.cooldown = arcade_mode ? 13.0 : 9.5;
+                if (!tg_peer) note("ALERTA RWR: " + sb.label + " LANZO MISIL", FeedEntry::WARN);
             }
         }
         // Cazas que te estan apuntando con su radar.
-        for (const Bandit& b : bandits) {
-            if (!b.alive || b.ally) continue;
-            if (b.state == BanditState::ATTACK || b.state == BanditState::INTERCEPT) {
-                const double d = glm::length(b.pos - player->pos);
-                if (d < 22000.0) {
-                    rwr_tracking = true;
-                    threats.push_back(Threat{bearing_of(b.pos), d, false});
+        if (host_air) {
+            for (const Bandit& b : bandits) {
+                if (!b.alive || b.ally || b.friendly || b.team != 0) continue;
+                if (b.state == BanditState::ATTACK || b.state == BanditState::INTERCEPT) {
+                    const double d = glm::length(b.pos - player->pos);
+                    if (d < 22000.0) {
+                        rwr_tracking = true;
+                        threats.push_back(Threat{bearing_of(b.pos), d, false});
+                    }
                 }
             }
         }
 
         for (SamMissile& sm : sam_missiles) {
+            if (sm.at_peer) {
+                if (!peer_air) { sm.alive = false; continue; }
+                sm.update(dt, terrain, peer->pos, ppos, decoy_p);
+                if (!sm.decoyed && glm::length(sm.pos - peer->pos) < 22.0) {
+                    sm.alive = false;
+                    remote_hits.push_back(RemoteHit{
+                        -1, sm.from_air ? (arcade_mode ? 30.0 : 85.0)
+                                        : (arcade_mode ? 35.0 : 100.0), sm.pos});
+                    add_blast(sm.pos, 2.4, 1.1);
+                }
+                continue;
+            }
+            if (!host_air) { sm.alive = false; continue; }
             sm.update(dt, terrain, player->pos, fpos, decoy_p);
             const double dpl = glm::length(sm.pos - player->pos);
             if (!sm.decoyed) {
@@ -1404,9 +1884,8 @@ void WeaponSystem::update(double dt, const Terrain& terrain, const FlightDynamic
                 add_blast(sm.pos, 2.4, 1.1);
             }
         }
-    } else {
-        for (SamBattery& sb : sams) { sb.tracking = false; sb.radar_angle += dt * 1.5; }
-        for (SamMissile& sm : sam_missiles) sm.alive = false;
+        if (!host_air && !peer_air)
+            for (SamBattery& sb : sams) sb.radar_angle -= dt * 0.4;   // radar en espera
     }
 
     // Misiles que se apagan sin acertar: explosion donde murieron, salvo que
@@ -1439,6 +1918,7 @@ void WeaponSystem::update(double dt, const Terrain& terrain, const FlightDynamic
     dead(sam_missiles);
     dead(flares);
     dead(enemy_flares);
+    dead(peer_flares);
     dead(blasts);
     dead(wrecks);
     rwr_launch = false;
@@ -1478,7 +1958,8 @@ void WeaponSystem::reload() {
     enemy_flares.clear();
     blasts.clear();
     hull = 100.0;
-    note(arcade_mode ? "ARMAMENTO ARCADE REPUESTO" : "ARMAMENTO REPUESTO");
+    if (shots_fired > 0 || score > 0)
+        note(arcade_mode ? "ARMAMENTO ARCADE REPUESTO" : "ARMAMENTO REPUESTO");
 }
 
 }  // namespace su57

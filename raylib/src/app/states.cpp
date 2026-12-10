@@ -637,6 +637,7 @@ void apply_config(const Config& c, Simulator& sim) {
     sim.terrain_mesh.color_levels = c.texture_bits;
     sim.terrain_mesh.forest = c.forest;
     sim.fx.clouds.enabled = c.clouds;
+    sim.rebuild_world(c.world_seed, c.world_preset);
 
     sim.units = ALL_UNITS[((c.units % 3) + 3) % 3];
     sim.env.set_weather(c.weather);
@@ -644,6 +645,7 @@ void apply_config(const Config& c, Simulator& sim) {
     sim.dyn.g_tolerance = c.g_tolerance;
     sim.set_arcade_mode(c.arcade_mode);
     sim.model_su57.set_aircraft(c.aircraft);
+    sim.weapons.set_ai_difficulty(c.ai_difficulty);
 
     sim.hud.show_panel = c.hud_panel;
     sim.panel_alpha = c.panel_alpha;
@@ -729,6 +731,27 @@ void Settings::build() {
         "Preajuste: escribe de golpe distancia, detalle, bosque y texturas."});
 
     groups_.push_back({"MUNDO", static_cast<int>(rows_.size()), 0});
+    rows_.push_back({
+        "TEATRO / PREAJUSTE",
+        [&c] { return std::string(world_preset_name(c.world_preset)); },
+        [&c, w](int d) {
+            c.world_preset = wrap(c.world_preset + d, 4);
+            w();
+        },
+        "Cambia el tipo de mundo: Cordillera (volcanes 6800m), Himalaya (8000m), Canon Rojo (Colorado) o Archipielago. Se sincroniza en multijugador."});
+
+    rows_.push_back({
+        "SEMILLA DEL MUNDO",
+        [&c] { return fmt("#%u", c.world_seed); },
+        [&c, w](int d) {
+            const int step = (d >= 0) ? 101 : -101;
+            int next = static_cast<int>(c.world_seed) + step;
+            if (next < 100) next = 9999;
+            if (next > 9999) next = 100;
+            c.world_seed = static_cast<unsigned int>(next);
+            w();
+        },
+        "Genera un mundo distinto o conserva tu semilla favorita (se guarda automaticamente y se comparte con el invitado en multijugador)."});
     rows_.push_back({
         "DISTANCIA DE VISION",
         [&s] { return fmt("%.0f km", s.terrain_mesh.view_distance() / 1000.0); },
@@ -980,6 +1003,18 @@ void Settings::build() {
         "Realista: fisica fiel 6-DOF con limites estructurales. Arcade: mas agilidad, empuje x1.45, 80 misiles autorecargables y sin roturas en aire."});
 
     rows_.push_back({
+        "DIFICULTAD IA",
+        [&c] {
+            static const char* const N[4] = {"CADETE", "PILOTO", "VETERANO", "AS"};
+            return std::string(N[wrap(c.ai_difficulty, 4)]);
+        },
+        [&c, w](int d) {
+            c.ai_difficulty = wrap(c.ai_difficulty + d, 4);
+            w();
+        },
+        "Controla la agresividad, maniobras de dogfight (yo-yo, tijeras, ruptura), punteria y disciplina de bengalas de los bandidos."});
+
+    rows_.push_back({
         "CAMPO DE VISION DINAMICO",
         [&c] { return std::string(c.fov_effect ? "ACTIVO" : "FIJO"); },
         [&c, w](int) { c.fov_effect = !c.fov_effect; w(); },
@@ -1114,7 +1149,7 @@ void Settings::draw(int w, int h) const {
     // --- Cabecera ---------------------------------------------------------
     ui::text(x, 38.0f, "AJUSTES", 30.0f, theme::BONE, 3.0f,
              ui::Weight::SemiBold);
-    ui::text(x, 74.0f, "SE GUARDAN SOLOS EN su57-ajustes.json", 10.0f,
+    ui::text(x, 74.0f, "SE GUARDAN SOLOS EN TU CARPETA DE USUARIO", 10.0f,
              theme::STEEL_DIM, 1.8f);
     ui::hint_bar_right(x + SET_W, 38.0f,
                        {{{IsGamepadAvailable(0) ? "B" : "ESC"}, "VOLVER"}},
@@ -1351,25 +1386,56 @@ void PauseMenu::draw(const Simulator& sim, int w, int h) const {
 // se ve -- "esperando rival", la IP propia, la del rival -- sale de la sesion
 // de red, no de un temporizador decorativo.
 namespace {
-constexpr int MP_ROWS = 4;
+constexpr int MP_ROWS = 5;
+constexpr float MP_Y0 = 168.0f;
+constexpr float MP_PITCH = 54.0f;
 }  // namespace
 
 Rectangle MultiplayerScreen::row_rect(int i, int w) const {
     const float sw = std::min(860.0f, static_cast<float>(w) - 112.0f);
     const float x = (static_cast<float>(w) - sw) * 0.5f;
-    return Rectangle{x, 214.0f + static_cast<float>(i) * 62.0f, sw, 52.0f};
+    return Rectangle{x, MP_Y0 + static_cast<float>(i) * MP_PITCH, sw, 46.0f};
 }
 
 Rectangle MultiplayerScreen::field_rect(int i, int w) const {
+    // 0 IP y 1 puerto (fila de unirse); 2 nombre del piloto (fila de crear).
+    if (i == 2) {
+        const Rectangle r0 = row_rect(0, w);
+        return Rectangle{r0.x + r0.width - 250.0f, r0.y + 7.0f, 230.0f, 32.0f};
+    }
     const Rectangle r = row_rect(1, w);
-    return (i == 0) ? Rectangle{r.x + 180.0f, r.y + 10.0f, 230.0f, 32.0f}
-                    : Rectangle{r.x + 500.0f, r.y + 10.0f, 120.0f, 32.0f};
+    return (i == 0) ? Rectangle{r.x + 180.0f, r.y + 7.0f, 230.0f, 32.0f}
+                    : Rectangle{r.x + 500.0f, r.y + 7.0f, 120.0f, 32.0f};
 }
 
-Rectangle MultiplayerScreen::session_rect(int i, int w) const {
+// El panel de estado y el de salas cuelgan de las filas; el numero de salas
+// visibles se recorta a lo que cabe en la ventana (antes la lista se salia
+// por debajo de la barra de ayuda en pantallas de 720 px).
+float MultiplayerScreen::panel_top() const {
+    return MP_Y0 + MP_ROWS * MP_PITCH + 10.0f;
+}
+
+int MultiplayerScreen::visible_sessions(int h) const {
+    const float list_top = panel_top() + 100.0f + 12.0f + 30.0f;
+    const int n = static_cast<int>((static_cast<float>(h) - 64.0f - list_top) / 30.0f);
+    return std::max(1, std::min(4, n));
+}
+
+Rectangle MultiplayerScreen::session_rect(int i, int w, int h) const {
+    (void)h;
     const Rectangle r = row_rect(0, w);
-    return Rectangle{r.x + 8.0f, 636.0f + static_cast<float>(i) * 30.0f,
+    return Rectangle{r.x + 8.0f,
+                     panel_top() + 100.0f + 12.0f + 30.0f + static_cast<float>(i) * 30.0f,
                      r.width - 16.0f, 26.0f};
+}
+
+void MultiplayerScreen::cycle_mode(int dir) {
+    // Solo mientras nadie se ha conectado: cambiar el modo con un rival
+    // dentro lo dejaria jugando otra partida.
+    if (net != nullptr && net->connected()) return;
+    const int m = (static_cast<int>(mode) + dir + 3) % 3;
+    mode = static_cast<NetMode>(m);
+    if (net != nullptr && net->is_host()) net->set_mode(mode);
 }
 
 std::uint16_t MultiplayerScreen::current_port() const {
@@ -1404,6 +1470,14 @@ void MultiplayerScreen::update(double dt) {
     // usuario tiene que aceptar primero.
     if (permiso_modal) return;
     net->poll();
+    // El anfitrion decide cuando se despega; el invitado lo recibe como un
+    // evento (por triplicado) o, si se perdieron los tres, al ver llegar
+    // su estado de vuelo.
+    if (net->role() == NetRole::CLIENT && net->connected()) {
+        for (const NetEvent& e : net->events())
+            if (e.kind == NetEvent::START) start_flight = true;
+        if (net->remote_ready()) start_flight = true;
+    }
     // Con una sesion abierta no se escanea: el socket ya esta hablando con
     // el rival y los anuncios solo meterian ruido.
     if (net->role() != NetRole::OFFLINE) {
@@ -1422,21 +1496,32 @@ void MultiplayerScreen::join_session(const DiscoveredSession& s) {
     if (net == nullptr || s.in_game) return;
     ip = s.address;
     port_text = std::to_string(static_cast<int>(s.port));
-    net->set_name("PILOTO");
+    net->set_name(name);
     if (net->join(ip, s.port)) field = 0;
+}
+
+// Solo el anfitrion despega: su evento START arrastra al invitado. Dos
+// pilotos despegando por separado acababan en partidas distintas.
+void MultiplayerScreen::begin_flight_if_host() {
+    if (net == nullptr || !net->connected() || !net->is_host()) return;
+    NetEvent e;
+    e.kind = NetEvent::START;
+    net->send_event(e);
+    start_flight = true;
 }
 
 void MultiplayerScreen::begin_host() {
     if (net == nullptr) return;
     const int port = current_port();
-    net->set_name("ANFITRION");
+    net->set_name(name);
+    net->set_mode(mode);
     net->host(static_cast<std::uint16_t>(port));
 }
 
 void MultiplayerScreen::begin_join() {
     if (net == nullptr) return;
     const int port = current_port();
-    net->set_name("PILOTO");
+    net->set_name(name);
     net->join(ip, static_cast<std::uint16_t>(port));
 }
 
@@ -1460,6 +1545,25 @@ void MultiplayerScreen::handle_keys() {
         return;
     }
 
+    // Nombre del piloto: mientras se escribe, W/S/A/D son letras y no
+    // navegacion. ENTER, TAB o ESC terminan la edicion.
+    if (editing_name) {
+        int ch = GetCharPressed();
+        while (ch > 0) {
+            const bool ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+                || (ch >= '0' && ch <= '9') || ch == '-' || ch == '_';
+            if (ok && name.size() < 12)
+                name.push_back(static_cast<char>(std::toupper(ch)));
+            ch = GetCharPressed();
+        }
+        if (IsKeyPressed(KEY_BACKSPACE) && !name.empty()) name.pop_back();
+        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || IsKeyPressed(KEY_TAB)
+            || IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_DOWN)) {
+            editing_name = false;
+            if (name.empty()) name = "PILOTO";
+        }
+        return;
+    }
     if (IsKeyPressed(KEY_ESCAPE)
         || (gp && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))) {
         close = true;
@@ -1471,6 +1575,16 @@ void MultiplayerScreen::handle_keys() {
     if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)
         || (gp && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_DOWN)))
         sel = wrap(sel + 1, MP_ROWS);
+    if (sel == 0 && IsKeyPressed(KEY_TAB) && (net == nullptr || net->role() == NetRole::OFFLINE))
+        editing_name = true;
+    if (sel == 2) {
+        if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A)
+            || (gp && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_LEFT)))
+            cycle_mode(-1);
+        if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D)
+            || (gp && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_RIGHT)))
+            cycle_mode(+1);
+    }
 
     // Escritura de la IP y el puerto. Solo cuando la sesion esta cerrada:
     // cambiar la direccion con un socket abierto no hace nada util.
@@ -1502,10 +1616,11 @@ void MultiplayerScreen::handle_keys() {
         if (sel == 0) {
             begin_host();
         } else if (sel == 1) {
-            if (net != nullptr && net->connected()) start_flight = true;
-            else begin_join();
+            if (net != nullptr && !net->connected()) begin_join();
         } else if (sel == 2) {
-            if (ready()) start_flight = true;
+            cycle_mode(+1);
+        } else if (sel == 3) {
+            begin_flight_if_host();
         } else {
             close = true;
             return;
@@ -1522,13 +1637,19 @@ void MultiplayerScreen::handle_keys() {
             sel = i;
             if (i == 0) begin_host();
             else if (i == 1 && !ready()) { /* editar o conectar con ENTER */ }
-            else if (i == 2 && ready()) start_flight = true;
-            else if (i == 3) close = true;
+            else if (i == 2) cycle_mode(+1);
+            else if (i == 3) begin_flight_if_host();
+            else if (i == 4) close = true;
         }
         break;
     }
-    for (std::size_t i = 0; i < found_.size() && i < 4; ++i) {
-        if (!CheckCollisionPointRec(m, session_rect(static_cast<int>(i), w))) continue;
+    if (sel == 0 && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)
+        && CheckCollisionPointRec(m, field_rect(2, w))
+        && (net == nullptr || net->role() == NetRole::OFFLINE))
+        editing_name = true;
+    const int vis = visible_sessions(GetScreenHeight());
+    for (std::size_t i = 0; i < found_.size() && static_cast<int>(i) < vis; ++i) {
+        if (!CheckCollisionPointRec(m, session_rect(static_cast<int>(i), w, GetScreenHeight()))) continue;
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !found_[i].in_game) {
             sel = 1;
             join_session(found_[i]);
@@ -1542,10 +1663,13 @@ void MultiplayerScreen::draw(int w, int h) const {
     const float sw = std::min(860.0f, static_cast<float>(w) - 112.0f);
     const float x = (static_cast<float>(w) - sw) * 0.5f;
     const bool connected = ready();
+    // El invitado ve el modo que eligio el anfitrion, no el suyo.
+    const NetMode mode = (net != nullptr && net->role() == NetRole::CLIENT)
+                             ? net->mode() : this->mode;
 
     ui::text(x, 64.0f, "MULTIJUGADOR", 28.0f, theme::BONE, 2.8f,
              ui::Weight::SemiBold);
-    ui::text(x, 100.0f, "DUELO 1 CONTRA 1 POR RED LOCAL", 10.5f, theme::AMBER,
+    ui::text(x, 100.0f, "MULTIJUGADOR POR RED LOCAL: DUELO, COOPERATIVO O ENEMIGOS", 10.5f, theme::AMBER,
              1.8f, ui::Weight::SemiBold);
     ui::hint_bar_right(x + sw, 66.0f,
                        {{{IsGamepadAvailable(0) ? "B" : "ESC"}, "VOLVER"}},
@@ -1557,7 +1681,8 @@ void MultiplayerScreen::draw(int w, int h) const {
         const Rectangle r = row_rect(i, w);
         const bool act = (i == sel);
         const bool hover = CheckCollisionPointRec(mouse, r);
-        const bool off = (i == 2 && !connected);
+        const bool es_host = (net != nullptr && net->is_host());
+        const bool off = (i == 3 && !(connected && es_host));
         ui::glass(r, act ? 0.68f : (hover ? 0.45f : 0.28f), 4.0f);
         ui::row_highlight(r, act, false);
 
@@ -1570,8 +1695,13 @@ void MultiplayerScreen::draw(int w, int h) const {
             label = "UNIRSE";
             note = "Escribe la IP del anfitrion y pulsa ENTER.";
         } else if (i == 2) {
+            label = "MODO";
+            note = net_mode_desc(mode);
+        } else if (i == 3) {
             label = "DESPEGAR";
-            note = connected ? "Empezar el duelo." : "Conecta primero con el rival.";
+            note = !connected ? "Conecta primero con el otro piloto."
+                 : (es_host ? "Empezar la partida para los dos."
+                            : "Espera: el anfitrion decide cuando despegar.");
         } else {
             label = "VOLVER";
             note = "Volver al menu principal.";
@@ -1584,7 +1714,31 @@ void MultiplayerScreen::draw(int w, int h) const {
         // La fila de unirse lleva los campos a la derecha; el texto de ayuda
         // debajo chocaria con ellos.
         if (i != 1)
-            ui::text(r.x + 20.0f, r.y + 30.0f, note, 9.0f, theme::STEEL_DIM, 0.8f);
+            ui::text(r.x + 20.0f, r.y + 28.0f, note, 9.0f, theme::STEEL_DIM, 0.8f);
+
+        if (i == 0) {
+            // Nombre del piloto: es lo que ve el otro en su HUD.
+            const bool editable0 = (net == nullptr || net->role() == NetRole::OFFLINE);
+            const bool hot = editing_name && editable0;
+            const Rectangle fr = field_rect(2, w);
+            ui::text(fr.x - 62.0f, fr.y + 8.0f, "NOMBRE", 9.5f, theme::PHOS_MID, 1.6f,
+                     ui::Weight::SemiBold);
+            DrawRectangle(static_cast<int>(fr.x), static_cast<int>(fr.y),
+                          static_cast<int>(fr.width), static_cast<int>(fr.height),
+                          theme::with_alpha(theme::VOID_, hot ? 200 : 140));
+            ui::outline(fr, hot ? theme::PHOS : theme::with_alpha(theme::PHOS_DIM, 140), 2.0f);
+            const bool blink = hot && (static_cast<int>(t_ * 2.5) % 2) == 0;
+            ui::text(fr.x + 10.0f, fr.y + 8.0f, (name + (blink ? "_" : "")).c_str(), 14.0f,
+                     hot ? theme::BONE : theme::STEEL, 1.0f, ui::Weight::Medium);
+        }
+        if (i == 2) {
+            // Selector: flechas a los lados del nombre del modo.
+            const Color mc = (mode == NetMode::COOP) ? theme::PHOS
+                           : (mode == NetMode::VERSUS ? theme::RED_ : theme::AMBER);
+            ui::text_right(r.x + r.width - 20.0f, r.y + 13.0f,
+                           TextFormat("<  %s  >", net_mode_name(mode)), 16.0f, mc, 1.6f,
+                           ui::Weight::SemiBold);
+        }
 
         if (i == 1) {
             const bool editable = (net == nullptr || net->role() == NetRole::OFFLINE);
@@ -1618,8 +1772,8 @@ void MultiplayerScreen::draw(int w, int h) const {
     }
 
     // Panel de estado: lo que diga aqui es lo que esta pasando de verdad.
-    const float py = 214.0f + MP_ROWS * 62.0f + 18.0f;
-    const Rectangle info{x, py, sw, 108.0f};
+    const float py = panel_top();
+    const Rectangle info{x, py, sw, 100.0f};
     ui::glass(info, 0.44f, 4.0f);
     ui::outline(info, theme::with_alpha(theme::PHOS, 90), 4.0f);
     ui::text(info.x + 20.0f, info.y + 12.0f, "ESTADO DE LA SESION", 9.5f,
@@ -1673,7 +1827,8 @@ void MultiplayerScreen::draw(int w, int h) const {
     // --- Salas descubiertas ------------------------------------------------
     // Un paquete de broadcast al puerto de juego; cada anfitrion contesta con
     // su nombre. La lista se refresca sola y el socket se cierra al salir.
-    const Rectangle sp{x, py + 120.0f, sw, 24.0f + 4.0f * 30.0f + 8.0f};
+    const int vis = visible_sessions(h);
+    const Rectangle sp{x, py + 112.0f, sw, 30.0f + static_cast<float>(vis) * 30.0f};
     ui::glass(sp, 0.34f, 4.0f);
     ui::hline(sp.x, sp.x + sp.width, sp.y + 22.0f, theme::HAIRLINE);
     ui::text(sp.x + 20.0f, sp.y + 7.0f, "SESIONES EN LA RED", 9.5f,
@@ -1688,9 +1843,9 @@ void MultiplayerScreen::draw(int w, int h) const {
                  escaneando ? espera.c_str() : "SIN BUSQUEDA ACTIVA",
                  10.5f, theme::STEEL, 0.8f);
     } else {
-        for (std::size_t i = 0; i < found_.size() && i < 4; ++i) {
+        for (std::size_t i = 0; i < found_.size() && static_cast<int>(i) < vis; ++i) {
             const DiscoveredSession& s = found_[i];
-            const Rectangle r = session_rect(static_cast<int>(i), w);
+            const Rectangle r = session_rect(static_cast<int>(i), w, h);
             const bool hover = CheckCollisionPointRec(mouse, r) && !s.in_game;
             if (hover) ui::row_highlight(r, true, false);
             ui::text(r.x + 12.0f, r.y + 5.0f, s.name.c_str(), 12.0f,
@@ -1700,6 +1855,10 @@ void MultiplayerScreen::draw(int w, int h) const {
                      TextFormat("%s:%d", s.address.c_str(),
                                 static_cast<int>(s.port)),
                      10.5f, theme::CYAN_, 0.8f);
+            ui::text(r.x + r.width * 0.70f, r.y + 6.0f, net_mode_name(s.mode), 9.5f,
+                     s.mode == NetMode::VERSUS ? theme::RED_
+                         : (s.mode == NetMode::COOP ? theme::PHOS : theme::AMBER),
+                     1.0f, ui::Weight::SemiBold);
             ui::text_right(r.x + r.width - 12.0f, r.y + 6.0f,
                            s.in_game ? "EN PARTIDA" : "LIBRE",
                            9.5f, s.in_game ? theme::RED_ : theme::PHOS, 1.0f,
@@ -1712,10 +1871,11 @@ void MultiplayerScreen::draw(int w, int h) const {
     {
         const bool gp = IsGamepadAvailable(0);
         const std::vector<ui::Hint> hs = gp
-            ? std::vector<ui::Hint>{{{"DPAD"}, "ELEGIR"}, {{"A"}, "ACEPTAR"},
+            ? std::vector<ui::Hint>{{{"DPAD"}, "ELEGIR / MODO"}, {{"A"}, "ACEPTAR"},
                                     {{"B"}, "VOLVER"}}
             : std::vector<ui::Hint>{{{"UP", "DOWN"}, "ELEGIR"},
-                                    {{"TAB"}, "IP / PUERTO"},
+                                    {{"LEFT", "RIGHT"}, "MODO"},
+                                    {{"TAB"}, "IP / NOMBRE"},
                                     {{"ENTER"}, "ACEPTAR"},
                                     {{"ESC"}, "VOLVER"}};
         ui::hint_bar_center(static_cast<float>(w) * 0.5f, fy + 10.0f, hs, gp);

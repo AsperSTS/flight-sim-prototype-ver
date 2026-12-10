@@ -30,6 +30,31 @@ double wrap_around(double v, double c, double b) {
     return v;
 }
 
+double smoothstep(double a, double b, double x) {
+    const double t = clampd((x - a) / (b - a), 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
+struct LocalWeather {
+    double cover;
+    double rain;
+    double storm;
+};
+
+LocalWeather weather_at(const Environment& env, const Vec3& pos, double time) {
+    // Bandas amplias que avanzan sobre el escenario. La deformacion evita
+    // que el frente parezca una linea recta y no modifica el modelo de vuelo.
+    const double along = (pos.x * 0.8 + pos.y * 0.6) / 100000.0 - time * 0.0005;
+    const double across = (pos.x * -0.6 + pos.y * 0.8) / 150000.0 - time * 0.00025;
+    const double phase = along + 0.28 * std::sin(2.0 * M_PI * across);
+    const double band = 0.5 + 0.5 * std::sin(2.0 * M_PI * phase);
+    const double coverage = smoothstep(0.12, 0.88, band);
+    return LocalWeather{
+        env.cloud_cover * (0.18 + 0.82 * coverage),
+        env.rain * smoothstep(0.48, 0.78, coverage),
+        env.storm * smoothstep(0.62, 0.90, coverage)};
+}
+
 }  // namespace
 
 // ==========================================================================
@@ -191,16 +216,19 @@ void Lightning::draw(Rectangle view) const {
 // ==========================================================================
 void WeatherFX::update(double dt, const Environment& env, const Vec3& ac_pos,
                        const Vec3& eye, const Vec3& vel_ned) {
+    weather_time_ += std::max(0.0, dt);
+    const LocalWeather local = weather_at(env, ac_pos, weather_time_);
     const Vec3 wind = env.wind.mean_wind(-ac_pos.z);
     clouds.update(dt, wind, ac_pos, env.cloud_base);
-    rain.update(dt, eye, vel_ned, wind, env.rain);
-    lightning.update(dt, env.storm);
+    rain.update(dt, eye, vel_ned, wind, local.rain);
+    lightning.update(dt, local.storm);
 }
 
 void WeatherFX::draw_world(const Environment& env, const Vec3& ac_pos,
                            const Vec3& vel_ned, const TimeOfDay& tod) const {
-    clouds.draw(ac_pos, env.cloud_cover, tod);
-    rain.draw(env.rain, vel_ned, env.wind.mean_wind(-ac_pos.z));
+    const LocalWeather local = weather_at(env, ac_pos, weather_time_);
+    clouds.draw(ac_pos, local.cover, tod);
+    rain.draw(local.rain, vel_ned, env.wind.mean_wind(-ac_pos.z));
 }
 
 void WeatherFX::draw_screen(const Environment& env, Rectangle view) const {

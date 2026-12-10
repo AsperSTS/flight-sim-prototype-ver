@@ -129,35 +129,70 @@ bool ProceduralWorld::generate_stage() {
 
 float ProceduralWorld::base_height(float x, float z) const {
     // 1. Continentalidad. > 0 tierra, < 0 mar. La costa está donde vale 0.
-    //    La distancia al centro deformada por ruido crea bahías, penínsulas
-    //    e islas; el borde del mundo siempre queda en mar abierto.
+    //    En modo ARCHIPIELAGO se abre el continente en islas y estrechos.
     const float r = std::sqrt(x * x + z * z) / half_;
-    const float warp = (fbm(x / 12000.0f, z / 12000.0f, p_.seed + 11u, 4) - 0.5f) * 0.6f +
-                       (fbm(x / 3600.0f, z / 3600.0f, p_.seed + 12u, 3) - 0.5f) * 0.15f;
-    const float coast = (0.70f - r) + warp;
+    const float warp = (fbm(x / 10000.0f, z / 10000.0f, p_.seed + 11u, 4) - 0.5f) * 0.62f +
+                       (fbm(x / 3200.0f, z / 3200.0f, p_.seed + 12u, 3) - 0.5f) * 0.16f;
+    const float geology = fbm(x / 12000.0f, z / 12000.0f, p_.seed + 44u, 3);
+    float coast = ((p_.preset == 3 ? 0.56f : 0.70f) - r) + warp;
+    if (p_.preset == 3) {
+        // Archipielago: mas canales marinos e islas volcanicas escarpadas
+        const float arch_n = fbm(x / 7500.0f, z / 7500.0f, p_.seed + 19u, 3);
+        coast += (arch_n - 0.48f) * 0.75f;
+    }
+
+    // La misma mascara geologica deja islas en la plataforma exterior.
+    const float island_zone = ss(0.64f, 0.70f, r) * ss(0.96f, 0.84f, r);
+    const float island_side = ss(0.02f, 0.16f, z / half_);
+    const float islands = ss(0.60f, 0.76f, geology) * island_zone * island_side;
+    coast = std::max(coast, islands * 0.24f - 0.08f);
+
+    // La rejilla es cuadrada, pero el borde exterior debe quedar en mar para
+    // que el quadtree pueda prolongar el oceano sin cortar una peninsula.
+    const float edge = std::max(std::fabs(x), std::fabs(z)) / half_;
+    const float ocean_band = ss(0.84f, 0.98f, edge);
+    if (ocean_band > 0.0f) {
+        coast = lerp(coast, -0.30f, ocean_band);
+    }
 
     // 2. Fondo marino o tierras bajas.
     float h = coast < 0.0f
         ? std::max(coast / 0.25f * p_.ocean_depth, -p_.ocean_depth)
-        : p_.lowland * ss(0.0f, 0.35f, coast) + coast * 10.0f * (p_.lowland / 60.0f);
+        : p_.lowland * ss(0.0f, 0.30f, coast) + coast * 12.0f * (p_.lowland / 60.0f);
 
     const float land = ss(0.0f, 0.08f, coast);
 
     // 3. Colinas, solo donde el ruido de relieve las deja crecer.
-    const float rough = ss(0.35f, 0.65f,
-                           fbm(x / 10000.0f, z / 10000.0f, p_.seed + 33u, 2));
-    const float hills = (fbm(x / 2800.0f, z / 2800.0f, p_.seed + 22u, 4) - 0.5f) * 2.0f;
+    const float rough = ss(0.30f, 0.62f,
+                           fbm(x / 8500.0f, z / 8500.0f, p_.seed + 33u, 2));
+    const float hills = (fbm(x / 2400.0f, z / 2400.0f, p_.seed + 22u, 4) - 0.5f) * 2.0f;
     h += hills * p_.hills * rough * land;
 
-    // 4. Montañas. `range` decide dónde hay cordillera; `ridge` da la forma
-    //    de las crestas y el exponente afila las cumbres.
-    const float range = ss(0.48f, 0.60f,
-                           fbm(x / 16000.0f, z / 16000.0f, p_.seed + 44u, 3));
-    const float inland = ss(0.05f, 0.2f, coast);
+    // 4. Montañas monumentales (Himalaya / Iztaccihuatl) y cañones tipo Colorado.
+    //    `range` agrupa cordilleras; dos escalas de `ridged` dan crestas afiladas
+    //    y contrafuertes secundarios sin crear ruido pixelado.
+    const float range_lo = (p_.preset == 1) ? 0.34f : 0.42f;
+    const float range = ss(range_lo, range_lo + 0.16f, geology);
+    const float inland = ss(0.04f, 0.18f, coast);
     const float ridge = ridged(x / p_.mountain_wavelength,
                                z / p_.mountain_wavelength, p_.seed + 55u, 6);
-    const float peak = std::clamp((ridge - 0.35f) / 0.5f, 0.0f, 1.0f);
-    h += std::pow(peak, 1.8f) * p_.mountain * range * inland;
+    const float sub_ridge = ridged(x / (p_.mountain_wavelength * 0.42f),
+                                   z / (p_.mountain_wavelength * 0.42f), p_.seed + 59u, 4);
+    const float peak = std::clamp((ridge - 0.30f) / 0.54f, 0.0f, 1.0f);
+    const float massif = std::pow(peak, 1.45f) * (0.80f + 0.20f * sub_ridge);
+    h += massif * p_.mountain * range * inland;
+
+    // Cañones tallados en mesetas interiores (estilo Colorado / Top Gun):
+    // en zonas de meseta (`mesa`), una banda estrecha de ruido ridged excava
+    // un desfiladero profundo con paredes escarpadas y fondo navegable.
+    const float canyon_zone = ss(0.30f, 0.48f, geology) * ss(0.66f, 0.50f, geology) * inland * land;
+    if (canyon_zone > 0.001f) {
+        const float mesa_h = (p_.preset == 2) ? 620.0f : 340.0f;
+        const float cr = ridged(x / 4200.0f, z / 4200.0f, p_.seed + 91u, 3);
+        // `cr` cerca de 1.0 marca la linea del cañon; se invierte para excavar.
+        const float gorge = ss(0.76f, 0.93f, cr);
+        h += canyon_zone * mesa_h * (1.0f - 0.86f * gorge);
+    }
 
     // 5. Relieve fino, para que el suelo cercano no sea un plano.
     h += (fbm(x / 140.0f, z / 140.0f, p_.seed + 66u, 3) - 0.5f) * 2.0f
@@ -167,12 +202,21 @@ float ProceduralWorld::base_height(float x, float z) const {
 
 void ProceduralWorld::climate(float x, float z, float h,
                               float& t, float& m) const {
-    const float tn = fbm(x / 14000.0f, z / 14000.0f, p_.seed + 77u, 4);
-    const float mn = fbm(x / 12000.0f, z / 12000.0f, p_.seed + 88u, 4);
-    t = std::clamp((tn - 0.5f) * 2.4f + 0.6f, 0.0f, 1.0f);
-    // La temperatura baja con la altura: a 1000 m hace 0.55 menos.
-    t = std::clamp(t - std::max(h, 0.0f) / 1000.0f * 0.55f, 0.0f, 1.0f);
-    m = std::clamp((mn - 0.5f) * 2.4f + 0.5f, 0.0f, 1.0f);
+    // Escala compacta (~6.5 km) para que en un teatro de 40-60 km se crucen
+    // playas, bosques densos, desiertos/canones y cordilleras nevadas con
+    // transiciones suaves.
+    const float tn = fbm(x / 6800.0f, z / 6800.0f, p_.seed + 77u, 4);
+    const float mn = fbm(x / 6200.0f, z / 6200.0f, p_.seed + 88u, 4);
+    const float lat = std::clamp(x / half_, -1.0f, 1.0f);
+    float t_bias = 0.56f;
+    float m_bias = 0.50f;
+    if (p_.preset == 1) { t_bias = 0.42f; m_bias = 0.48f; }       // Himalaya: mas frio y nevado
+    else if (p_.preset == 2) { t_bias = 0.68f; m_bias = 0.30f; }  // Canon Rojo: arido/desierto
+    else if (p_.preset == 3) { t_bias = 0.64f; m_bias = 0.62f; }  // Archipielago: tropical
+    t = std::clamp((tn - 0.5f) * 3.2f + t_bias - lat * 0.14f, 0.0f, 1.0f);
+    // Gradiente termico: cumbres por encima de ~2200-3500 m quedan nevadas.
+    t = std::clamp(t - std::max(h, 0.0f) / 1400.0f * 0.52f, 0.0f, 1.0f);
+    m = std::clamp((mn - 0.5f) * 3.2f + m_bias, 0.0f, 1.0f);
 }
 
 // ---------------------------------------------------------------- rejilla

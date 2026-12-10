@@ -112,6 +112,20 @@ int main() {
     }
     check(hits == 1, "el impacto triplicado se entrega una sola vez");
 
+    // Un tercero que manda HELLO a un anfitrion ya conectado no puede
+    // quitarle al rival: el duelo sigue con el mismo peer.
+    {
+        su57::NetSession intruso;
+        intruso.set_name("INTRUSO");
+        check(intruso.join("127.0.0.1", 45991), "el intruso apunta al anfitrion");
+        const std::string peer_antes = host.peer_address();
+        for (int i = 0; i < 12; ++i) { intruso.poll(); host.poll(); esperar(60); }
+        check(host.peer_address() == peer_antes && host.remote_name() != "INTRUSO",
+              "un saludo ajeno no roba el duelo");
+        check(!intruso.connected(), "el intruso no llega a conectarse");
+        intruso.close();
+    }
+
     // La interpolacion no debe devolver basura si solo hay una muestra.
     const su57::NetSnapshot r = host.remote_state();
     check(std::isfinite(r.pos.x) && std::isfinite(r.quat.w),

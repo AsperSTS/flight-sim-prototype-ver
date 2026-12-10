@@ -18,6 +18,8 @@
 #else
 #include <arpa/inet.h>
 #include <fcntl.h>
+#include <ifaddrs.h>
+#include <net/if.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -36,11 +38,11 @@ using SockLen = socklen_t;
 #endif
 
 constexpr std::uint32_t MAGIC = 0x5335374E;   // "S57N"
-constexpr std::uint16_t VERSION = 3;
+constexpr std::uint16_t VERSION = 4;
 constexpr double TIMEOUT = 6.0;               // sin paquetes: conexion perdida
 constexpr double STATE_PERIOD = 1.0 / 30.0;
 
-enum PktType : std::uint8_t { PKT_HELLO = 1, PKT_WELCOME = 2, PKT_STATE = 3, PKT_EVENT = 4, PKT_PING = 5, PKT_DISCOVER = 6, PKT_ANNOUNCE = 7 };
+enum PktType : std::uint8_t { PKT_HELLO = 1, PKT_WELCOME = 2, PKT_STATE = 3, PKT_EVENT = 4, PKT_PING = 5, PKT_DISCOVER = 6, PKT_ANNOUNCE = 7, PKT_BOTS = 8 };
 
 #pragma pack(push, 1)
 struct PktHead {
@@ -67,7 +69,8 @@ struct PktState {
 struct PktEvent {
     PktHead h;
     std::uint8_t kind;
-    std::uint8_t pad[3];
+    std::uint8_t pad;
+    std::uint16_t target;
     float amount;
     float pos[3];
     float vel[3];
@@ -86,11 +89,39 @@ struct PktAnnounce {
     PktHead h;
     std::uint16_t port;      // puerto de juego del anfitrion
     std::uint8_t in_game;    // 1 = ya esta jugando
-    std::uint8_t pad;
+    std::uint8_t mode;       // NetMode de la sala
     char name[20];
+};
+// Bots y defensas del anfitrion. Tamano fijo por entrada: se manda solo la
+// parte usada, asi un duelo no paga nada y un combate con 10 bots cabe en
+// un datagrama (<1200 B) sin fragmentar.
+struct PktBotsHead {
+    PktHead h;
+    std::uint8_t sam_alive;
+    std::uint8_t sam_track;
+    std::uint8_t n_bots;
+    std::uint8_t n_msl;
+    std::int32_t score;
+    std::int16_t kills;
+    std::int16_t wave;
+};
+struct PktBot {
+    std::uint16_t id;
+    std::uint8_t flags;      // 1 vivo, 2 disparando, 4 equipo 1
+    std::uint8_t hp;
+    float pos[3];
+    float vel[3];
+    float bank;
+};
+struct PktMsl {
+    float pos[3];
+    float vel[3];
+    std::uint8_t flags;      // 1 persigue al invitado, 2 aire-aire, 4 enganado
+    std::uint8_t pad[3];
 };
 #pragma pack(pop)
 
+constexpr int RECV_BUF = 1500;
 constexpr std::uint32_t FLAG_ALIVE = 1u << 0;
 constexpr std::uint32_t FLAG_AB = 1u << 1;
 constexpr std::uint32_t FLAG_FIRING = 1u << 2;
@@ -117,6 +148,54 @@ void sleep_ms(int ms) {
 #else
     usleep(static_cast<useconds_t>(ms) * 1000);
 #endif
+}
+
+// Direcciones de broadcast dirigido de cada interfaz IPv4 activa (orden de
+// red). 255.255.255.255 sale por UNA sola interfaz: con VPN, Wi-Fi mas
+// Ethernet o adaptadores virtuales, el sondeo no llegaba a la red del rival.
+std::vector<std::uint32_t> broadcast_targets() {
+    std::vector<std::uint32_t> out;
+#if defined(_WIN32)
+    if (winsock_ready()) {
+        SOCKET s = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        if (s != INVALID_SOCKET) {
+            INTERFACE_INFO list[32];
+            DWORD bytes = 0;
+            if (WSAIoctl(s, SIO_GET_INTERFACE_LIST, nullptr, 0, list, sizeof(list),
+                         &bytes, nullptr, nullptr) == 0) {
+                const int n = static_cast<int>(bytes / sizeof(INTERFACE_INFO));
+                for (int i = 0; i < n; ++i) {
+                    const INTERFACE_INFO& f = list[i];
+                    if (!(f.iiFlags & IFF_UP) || (f.iiFlags & IFF_LOOPBACK)) continue;
+                    if (!(f.iiFlags & IFF_BROADCAST)) continue;
+                    const std::uint32_t ip = f.iiAddress.AddressIn.sin_addr.s_addr;
+                    const std::uint32_t mask = f.iiNetmask.AddressIn.sin_addr.s_addr;
+                    out.push_back(ip | ~mask);
+                }
+            }
+            closesocket(s);
+        }
+    }
+#else
+    ifaddrs* ifa = nullptr;
+    if (getifaddrs(&ifa) == 0) {
+        for (ifaddrs* p = ifa; p != nullptr; p = p->ifa_next) {
+            if (p->ifa_addr == nullptr || p->ifa_netmask == nullptr) continue;
+            if (p->ifa_addr->sa_family != AF_INET) continue;
+            if (!(p->ifa_flags & IFF_UP) || (p->ifa_flags & IFF_LOOPBACK)) continue;
+            if (!(p->ifa_flags & IFF_BROADCAST)) continue;
+            const auto* a = reinterpret_cast<const sockaddr_in*>(p->ifa_addr);
+            const auto* m = reinterpret_cast<const sockaddr_in*>(p->ifa_netmask);
+            out.push_back(a->sin_addr.s_addr | ~m->sin_addr.s_addr);
+        }
+        freeifaddrs(ifa);
+    }
+#endif
+    // El global queda como ultimo recurso (redes sin mascara fiable).
+    out.push_back(htonl(INADDR_BROADCAST));
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
 }
 
 Quat slerp(const Quat& a, const Quat& b, double t) {
@@ -157,6 +236,13 @@ bool NetSession::open_socket() {
     if (s == INVALID_SOCKET) { status_ = "NO SE PUDO ABRIR UDP"; return false; }
     u_long mode = 1;
     ioctlsocket(s, FIONBIO, &mode);
+    // Sin esto, un ICMP "puerto inalcanzable" (el sondeo a loopback sin host
+    // lo provoca) hace que el siguiente recvfrom falle con WSAECONNRESET y
+    // el bucle de lectura se corte perdiendo paquetes validos.
+    DWORD no_reset = FALSE;
+    DWORD ret = 0;
+    WSAIoctl(s, _WSAIOW(IOC_VENDOR, 12), &no_reset, sizeof(no_reset), nullptr, 0,
+             &ret, nullptr, nullptr);
     sock_ = static_cast<std::uintptr_t>(s);
 #else
     int s = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
@@ -182,8 +268,15 @@ bool NetSession::host(std::uint16_t port) {
     auto s = static_cast<decltype(socket(AF_INET, SOCK_DGRAM, 0))>(sock_);
 
     int one = 1;
+#if defined(_WIN32)
+    // En Windows SO_REUSEADDR deja que OTRO proceso se enlace al mismo puerto
+    // UDP y robe paquetes; el exclusivo lo impide.
+    setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE,
+               reinterpret_cast<const char*>(&one), sizeof(one));
+#else
     setsockopt(s, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&one),
                sizeof(one));
+#endif
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
@@ -243,7 +336,15 @@ void NetSession::scan(std::uint16_t port, bool include_local) {
     p.version = VERSION;
     p.type = PKT_DISCOVER;
     p.seq = ++seq_;
-    send_to(htonl(INADDR_BROADCAST), htons(port), &p, static_cast<int>(sizeof(p)));
+    // La lista de interfaces se recalcula cada pocos segundos, no en cada
+    // sondeo: cambiar de red a mitad del lobby sigue funcionando.
+    const double now = clock_now();
+    if (bcast_.empty() || now - bcast_at_ > 5.0) {
+        bcast_ = broadcast_targets();
+        bcast_at_ = now;
+    }
+    for (std::uint32_t a : bcast_)
+        send_to(a, htons(port), &p, static_cast<int>(sizeof(p)));
     if (include_local)
         send_to(htonl(INADDR_LOOPBACK), htons(port), &p, static_cast<int>(sizeof(p)));
     last_scan_ = clock_now();
@@ -289,6 +390,9 @@ void NetSession::close() {
     events_.clear();
     seen_events_.clear();
     sessions_.clear();
+    bots_in_ = NetBotsFrame{};
+    bots_new_ = false;
+    bots_seq_ = 0;
     scanning_ = false;
     in_game_ = false;
     scan_port_ = 0;
@@ -329,7 +433,9 @@ void NetSession::send_welcome() {
     p.h.magic = MAGIC;
     p.h.version = VERSION;
     p.h.type = PKT_WELCOME;
-    p.h.seq = ++seq_;
+    p.h.seq = world_seed_;
+    p.h.flags = static_cast<std::uint8_t>(world_preset_ & 0x03);
+    p.h.id = static_cast<std::uint32_t>(mode_);
     std::snprintf(p.name, sizeof(p.name), "%s", name_.c_str());
     send_raw(&p, static_cast<int>(sizeof(p)));
 }
@@ -371,7 +477,7 @@ bool NetSession::poll() {
 
     bool fresh = false;
     for (int k = 0; k < 48; ++k) {
-        char buf[256];
+        char buf[RECV_BUF];
         sockaddr_in from{};
         auto flen = static_cast<SockLen>(sizeof(from));
         const int n = static_cast<int>(recvfrom(
@@ -395,6 +501,7 @@ bool NetSession::poll() {
                 a.h.seq = ++seq_;
                 a.port = htons(port_);
                 a.in_game = (connected_ || in_game_) ? 1u : 0u;
+                a.mode = static_cast<std::uint8_t>(mode_);
                 std::snprintf(a.name, sizeof(a.name), "%s", name_.c_str());
                 send_to(from.sin_addr.s_addr, from.sin_port, &a,
                         static_cast<int>(sizeof(a)));
@@ -417,6 +524,7 @@ bool NetSession::poll() {
                 if (s.address != addr || s.port != game_port) continue;
                 s.name = (a.name[0] != '\0') ? a.name : s.name;
                 s.in_game = a.in_game != 0;
+                s.mode = static_cast<NetMode>(std::min<int>(a.mode, 2));
                 s.seen = now;
                 found = true;
                 break;
@@ -427,6 +535,7 @@ bool NetSession::poll() {
                 s.address = addr;
                 s.port = game_port;
                 s.in_game = a.in_game != 0;
+                s.mode = static_cast<NetMode>(std::min<int>(a.mode, 2));
                 s.seen = now;
                 sessions_.push_back(s);
             }
@@ -437,7 +546,9 @@ bool NetSession::poll() {
         if (!is_peer(from.sin_addr.s_addr, from.sin_port)) {
             // Solo se acepta al rival ya conocido, salvo el saludo inicial
             // del host, que es justamente el que lo da a conocer.
-            if (!(role_ == NetRole::HOST && h.type == PKT_HELLO)) continue;
+            // Con un rival conectado, un saludo ajeno se ignora: si no, un
+            // tercero en la red le robaria el duelo al anfitrion.
+            if (!(role_ == NetRole::HOST && h.type == PKT_HELLO && !connected_)) continue;
             peer_addr_ = from.sin_addr.s_addr;
             peer_port_ = from.sin_port;
             has_peer_ = true;
@@ -463,6 +574,11 @@ bool NetSession::poll() {
         }
         case PKT_WELCOME: {
             if (role_ != NetRole::CLIENT) break;
+            mode_ = static_cast<NetMode>(std::min<std::uint32_t>(h.id, 2u));
+            if (h.seq != 0u) {
+                world_seed_ = h.seq;
+                world_preset_ = static_cast<int>(h.flags & 0x03);
+            }
             if (n >= static_cast<int>(sizeof(PktHello))) {
                 PktHello hp{};
                 std::memcpy(&hp, buf, sizeof(hp));
@@ -510,6 +626,7 @@ bool NetSession::poll() {
             while (seen_events_.size() > 32) seen_events_.pop_front();
             NetEvent e;
             e.kind = static_cast<NetEvent::Kind>(ep.kind);
+            e.target = ep.target;
             e.id = ep.h.id;
             e.amount = ep.amount;
             e.pos = Vec3{ep.pos[0], ep.pos[1], ep.pos[2]};
@@ -521,6 +638,57 @@ bool NetSession::poll() {
             } else {
                 events_.push_back(e);
             }
+            break;
+        }
+        case PKT_BOTS: {
+            if (role_ != NetRole::CLIENT) break;
+            if (n < static_cast<int>(sizeof(PktBotsHead))) break;
+            PktBotsHead bh{};
+            std::memcpy(&bh, buf, sizeof(bh));
+            const int nb = std::min<int>(bh.n_bots, NetBotsFrame::MAX_BOTS);
+            const int nm = std::min<int>(bh.n_msl, NetBotsFrame::MAX_MISSILES);
+            const std::size_t need = sizeof(PktBotsHead) + nb * sizeof(PktBot)
+                                     + nm * sizeof(PktMsl);
+            if (n < static_cast<int>(need)) break;      // truncado: se descarta entero
+            // Los paquetes llegan desordenados en UDP: uno viejo no debe
+            // pisar a uno nuevo.
+            if (static_cast<std::int32_t>(bh.h.seq - bots_seq_) <= 0 && bots_seq_ != 0) break;
+            bots_seq_ = bh.h.seq;
+            NetBotsFrame f;
+            f.sam_alive = bh.sam_alive;
+            f.sam_track = bh.sam_track;
+            f.score = bh.score;
+            f.kills = bh.kills;
+            f.wave = bh.wave;
+            const char* q = buf + sizeof(PktBotsHead);
+            for (int i = 0; i < nb; ++i, q += sizeof(PktBot)) {
+                PktBot pb{};
+                std::memcpy(&pb, q, sizeof(pb));
+                NetBot b;
+                b.id = pb.id;
+                b.hp = pb.hp;
+                b.alive = (pb.flags & 1u) != 0;
+                b.firing = (pb.flags & 2u) != 0;
+                b.team = (pb.flags & 4u) ? 1 : 0;
+                b.arch = static_cast<std::uint8_t>((pb.flags >> 3) & 3u);
+                b.pos = Vec3{pb.pos[0], pb.pos[1], pb.pos[2]};
+                b.vel = Vec3{pb.vel[0], pb.vel[1], pb.vel[2]};
+                b.bank = pb.bank;
+                f.bots.push_back(b);
+            }
+            for (int i = 0; i < nm; ++i, q += sizeof(PktMsl)) {
+                PktMsl pm{};
+                std::memcpy(&pm, q, sizeof(pm));
+                NetMissile m;
+                m.pos = Vec3{pm.pos[0], pm.pos[1], pm.pos[2]};
+                m.vel = Vec3{pm.vel[0], pm.vel[1], pm.vel[2]};
+                m.at_peer = (pm.flags & 1u) != 0;
+                m.from_air = (pm.flags & 2u) != 0;
+                m.decoyed = (pm.flags & 4u) != 0;
+                f.missiles.push_back(m);
+            }
+            bots_in_ = std::move(f);
+            bots_new_ = true;
             break;
         }
         case PKT_PING: {
@@ -578,6 +746,66 @@ void NetSession::send_state(const NetSnapshot& s) {
     send_raw(&p, static_cast<int>(sizeof(p)));
 }
 
+void NetSession::send_bots(const NetBotsFrame& f) {
+    if (!connected_ || role_ != NetRole::HOST) return;
+    const double now = clock_now();
+    if (now - last_bots_ < 1.0 / 15.0) return;
+    last_bots_ = now;
+    char buf[RECV_BUF];
+    const int nb = std::min<int>(static_cast<int>(f.bots.size()), NetBotsFrame::MAX_BOTS);
+    const int nm = std::min<int>(static_cast<int>(f.missiles.size()), NetBotsFrame::MAX_MISSILES);
+    PktBotsHead bh{};
+    bh.h.magic = MAGIC;
+    bh.h.version = VERSION;
+    bh.h.type = PKT_BOTS;
+    bh.h.seq = ++seq_;
+    bh.sam_alive = f.sam_alive;
+    bh.sam_track = f.sam_track;
+    bh.n_bots = static_cast<std::uint8_t>(nb);
+    bh.n_msl = static_cast<std::uint8_t>(nm);
+    bh.score = f.score;
+    bh.kills = f.kills;
+    bh.wave = f.wave;
+    std::memcpy(buf, &bh, sizeof(bh));
+    char* q = buf + sizeof(bh);
+    for (int i = 0; i < nb; ++i, q += sizeof(PktBot)) {
+        const NetBot& b = f.bots[static_cast<std::size_t>(i)];
+        PktBot pb{};
+        pb.id = b.id;
+        pb.hp = b.hp;
+        pb.flags = (b.alive ? 1u : 0u) | (b.firing ? 2u : 0u) | (b.team ? 4u : 0u)
+                   | static_cast<std::uint8_t>((b.arch & 3u) << 3);
+        pb.pos[0] = static_cast<float>(b.pos.x);
+        pb.pos[1] = static_cast<float>(b.pos.y);
+        pb.pos[2] = static_cast<float>(b.pos.z);
+        pb.vel[0] = static_cast<float>(b.vel.x);
+        pb.vel[1] = static_cast<float>(b.vel.y);
+        pb.vel[2] = static_cast<float>(b.vel.z);
+        pb.bank = b.bank;
+        std::memcpy(q, &pb, sizeof(pb));
+    }
+    for (int i = 0; i < nm; ++i, q += sizeof(PktMsl)) {
+        const NetMissile& m = f.missiles[static_cast<std::size_t>(i)];
+        PktMsl pm{};
+        pm.pos[0] = static_cast<float>(m.pos.x);
+        pm.pos[1] = static_cast<float>(m.pos.y);
+        pm.pos[2] = static_cast<float>(m.pos.z);
+        pm.vel[0] = static_cast<float>(m.vel.x);
+        pm.vel[1] = static_cast<float>(m.vel.y);
+        pm.vel[2] = static_cast<float>(m.vel.z);
+        pm.flags = (m.at_peer ? 1u : 0u) | (m.from_air ? 2u : 0u) | (m.decoyed ? 4u : 0u);
+        std::memcpy(q, &pm, sizeof(pm));
+    }
+    send_raw(buf, static_cast<int>(q - buf));
+}
+
+bool NetSession::take_bots(NetBotsFrame& out) {
+    if (!bots_new_) return false;
+    out = bots_in_;
+    bots_new_ = false;
+    return true;
+}
+
 void NetSession::send_event(const NetEvent& e) {
     if (!has_peer_) return;
     PktEvent p{};
@@ -586,6 +814,7 @@ void NetSession::send_event(const NetEvent& e) {
     p.h.type = PKT_EVENT;
     p.h.id = event_id_++;
     p.kind = static_cast<std::uint8_t>(e.kind);
+    p.target = e.target;
     p.amount = static_cast<float>(e.amount);
     p.pos[0] = static_cast<float>(e.pos.x);
     p.pos[1] = static_cast<float>(e.pos.y);

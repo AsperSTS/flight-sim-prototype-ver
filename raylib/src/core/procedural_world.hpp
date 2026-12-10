@@ -50,10 +50,11 @@ struct WorldParams {
     float ocean_depth = 400.0f;
     float lowland = 90.0f;          // altura de las tierras bajas
     float hills = 240.0f;           // amplitud de las colinas
-    float mountain = 3600.0f;       // altura máxima de las cordilleras
-    float mountain_wavelength = 9000.0f;
+    float mountain = 5400.0f;       // altura maxima de las cordilleras (escala Iztaccihuatl / Alpes)
+    float mountain_wavelength = 10500.0f;
     float detail = 1.5f;            // relieve fino del suelo
     uint32_t seed = 1337u;
+    int preset = 0;                 // 0 cordillera, 1 himalaya, 2 canon rojo, 3 archipielago
 
     // El caudal se mide en celdas de lluvia acumulada, y cada celda ahora
     // drena cuatro veces más terreno que en el mundo de 64 km. El umbral baja
@@ -67,6 +68,44 @@ struct WorldParams {
     float river_valley_width = 160.0f;
     float lake_min_depth = 2.0f;
 };
+
+inline WorldParams world_params_for_preset(uint32_t seed, int preset) {
+    WorldParams p;
+    p.seed = seed;
+    p.preset = (preset < 0 || preset > 3) ? 0 : preset;
+    switch (p.preset) {
+    case 1:  // HIMALAYA: cordilleras extremas de 7600 m, valles profundos y glaciares
+        p.mountain = 7600.0f;
+        p.mountain_wavelength = 11500.0f;
+        p.hills = 300.0f;
+        p.lowland = 140.0f;
+        break;
+    case 2:  // CANON ROJO: mesetas aridas, desiertos y canones tipo Colorado
+        p.mountain = 4400.0f;
+        p.mountain_wavelength = 10500.0f;
+        p.hills = 260.0f;
+        p.lowland = 190.0f;
+        break;
+    case 3:  // ARCHIPIELAGO: islas volcanicas, bahias y estrechos
+        p.mountain = 4800.0f;
+        p.mountain_wavelength = 8800.0f;
+        p.hills = 240.0f;
+        p.lowland = 75.0f;
+        break;
+    default: // CORDILLERA: volcanes nevados (~5400 m), bosques, canones y costas
+        p.mountain = 5400.0f;
+        p.mountain_wavelength = 10500.0f;
+        p.hills = 250.0f;
+        p.lowland = 110.0f;
+        break;
+    }
+    return p;
+}
+
+inline const char* world_preset_name(int preset) {
+    static const char* const N[4] = {"CORDILLERA", "HIMALAYA 8000M", "CANON ROJO", "ARCHIPIELAGO"};
+    return N[(preset < 0 || preset > 3) ? 0 : preset];
+}
 
 // Un punto del mundo tal y como se consulta desde el juego.
 struct WorldSample {

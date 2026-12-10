@@ -12,6 +12,7 @@
 // solapan suman brillo. Con el posproceso de bloom, lo aditivo brillante
 // sangra alrededor y es lo que vende una trazadora o una bengala.
 
+#include "app/gamepad_fix.hpp"
 #include "app/sim_loop.hpp"
 
 #include <raymath.h>
@@ -709,7 +710,7 @@ void Simulator::draw_weapons() {
 // ==========================================================================
 void Simulator::draw_combat_ui(Rectangle view) {
     const WeaponSystem& w = weapons;
-    const bool has_gp = gamepad_enabled && IsGamepadAvailable(0);
+    const bool has_gp = gamepad_enabled && first_gamepad() >= 0;
     const float cx = view.x + view.width * 0.5f;
     const float cy = view.y + view.height * 0.5f;
     const float right = view.x + view.width;
@@ -721,8 +722,84 @@ void Simulator::draw_combat_ui(Rectangle view) {
         const float rad = 96.0f;
         const Vector2 center{cx, cy};
         const float deg = ang * static_cast<float>(R2D);
-        DrawRing(center, rad - 5.0f, rad + 3.0f, deg - 24.0f, deg + 24.0f, 16,
-                 Color{245, 55, 45, u8(215.0 * a)});
+        DrawRing(center, rad - 6.0f, rad + 4.0f, deg - 28.0f, deg + 28.0f, 16,
+                 Color{245, 55, 45, u8(235.0 * a)});
+    }
+
+    // 1b. Hitmarker tactico en X cuando nuestros disparos/misiles aciertan
+    if (w.hit_marker_t > 0.01) {
+        const float a = static_cast<float>(clampd(w.hit_marker_t, 0.0, 1.0));
+        const bool is_kill = w.hit_marker_kill;
+        const float inner = is_kill ? 9.0f : 7.0f;
+        const float outer = (is_kill ? 24.0f : 16.0f) + (1.0f - a) * (is_kill ? 8.0f : 3.0f);
+        const float thick = is_kill ? 2.8f : 2.0f;
+        const Color hc = is_kill
+            ? Color{255, 78, 56, u8(255.0 * a)}
+            : Color{255, 224, 130, u8(240.0 * a)};
+        const float dirs[4][2] = {{1, 1}, {-1, 1}, {1, -1}, {-1, -1}};
+        for (const auto& d : dirs) {
+            DrawLineEx(Vector2{cx + d[0] * inner, cy + d[1] * inner},
+                       Vector2{cx + d[0] * outer, cy + d[1] * outer}, thick, hc);
+        }
+        if (is_kill) {
+            DrawCircleLines(static_cast<int>(cx), static_cast<int>(cy),
+                            outer + 4.0f, Color{255, 195, 70, u8(170.0 * a)});
+        }
+    }
+
+    // 1b2. Aviso "DISPARA" bajo la mira cuando hay enganche activo (estilo Ace Combat)
+    if (w.locked && w.missiles_left > 0 && w.kill_banner_t <= 0.01) {
+        const bool pulse = (static_cast<int>(GetTime() * 6.0) % 2) == 0;
+        const Color sc = pulse ? theme::PHOS : theme::PHOS_MID;
+        const Rectangle sb{cx - 42.0f, cy + 54.0f, 84.0f, 20.0f};
+        DrawRectangleRec(sb, Color{10, 32, 22, 130});
+        DrawRectangleLinesEx(sb, 1.5f, sc);
+        ui::text_center(cx, sb.y + 4.0f, "DISPARA", 10.5f, sc, 1.4f, ui::Weight::SemiBold);
+    }
+
+    // 1c. Barra luminosa estilo Ace Combat de confirmacion de derribo / captura
+    if (w.kill_banner_t > 0.01 && !w.kill_banner.empty()) {
+        const float fade = static_cast<float>(clampd(w.kill_banner_t / 0.65, 0.0, 1.0));
+        const Color kc = (w.kill_streak >= 2) ? theme::AMBER : theme::PHOS;
+        const float bar_w = std::max(300.0f,
+            ui::width(w.kill_banner.c_str(), 12.5f, 1.8f, ui::Weight::SemiBold) + 64.0f);
+        const float by = cy - 118.0f;
+        // Resplandor horizontal suave en capas (sin recuadro pesado)
+        DrawRectangleGradientH(static_cast<int>(cx - bar_w * 0.55f), static_cast<int>(by),
+                               static_cast<int>(bar_w * 0.55f), 26,
+                               Color{kc.r, kc.g, kc.b, 0},
+                               Color{kc.r, kc.g, kc.b, u8(95.0 * fade)});
+        DrawRectangleGradientH(static_cast<int>(cx), static_cast<int>(by),
+                               static_cast<int>(bar_w * 0.55f), 26,
+                               Color{kc.r, kc.g, kc.b, u8(95.0 * fade)},
+                               Color{kc.r, kc.g, kc.b, 0});
+        DrawLineEx({cx - bar_w * 0.42f, by}, {cx + bar_w * 0.42f, by},
+                   1.5f, theme::with_alpha(kc, u8(210.0 * fade)));
+        DrawLineEx({cx - bar_w * 0.42f, by + 26.0f}, {cx + bar_w * 0.42f, by + 26.0f},
+                   1.5f, theme::with_alpha(kc, u8(210.0 * fade)));
+        ui::text_center(cx, by + 6.0f, w.kill_banner.c_str(), 12.5f,
+                        theme::with_alpha(theme::BONE, u8(255.0 * fade)), 1.8f,
+                        ui::Weight::SemiBold);
+    }
+
+    // 1d. Subtitulo de radio tactica arriba-centro (estilo Ace Combat << ... >>)
+    // Cede el espacio al RWR si hay misil o rastreo activo para no tapar alertas.
+    if (!w.feed.empty() && !w.rwr_launch && !w.rwr_tracking) {
+        const WeaponSystem::FeedEntry& last = w.feed.back();
+        if (last.age < 4.8 && (last.kind == WeaponSystem::FeedEntry::RADIO
+                               || last.kind == WeaponSystem::FeedEntry::WARN)) {
+            const float fade = static_cast<float>(clampd((4.8 - last.age) / 0.8, 0.0, 1.0));
+            const bool warn = (last.kind == WeaponSystem::FeedEntry::WARN);
+            const Color rc = warn ? theme::RED_ : theme::CYAN_;
+            const char* speaker = warn ? "ALERTA TACTICA" : "CONTROL AWACS";
+            const std::string line = std::string("<< ") + last.text + " >>";
+            ui::text_center(cx, view.y + 58.0f, speaker, 9.5f,
+                            theme::with_alpha(rc, u8(235.0 * fade)), 1.5f,
+                            ui::Weight::SemiBold);
+            ui::text_center(cx, view.y + 72.0f, line.c_str(), 11.0f,
+                            theme::with_alpha(theme::BONE, u8(245.0 * fade)), 0.8f,
+                            ui::Weight::SemiBold);
+        }
     }
 
     // 2. Columna tactica izquierda (a la derecha de los datos de vuelo, libre de radar y cintas)
@@ -742,38 +819,63 @@ void Simulator::draw_combat_ui(Rectangle view) {
                               : theme::HAIRLINE_HI, theme::R_PANEL);
         ui::icon(rtb ? ui::Icon::Check : ui::Icon::Target,
                  lx + 16.0f, ly + 18.0f, 13.0f, rtb ? theme::PHOS : theme::AMBER);
-        ui::text(lx + 30.0f, ly + 9.0f,
-                 net_mode ? "DUELO · 1 CONTRA 1"
-                          : TextFormat("M%02d · %s", w.mission.number,
-                                       w.mission.name.c_str()),
+        const char* card_title = nullptr;
+        if (net_mode) {
+            const NetMode nm = net_kind();
+            card_title = (nm == NetMode::COOP)
+                ? TextFormat("COOP · OLA %d", w.wave)
+                : (nm == NetMode::VERSUS
+                    ? TextFormat("ENEMIGOS · %d - %d", net_kills, net_deaths)
+                    : TextFormat("DUELO · %d - %d", net_kills, net_deaths));
+        } else {
+            card_title = TextFormat("M%02d · %s", w.mission.number, w.mission.name.c_str());
+        }
+        ui::text(lx + 30.0f, ly + 9.0f, card_title,
                  10.0f, theme::BONE, 0.9f, ui::Weight::SemiBold);
         if (rtb) {
             const bool blink = (static_cast<int>(GetTime() * 3.0) % 2) == 0;
-            ui::text(lx + 30.0f, ly + 25.0f, "REGRESA A PISTA (RTB)", 9.0f,
-                     blink ? theme::PHOS : theme::PHOS_MID, 0.8f, ui::Weight::SemiBold);
+            const bool is_cap = (w.mission.kind == MissionKind::AIRFIELD_CAPTURE);
+            ui::text(lx + 30.0f, ly + 25.0f,
+                     is_cap ? "ATERRIZA EN PISTA (CAPTURA)" : "ATERRIZA EN BASE / PORTAAV.",
+                     8.5f, blink ? theme::PHOS : theme::PHOS_MID, 0.6f, ui::Weight::SemiBold);
             ui::bar(Rectangle{lx + 12.0f, ly + 43.0f, lw - 24.0f, 4.0f}, 1.0,
                     theme::PHOS, theme::with_alpha(theme::PHOS_LOW, 160));
         } else if (net_mode) {
-            // En un duelo no hay objetivo numerico: lo unico que importa es
-            // si el rival sigue en el aire y cuanto casco le queda.
-            const Bandit* rival = nullptr;
-            for (const Bandit& b : w.bandits)
-                if (b.remote) rival = &b;
-            const bool up = rival != nullptr && rival->alive;
-            const double hp = up ? clampd(rival->hp / 100.0, 0.0, 1.0) : 0.0;
-            ui::text(lx + 30.0f, ly + 25.0f,
-                     up ? TextFormat("RIVAL EN EL AIRE  %d %%", static_cast<int>(hp * 100.0))
-                        : "RIVAL DERRIBADO",
-                     9.0f, up ? theme::STEEL : theme::PHOS, 0.8f);
-            ui::bar(Rectangle{lx + 12.0f, ly + 43.0f, lw - 24.0f, 4.5f},
-                    up ? hp : 1.0, up ? theme::RED_ : theme::PHOS,
-                    theme::with_alpha(theme::HAIRLINE, 180));
+            const NetMode nm = net_kind();
+            const Bandit* peer_b = nullptr;
+            int hostiles = 0;
+            for (const Bandit& b : w.bandits) {
+                if (b.remote && b.net_id == 0) peer_b = &b;
+                else if (b.alive && !b.ally && !b.friendly) ++hostiles;
+            }
+            const bool up = peer_b != nullptr && peer_b->alive;
+            const double hp = up ? clampd(peer_b->hp / 100.0, 0.0, 1.0) : 0.0;
+            if (nm == NetMode::COOP) {
+                ui::text(lx + 30.0f, ly + 25.0f,
+                         TextFormat("HOSTILES %d · ALIADO %d%%",
+                                    hostiles, static_cast<int>(hp * 100.0)),
+                         9.0f, up ? theme::CYAN_ : theme::AMBER, 0.7f);
+                ui::bar(Rectangle{lx + 12.0f, ly + 43.0f, lw - 24.0f, 4.5f},
+                        up ? hp : 0.0, theme::CYAN_,
+                        theme::with_alpha(theme::HAIRLINE, 180));
+            } else {
+                const char* rival_txt = !up ? "RIVAL DERRIBADO"
+                    : (nm == NetMode::VERSUS
+                        ? TextFormat("RIVAL %d%% · IA %d", static_cast<int>(hp * 100.0), hostiles)
+                        : TextFormat("RIVAL %d%%", static_cast<int>(hp * 100.0)));
+                ui::text(lx + 30.0f, ly + 25.0f, rival_txt,
+                         9.0f, up ? theme::STEEL : theme::PHOS, 0.7f);
+                ui::bar(Rectangle{lx + 12.0f, ly + 43.0f, lw - 24.0f, 4.5f},
+                        up ? hp : 1.0, up ? theme::RED_ : theme::PHOS,
+                        theme::with_alpha(theme::HAIRLINE, 180));
+            }
         } else {
             const int goal = std::max(w.mission.goal, 1);
             const double frac = clampd(static_cast<double>(w.mission.done) / goal, 0.0, 1.0);
             ui::text(lx + 30.0f, ly + 25.0f,
-                     TextFormat("OBJETIVO  %d / %d", w.mission.done, w.mission.goal),
-                     9.0f, theme::STEEL, 0.8f);
+                     TextFormat("OBJ %d/%d · IA %s", w.mission.done, w.mission.goal,
+                                WeaponSystem::ai_difficulty_name(w.ai_difficulty)),
+                     9.0f, theme::STEEL, 0.7f);
             ui::bar(Rectangle{lx + 12.0f, ly + 43.0f, lw - 24.0f, 4.5f}, frac,
                     theme::AMBER, theme::with_alpha(theme::HAIRLINE, 180));
         }
@@ -821,6 +923,31 @@ void Simulator::draw_combat_ui(Rectangle view) {
                 ui::text(kx, ly + 26.0f, clabels[i], 8.0f,
                          act ? theme::BONE : theme::STEEL_DIM, 0.3f);
                 kx += ui::width(clabels[i], 8.0f, 0.3f) + 8.0f;
+            }
+        }
+
+        // Registro tactico compacto (ultimas 3 lineas para mantener limpio el cristal)
+        if (!w.feed.empty()) {
+            float fy = ly + 54.0f;
+            const std::size_t start_i = (w.feed.size() > 3) ? (w.feed.size() - 3) : 0;
+            for (std::size_t fi = start_i; fi < w.feed.size(); ++fi) {
+                const WeaponSystem::FeedEntry& fe = w.feed[fi];
+                const float fade = static_cast<float>(clampd((9.5 - fe.age) / 1.5, 0.0, 1.0));
+                if (fade <= 0.02f) continue;
+                Color fc = theme::BONE;
+                if (fe.kind == WeaponSystem::FeedEntry::KILL) fc = theme::PHOS;
+                else if (fe.kind == WeaponSystem::FeedEntry::WARN) fc = theme::RED_;
+                else if (fe.kind == WeaponSystem::FeedEntry::RADIO) fc = theme::CYAN_;
+                const float fw = std::min(320.0f,
+                    ui::width(fe.text.c_str(), 8.5f, 0.5f, ui::Weight::SemiBold) + 18.0f);
+                const Rectangle fb{lx, fy, fw, 20.0f};
+                ui::glass(fb, 0.48f * fade, 3.0f);
+                DrawRectangle(static_cast<int>(fb.x), static_cast<int>(fb.y + 3.0f),
+                              2, 14, theme::with_alpha(fc, u8(230.0 * fade)));
+                ui::text(fb.x + 8.0f, fb.y + 4.0f, fe.text.c_str(), 8.5f,
+                         theme::with_alpha(fc, u8(245.0 * fade)), 0.5f,
+                         ui::Weight::SemiBold);
+                fy += 23.0f;
             }
         }
 
@@ -898,6 +1025,52 @@ void Simulator::draw_combat_ui(Rectangle view) {
                     theme::with_alpha(theme::RED_DIM, 130));
         }
     }
+
+    // 4. Silueta tactica de danos y pilones de misiles (junto al bloque de armas,
+    //    sin solapar la cinta de altitud ni el panel de armamento en cabina 1P)
+    {
+        const float dmg_pct = static_cast<float>(clampd(100.0 - w.hull, 0.0, 100.0));
+        const Color scol = (dmg_pct < 30.0f) ? theme::PHOS
+                         : ((dmg_pct < 65.0f) ? theme::AMBER : theme::RED_);
+        const float sx = right - 304.0f;
+        const float sy = view.y + view.height - 96.0f;
+        const Rectangle dbox{sx - 44.0f, sy - 34.0f, 88.0f, 86.0f};
+        ui::glass(dbox, 0.55f, 5.0f);
+        ui::outline(dbox, theme::HAIRLINE, 5.0f);
+        // Silueta estilizada del caza vista desde arriba (lineas nitidas de fosforo)
+        const Vector2 nose{sx, sy - 22.0f};
+        const Vector2 wing_l{sx - 20.0f, sy + 4.0f};
+        const Vector2 wing_r{sx + 20.0f, sy + 4.0f};
+        const Vector2 tail_l{sx - 9.0f, sy + 18.0f};
+        const Vector2 tail_r{sx + 9.0f, sy + 18.0f};
+        DrawLineEx(nose, wing_l, 1.8f, scol);
+        DrawLineEx(nose, wing_r, 1.8f, scol);
+        DrawLineEx(wing_l, {sx - 5.5f, sy + 8.0f}, 1.6f, scol);
+        DrawLineEx(wing_r, {sx + 5.5f, sy + 8.0f}, 1.6f, scol);
+        DrawLineEx({sx - 5.5f, sy + 8.0f}, tail_l, 1.6f, scol);
+        DrawLineEx({sx + 5.5f, sy + 8.0f}, tail_r, 1.6f, scol);
+        DrawLineEx(tail_l, tail_r, 1.5f, scol);
+        DrawLineEx(nose, {sx, sy + 16.0f}, 1.2f, theme::with_alpha(scol, 150));
+
+        // Iconos de misiles R-77 listos a ambos lados de las alas
+        const int shown_m = std::min(w.missiles_left, 4);
+        for (int i = 0; i < 4; ++i) {
+            const float side_s = (i < 2) ? -1.0f : 1.0f;
+            const float off = ((i % 2) == 0) ? 26.0f : 33.0f;
+            const bool loaded = (i < shown_m);
+            const Color mc = loaded ? theme::PHOS : theme::with_alpha(theme::STEEL_DIM, 90);
+            DrawLineEx({sx + side_s * off, sy - 10.0f}, {sx + side_s * off, sy + 10.0f},
+                       loaded ? 2.2f : 1.2f, mc);
+        }
+        ui::text_center(sx, sy + 23.0f, TextFormat("DMG %.0f%%", dmg_pct), 8.5f,
+                        scol, 0.9f, ui::Weight::SemiBold);
+        if (!net_mode) {
+            const int cap = airfields.captured_count();
+            const int tot = static_cast<int>(airfields.all().size());
+            ui::text_center(sx, sy + 35.0f, TextFormat("BASES %d/%d", cap, tot), 8.0f,
+                            theme::CYAN_, 0.7f, ui::Weight::SemiBold);
+        }
+    }
 }
 
 // ==========================================================================
@@ -928,7 +1101,7 @@ void Simulator::draw_death_screen(Rectangle view) {
     const float fade = static_cast<float>(clampd(death_t_ / 0.85, 0.0, 1.0));
     const float cx = view.x + view.width * 0.5f;
     const float cy = view.y + view.height * 0.5f;
-    const bool has_gp = gamepad_enabled && IsGamepadAvailable(0);
+    const bool has_gp = gamepad_enabled && first_gamepad() >= 0;
 
     // Velo oscuro carmesi progresivo
     DrawRectangleRec(view, Color{14, 6, 8, u8(165.0 * fade)});
@@ -1018,7 +1191,7 @@ void Simulator::draw_debrief(Rectangle view) {
     const float fade = static_cast<float>(clampd(debrief_t_ / 0.6, 0.0, 1.0));
     const float cx = view.x + view.width * 0.5f;
     const float cy = view.y + view.height * 0.5f;
-    const bool has_gp = gamepad_enabled && IsGamepadAvailable(0);
+    const bool has_gp = gamepad_enabled && first_gamepad() >= 0;
 
     DrawRectangleRec(view, Color{6, 14, 12, u8(145.0 * fade)});
 

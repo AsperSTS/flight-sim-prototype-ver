@@ -50,7 +50,8 @@ public:
     enum Mode { COCKPIT = 0, CHASE = 1, ORBIT = 2, FLYBY = 3 };
     static const char* NAMES[4];
 
-    Mode mode = CHASE;
+    // Primera persona (cabina) por defecto; F1 alterna a persecucion/orbita.
+    Mode mode = COCKPIT;
     double fov = 65.0;                 // grados, ajustable con la rueda
     // Mirilla / vista libre controlada con el trackpad
     double look_yaw = 0.0, look_pitch = 0.0;

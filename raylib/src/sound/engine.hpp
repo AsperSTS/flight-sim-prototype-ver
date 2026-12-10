@@ -55,6 +55,7 @@ public:
         double light_hit = 0.0;   // golpe de dano
         double sonic_boom = 0.0;  // estampido sonico al cruzar Mach 1.0
         double kill_chime = 0.0;  // confirmacion tactica de derribo / baja
+        double radio_beep = 0.0;  // pitido corto de radio tactica / AWACS
         double sam_prox = 0.0;    // 0..1 misil SAM acercandose (< 1.8 km)
         bool locked = false;      // tono de blanco fijado para misil
         bool rwr_track = false;   // pitido RWR de radar SAM rastreando
@@ -111,6 +112,8 @@ private:
     double kill_env_ = 0.0;
     double kill_t_ = 0.0;
     double kill_phase_ = 0.0;
+    double radio_env_ = 0.0;
+    double radio_phase_ = 0.0;
     double sam_prox_ = 0.0;
     double sam_phase_ = 0.0;
     double avionics_t_ = 0.0;
