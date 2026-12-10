@@ -743,7 +743,9 @@ void Simulator::draw_combat_ui(Rectangle view) {
         ui::icon(rtb ? ui::Icon::Check : ui::Icon::Target,
                  lx + 16.0f, ly + 18.0f, 13.0f, rtb ? theme::PHOS : theme::AMBER);
         ui::text(lx + 30.0f, ly + 9.0f,
-                 TextFormat("M%02d · %s", w.mission.number, w.mission.name.c_str()),
+                 net_mode ? "DUELO · 1 CONTRA 1"
+                          : TextFormat("M%02d · %s", w.mission.number,
+                                       w.mission.name.c_str()),
                  10.0f, theme::BONE, 0.9f, ui::Weight::SemiBold);
         if (rtb) {
             const bool blink = (static_cast<int>(GetTime() * 3.0) % 2) == 0;
@@ -751,6 +753,21 @@ void Simulator::draw_combat_ui(Rectangle view) {
                      blink ? theme::PHOS : theme::PHOS_MID, 0.8f, ui::Weight::SemiBold);
             ui::bar(Rectangle{lx + 12.0f, ly + 43.0f, lw - 24.0f, 4.0f}, 1.0,
                     theme::PHOS, theme::with_alpha(theme::PHOS_LOW, 160));
+        } else if (net_mode) {
+            // En un duelo no hay objetivo numerico: lo unico que importa es
+            // si el rival sigue en el aire y cuanto casco le queda.
+            const Bandit* rival = nullptr;
+            for (const Bandit& b : w.bandits)
+                if (b.remote) rival = &b;
+            const bool up = rival != nullptr && rival->alive;
+            const double hp = up ? clampd(rival->hp / 100.0, 0.0, 1.0) : 0.0;
+            ui::text(lx + 30.0f, ly + 25.0f,
+                     up ? TextFormat("RIVAL EN EL AIRE  %d %%", static_cast<int>(hp * 100.0))
+                        : "RIVAL DERRIBADO",
+                     9.0f, up ? theme::STEEL : theme::PHOS, 0.8f);
+            ui::bar(Rectangle{lx + 12.0f, ly + 43.0f, lw - 24.0f, 4.5f},
+                    up ? hp : 1.0, up ? theme::RED_ : theme::PHOS,
+                    theme::with_alpha(theme::HAIRLINE, 180));
         } else {
             const int goal = std::max(w.mission.goal, 1);
             const double frac = clampd(static_cast<double>(w.mission.done) / goal, 0.0, 1.0);
