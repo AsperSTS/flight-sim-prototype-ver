@@ -102,7 +102,7 @@ case "${1:-compilar}" in
     pruebas)
         comprobar_dependencias
         cmake -S "$DIR" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release >/dev/null
-        cmake --build "$BUILD" -j"$NUCLEOS" --target physics_test toolchain_test sound_test
+        cmake --build "$BUILD" -j"$NUCLEOS" --target physics_test toolchain_test sound_test net_test mp_test
         ( cd "$BUILD" && ctest --output-on-failure )
         ;;
     sonidos)

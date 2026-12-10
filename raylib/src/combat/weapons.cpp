@@ -336,6 +336,11 @@ void WeaponSystem::hurt_player(double amount, const char* cause, const Vec3& fro
     hit_dir_y = -local.z / l;
 }
 
+void WeaponSystem::apply_remote_hit(double amount, const Vec3& from,
+                                    const FlightDynamics& p) {
+    hurt_player(amount, "Fuego del rival", from, p);
+}
+
 void WeaponSystem::kill_bandit(Bandit& b, bool by_player) {
     if (!b.alive) return;
     b.alive = false;
@@ -1074,6 +1079,10 @@ void WeaponSystem::update(double dt, const Terrain& terrain, const FlightDynamic
     new_blasts.clear();
     bullet_hit_player = false;
     missile_near_miss = 0;
+    // `remote_hits` NO se limpia aqui: `update` corre una vez por subpaso de
+    // fisica (hasta cinco por fotograma), y un impacto del primero se
+    // perderia antes de que el bucle de red lo mande. Lo consume la capa de
+    // red, que es quien lo vacia.
     hit_flash = std::max(0.0, hit_flash - dt * 1.4);
     const bool pl_ok = player && !player->crashed;
 
@@ -1087,7 +1096,7 @@ void WeaponSystem::update(double dt, const Terrain& terrain, const FlightDynamic
             wing_alive = true;
             wing_index = i;
             if (player) think_wingman(i, dt, terrain, *player);
-        } else if (player) {
+        } else if (player && !b.remote) {
             think_bandit(i, dt, terrain, *player);
         }
         // Dano visible: humo cuando esta herido, fuego cuando esta a punto de caer.
@@ -1161,12 +1170,19 @@ void WeaponSystem::update(double dt, const Terrain& terrain, const FlightDynamic
             continue;
         }
         for (Bullet& b : bullets) {
-            if (!b.alive || b.owner == 1) continue;
+            if (!b.alive || b.owner == 1 || b.visual) continue;
             if (seg_dist(b.prev, b.pos, bd.pos) < 22.0) {
                 b.alive = false;
                 if (b.owner == 0) ++shots_hit;
-                bd.hp -= bandit_dmg;
                 fx.impact(b.pos, norm_or(b.vel, Vec3{1, 0, 0}), FxSystem::METAL);
+                if (bd.remote) {
+                    // El casco del rival lo lleva su cliente: aqui solo se
+                    // confirma el impacto y se manda.
+                    if (b.owner == 0)
+                        remote_hits.push_back(RemoteHit{bd.remote_id, bandit_dmg, b.pos});
+                    continue;
+                }
+                bd.hp -= bandit_dmg;
                 if (bd.hp <= 0.0) {
                     kill_bandit(bd, true);
                     ++kills_air;
@@ -1180,9 +1196,16 @@ void WeaponSystem::update(double dt, const Terrain& terrain, const FlightDynamic
         }
         if (!bd.alive) continue;
         for (Missile& m : missiles) {
-            if (m.alive && glm::length(m.pos - bd.pos) < 46.0) {
+            if (!m.alive || m.visual) continue;
+            if (glm::length(m.pos - bd.pos) < 46.0) {
                 m.alive = false;
                 if (m.owner == 0) ++shots_hit;
+                if (bd.remote) {
+                    if (m.owner == 0)
+                        remote_hits.push_back(RemoteHit{bd.remote_id, 120.0, bd.pos});
+                    add_blast(bd.pos, 3.2, 1.65);
+                    break;
+                }
                 kill_bandit(bd, true);
                 ++kills_air;
                 score += (m.owner == 0) ? 500 : 250;
@@ -1194,13 +1217,18 @@ void WeaponSystem::update(double dt, const Terrain& terrain, const FlightDynamic
         }
     }
     bandits.erase(std::remove_if(bandits.begin(), bandits.end(),
-                                 [](const Bandit& b) { return !b.alive; }),
+                                 [](const Bandit& b) {
+                                     // El rival de red se queda aunque caiga:
+                                     // su cliente lo resucita y hay que tener
+                                     // donde ponerlo.
+                                     return !b.alive && !b.remote;
+                                 }),
                   bandits.end());
 
     // --- Balas enemigas contra el jugador ---------------------------------
     if (pl_ok) {
         for (Bullet& b : bullets) {
-            if (!b.alive || b.owner != 1) continue;
+            if (!b.alive || b.owner != 1 || b.visual) continue;
             if (seg_dist(b.prev, b.pos, player->pos) < 7.5) {
                 b.alive = false;
                 bullet_hit_player = true;
@@ -1231,7 +1259,7 @@ void WeaponSystem::update(double dt, const Terrain& terrain, const FlightDynamic
         const double r = (g.kind == GroundTarget::SHIP) ? 34.0 : 9.0;
         const Vec3 center = g.pos + Vec3{0.0, 0.0, g.kind == GroundTarget::SHIP ? -6.0 : -1.5};
         for (Bullet& b : bullets) {
-            if (!b.alive || b.owner == 1) continue;
+            if (!b.alive || b.owner == 1 || b.visual) continue;
             if (seg_dist(b.prev, b.pos, center) < r) {
                 b.alive = false;
                 if (b.owner == 0) ++shots_hit;
@@ -1240,7 +1268,7 @@ void WeaponSystem::update(double dt, const Terrain& terrain, const FlightDynamic
             }
         }
         for (Missile& m : missiles) {
-            if (!m.alive) continue;
+            if (!m.alive || m.visual) continue;
             if (glm::length(m.pos - center) < r + 18.0) {
                 m.alive = false;
                 if (m.owner == 0) ++shots_hit;
@@ -1271,7 +1299,7 @@ void WeaponSystem::update(double dt, const Terrain& terrain, const FlightDynamic
     for (SamBattery& sb : sams) {
         if (!sb.alive) continue;
         for (Bullet& b : bullets) {
-            if (b.alive && b.owner != 1 && seg_dist(b.prev, b.pos, sb.pos) < 28.0) {
+            if (b.alive && !b.visual && b.owner != 1 && seg_dist(b.prev, b.pos, sb.pos) < 28.0) {
                 b.alive = false;
                 if (b.owner == 0) ++shots_hit;
                 sb.hp -= 10.0;
@@ -1289,7 +1317,7 @@ void WeaponSystem::update(double dt, const Terrain& terrain, const FlightDynamic
         }
         if (!sb.alive) continue;
         for (Missile& m : missiles) {
-            if (m.alive && glm::length(m.pos - sb.pos) < 52.0) {
+            if (m.alive && !m.visual && glm::length(m.pos - sb.pos) < 52.0) {
                 m.alive = false;
                 if (m.owner == 0) ++shots_hit;
                 sb.alive = false;

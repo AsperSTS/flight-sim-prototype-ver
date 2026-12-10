@@ -48,8 +48,15 @@ void txt_right(int right, int y, const char* s, int size, Color c,
 // armamento marcaba "0 tiros" y "0 misiles" con el arma llena.
 //
 // Variadicas y con el atributo `format`, el tipo real de cada argumento se
-// conserva y clang comprueba cada llamada contra su formato.
-__attribute__((format(printf, 1, 2)))
+// conserva y el compilador comprueba cada llamada contra su formato. MSVC no
+// entiende `__attribute__`, pero tiene el equivalente `_Printf_format_string_`
+// en <sal.h>, que llega por <cstdarg>/<cstdio> segun el SDK.
+#if defined(__GNUC__) || defined(__clang__)
+#define SU57_PRINTF_LIKE(a, b) __attribute__((format(printf, a, b)))
+#else
+#define SU57_PRINTF_LIKE(a, b)
+#endif
+SU57_PRINTF_LIKE(1, 2)
 std::string f1(const char* fmt, ...) {
     char b[128];
     va_list ap;
@@ -58,7 +65,7 @@ std::string f1(const char* fmt, ...) {
     va_end(ap);
     return b;
 }
-__attribute__((format(printf, 1, 2)))
+SU57_PRINTF_LIKE(1, 2)
 std::string f2(const char* fmt, ...) {
     char b[128];
     va_list ap;

@@ -20,13 +20,45 @@ course in [`docs/`](docs/README.md) has 17 accompanying volumes.
 Requires `cmake`, `glm` and `eigen` (`brew install cmake glm eigen`); raylib
 is included in `raylib/thirdparty/`.
 
+On Windows use PowerShell, with Visual Studio 2022 (Build Tools is enough,
+including the C++ desktop workload) and CMake:
+
+```powershell
+.\compilar.ps1 volar
+```
+
+GLM and Eigen are looked up in vcpkg; if missing, CMake fetches them with
+FetchContent, which needs `git` on the PATH.
+
 | Command | What it does |
 |---------|--------------|
 | `./compilar.sh` | compile |
 | `./compilar.sh volar` | compile and fly (`volar` = fly) |
-| `./compilar.sh pruebas` | run the physics tests (`pruebas` = tests) |
+| `./compilar.sh pruebas` | run the physics, sound and network tests (`pruebas` = tests) |
 | `./compilar.sh final` | release build, with resources and icon (`final` = release) |
 | `./compilar.sh limpiar` | delete `build/` and `build-final/` (`limpiar` = clean) |
+
+On Windows, `.\compilar.ps1` takes the same commands (`compilar`, `volar`,
+`pruebas`, `sonidos`, `final`, `limpiar`).
+
+## Multiplayer
+
+A 1v1 duel over UDP on a local network. One machine hosts, the other joins
+with its IP; there is no dedicated server:
+
+1. **MENU → MULTIPLAYER → CREATE ROOM** on the hosting machine. It shows its
+   local IP and the port (45871 by default).
+2. On the other machine, **JOIN**, type that IP and the same port.
+3. Once both say **CONNECTED**, **TAKE OFF**.
+
+Each pilot simulates their own aircraft with the full physics and sends its
+state 30 times per second; the other side draws it interpolated. Hits are
+decided by whoever fires and travel as events, so the hull that counts is
+always the receiver's. You respawn after 5 seconds: the duel does not end on
+the first kill.
+
+If the router or the Windows firewall blocks the port, allow UDP on the
+private network. On the same WiFi nothing else is needed.
 
 The release build lands in `raylib/build-final/` and is called
 `maz-simulator`: the binary with its `resources/` folder alongside and, on

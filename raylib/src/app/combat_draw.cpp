@@ -887,6 +887,27 @@ void Simulator::draw_combat_ui(Rectangle view) {
 // PANTALLA AL MORIR / DERRIBO
 // ==========================================================================
 void Simulator::draw_death_screen(Rectangle view) {
+    // En un duelo no hay "reiniciar vuelo": se reaparece solo a los cinco
+    // segundos. Se dice cuanto falta en vez de ofrecer botones que aqui no
+    // significan nada.
+    if (net_mode) {
+        const float cx = view.x + view.width * 0.5f;
+        const float cy = view.y + view.height * 0.5f;
+        DrawRectangleRec(view, Color{14, 6, 8, 150});
+        const Rectangle card{cx - 240.0f, cy - 70.0f, 480.0f, 140.0f};
+        ui::glass(card, 0.92f, 8.0f);
+        ui::outline(card, theme::with_alpha(theme::RED_, 200), 8.0f, 1.5f);
+        ui::text_center(cx, card.y + 26.0f, "AVION DERRIBADO", 24.0f,
+                        theme::RED_, 2.6f, ui::Weight::SemiBold);
+        const int left = static_cast<int>(std::ceil(std::max(0.0, 5.0 - net_respawn_t_)));
+        ui::text_center(cx, card.y + 68.0f,
+                        TextFormat("REAPARECES EN %d", left), 16.0f,
+                        theme::BONE, 1.6f, ui::Weight::Medium);
+        ui::text_center(cx, card.y + 100.0f,
+                        "EL DUELO SIGUE: NO CIERRES LA PARTIDA", 9.5f,
+                        theme::STEEL, 1.2f);
+        return;
+    }
     const float fade = static_cast<float>(clampd(death_t_ / 0.85, 0.0, 1.0));
     const float cx = view.x + view.width * 0.5f;
     const float cy = view.y + view.height * 0.5f;

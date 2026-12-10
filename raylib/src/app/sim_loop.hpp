@@ -14,6 +14,7 @@
 #include "core/dynamics.hpp"
 #include "core/environment.hpp"
 #include "core/logging.hpp"
+#include "net/net.hpp"
 #include "sound/sound.hpp"
 #include "view/daynight.hpp"
 #include "view/hud.hpp"
@@ -93,6 +94,15 @@ public:
 
     Simulator();
 
+    // --- Multijugador ------------------------------------------------------
+    // La sesion la posee el simulador para que el lobby y el vuelo compartan
+    // el mismo socket. `start_net` arranca un duelo sin IA y separa a los dos
+    // aviones; `net_tick` manda el estado propio y coloca al rival.
+    NetSession net;
+    bool net_mode = false;
+    void start_net();
+    void net_tick(double dt);
+
     // Rellena la lista de contactos (portaaviones, torres, blancos, pistas).
     // Se llama desde la carga, cuando el relieve ya existe.
     void prepare_contacts();
@@ -138,6 +148,16 @@ private:
     double death_t_ = 0.0;
     double debrief_t_ = 0.0;
     double smoke_acc_ = 0.0;
+    // Multijugador: estado del rival y temporizadores.
+    int net_remote_id_ = 0;
+    bool net_remote_was_alive_ = false;
+    bool net_was_connected_ = false;
+    double net_fire_acc_ = 0.0;
+    double net_respawn_t_ = 0.0;
+    void net_ensure_remote();
+    void net_strip_ai();
+    void net_place_squad();
+    void net_respawn();
     // Particulas: textura suave compartida por humo, fuego y destellos.
     Texture2D puff_tex_{};
     bool puff_ready_ = false;

@@ -21,6 +21,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <algorithm>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -69,6 +70,9 @@ struct Args {
     bool demo_weapons = false;
     int page = -1;             // pagina del panel (0-3)
     int aircraft = -1;         // 0 = su57, 1 = f22
+    int net_host = 0;          // >0 = abrir sala en ese puerto
+    std::string net_join;      // IP del anfitrion al que unirse
+    int net_port = 45871;
 };
 
 Args parse(int argc, char** argv) {
@@ -97,10 +101,14 @@ Args parse(int argc, char** argv) {
         else if (!std::strcmp(s, "--pagina")) a.page = std::atoi(next(i));
         else if (!std::strcmp(s, "--avion")) a.aircraft = (std::strcmp(next(i), "f22") == 0) ? 1 : 0;
         else if (!std::strcmp(s, "--camara")) a.camera = std::atoi(next(i));
+        else if (!std::strcmp(s, "--net-host")) a.net_host = std::atoi(next(i));
+        else if (!std::strcmp(s, "--net-join")) a.net_join = next(i);
+        else if (!std::strcmp(s, "--net-puerto")) a.net_port = std::atoi(next(i));
         else if (!std::strcmp(s, "--ayuda") || !std::strcmp(s, "-h")) {
             std::printf(
                 "uso: su57-sim [--ancho N] [--alto N] [--pista]\n"
-                "              [--log RUTA [--segundos S] [--decimacion N]]\n");
+                "              [--log RUTA [--segundos S] [--decimacion N]]\n"
+                "              [--net-host PUERTO | --net-join IP [--net-puerto P]]\n");
             std::exit(0);
         }
     }
@@ -249,6 +257,7 @@ int main(int argc, char** argv) {
     su57::PauseMenu pause_menu;
     su57::MultiplayerScreen multiplayer;
     su57::Settings settings(sim, cfg);
+    multiplayer.net = &sim.net;
     if (a.aircraft >= 0) cfg.aircraft = a.aircraft;
     menu.arcade_mode = cfg.arcade_mode;
     menu.aircraft = cfg.aircraft;
@@ -326,6 +335,25 @@ int main(int argc, char** argv) {
         sim.controls.afterburner = true;
     }
     if (!a.log.empty()) sim.logger.open(a.log, a.decimation);
+
+    // Multijugador directo por linea de ordenes: sirve para probar el duelo
+    // sin pasar por el menu y para arrancar dos instancias en el mismo equipo.
+    if (a.net_host > 0 || !a.net_join.empty()) {
+        bool ok = false;
+        if (a.net_host > 0) {
+            sim.net.set_name("ANFITRION");
+            ok = sim.net.host(static_cast<std::uint16_t>(a.net_host));
+        } else {
+            sim.net.set_name("PILOTO");
+            ok = sim.net.join(a.net_join, static_cast<std::uint16_t>(a.net_port));
+        }
+        if (ok) {
+            sim.start_net();
+            state = su57::AppState::FLIGHT;
+        } else {
+            std::fprintf(stderr, "multijugador: %s\n", sim.net.status().c_str());
+        }
+    }
 
     // `--segundos` sin `--log` cierra la ventana sola: sirve para comprobar
     // que el render arranca y sostiene fotogramas sin tener que estar
@@ -412,12 +440,16 @@ int main(int argc, char** argv) {
                 multiplayer.reset();
                 state = su57::AppState::MULTIPLAYER;
             } else if (menu.action == su57::Menu::CONTINUE_SAVE) {
+                sim.net.close();
+                sim.net_mode = false;
                 if (su57::load_flight(sim)) {
                     sim.autosave_acc = 0.0;
                     state = su57::AppState::FLIGHT;
                 }
             } else if (menu.action == su57::Menu::START_RUNWAY
                        || menu.action == su57::Menu::START_AIR) {
+                sim.net.close();
+                sim.net_mode = false;
                 sim.start(menu.action == su57::Menu::START_RUNWAY);
                 sim.autosave_acc = 0.0;
                 state = su57::AppState::FLIGHT;
@@ -429,8 +461,14 @@ int main(int argc, char** argv) {
         case su57::AppState::MULTIPLAYER:
             multiplayer.update(dt);
             multiplayer.handle_keys();
-            if (multiplayer.close) {
+            if (multiplayer.start_flight) {
+                multiplayer.start_flight = false;
+                sim.start_net();
+                sim.autosave_acc = 0.0;
+                state = su57::AppState::FLIGHT;
+            } else if (multiplayer.close) {
                 multiplayer.close = false;
+                sim.net.close();
                 state = su57::AppState::MENU;
             }
             break;
@@ -472,11 +510,14 @@ int main(int argc, char** argv) {
                 sim.autosave_acc = 0.0;
                 state = su57::AppState::FLIGHT;
             } else if (pause_menu.action == su57::PauseMenu::MAIN_MENU) {
-                if (!sim.dyn.crashed) su57::save_flight(sim);
+                if (!sim.dyn.crashed && !sim.net_mode) su57::save_flight(sim);
+                sim.net.close();
+                sim.net_mode = false;
                 menu.refresh_save();
                 state = su57::AppState::MENU;
             } else if (pause_menu.action == su57::PauseMenu::QUIT_APP) {
-                if (!sim.dyn.crashed) su57::save_flight(sim);
+                if (!sim.dyn.crashed && !sim.net_mode) su57::save_flight(sim);
+                sim.net.close();
                 quit = true;
             }
             pause_menu.action = su57::PauseMenu::NONE;
@@ -484,7 +525,7 @@ int main(int argc, char** argv) {
 
         case su57::AppState::FLIGHT:
             sim.update(dt);
-            if (!sim.paused && !sim.dyn.crashed) {
+            if (!sim.paused && !sim.dyn.crashed && !sim.net_mode) {
                 sim.autosave_acc += dt;
                 if (sim.autosave_acc >= 60.0) {
                     sim.autosave_acc = 0.0;
@@ -493,9 +534,13 @@ int main(int argc, char** argv) {
             }
             if (sim.quick_save_req) {
                 sim.quick_save_req = false;
-                sim.notify(su57::save_flight(sim)
-                               ? "PARTIDA GUARDADA (F9)"
-                               : "NO SE PUEDE GUARDAR AVERIADO");
+                if (sim.net_mode) {
+                    sim.notify("NO SE GUARDA EN MULTIJUGADOR");
+                } else {
+                    sim.notify(su57::save_flight(sim)
+                                   ? "PARTIDA GUARDADA (F9)"
+                                   : "NO SE PUEDE GUARDAR AVERIADO");
+                }
             }
             if (sim.open_pause) {
                 sim.open_pause = false;
@@ -503,7 +548,9 @@ int main(int argc, char** argv) {
                 state = su57::AppState::PAUSED;
             } else if (sim.exit_to_menu) {
                 sim.exit_to_menu = false;
-                if (!sim.dyn.crashed) su57::save_flight(sim);
+                if (!sim.dyn.crashed && !sim.net_mode) su57::save_flight(sim);
+                sim.net.close();
+                sim.net_mode = false;
                 menu.refresh_save();
                 state = su57::AppState::MENU;
             } else if (sim.open_settings) {

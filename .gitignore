@@ -1,8 +1,17 @@
 # Compilacion
 build/
+build-final/
+build-*/
+out/
 *.o
+*.obj
+*.exe
 *.dSYM
+*.pdb
+*.ilk
 compile_commands.json
+imgui.ini
+CMakeUserPresets.json
 
 # Caches
 __pycache__/

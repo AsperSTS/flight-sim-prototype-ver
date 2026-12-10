@@ -15,6 +15,7 @@
 #include "app/config.hpp"
 #include "app/save_game.hpp"
 #include "app/sim_loop.hpp"
+#include "net/net.hpp"
 
 namespace su57 {
 
@@ -122,22 +123,35 @@ public:
 };
 
 // --------------------------------------------------------------------------
-// Navegador de servidores multijugador (simulacion visual de lobby; red en
-// desarrollo — ver PENDIENTES.md).
+// Pantalla de multijugador: crear sala o unirse a la de otro piloto.
+//
+// La sesion de red de verdad vive en el `Simulator` (`net`), y esta pantalla
+// solo la abre, la consulta y la cierra. Asi el vuelo y el lobby no tienen
+// dos sockets que se pisen: cuando se empieza a volar, el mismo socket pasa a
+// mandar estados sin reconectar.
 class MultiplayerScreen {
 public:
-    int sel = 0;
-    bool close = false;
-    bool connecting_modal = false;
+    NetSession* net = nullptr;   // la sesion la posee el simulador
 
-    void reset() { close = false; connecting_modal = false; }
+    int sel = 0;                 // 0 crear, 1 unirse, 2 volver
+    int field = 0;               // 0 ninguno, 1 IP, 2 puerto
+    std::string ip = "192.168.1.100";
+    std::string port_text = "45871";
+    bool close = false;
+    bool start_flight = false;   // el bucle principal arranca el vuelo
+
+    void reset();
     void update(double dt) { t_ += dt; }
     void handle_keys();
     void draw(int w, int h) const;
 
 private:
     double t_ = 0.0;
+    bool ready() const { return net != nullptr && net->connected(); }
     Rectangle row_rect(int i, int w) const;
+    Rectangle field_rect(int i, int w) const;
+    void begin_host();
+    void begin_join();
 };
 
 // --------------------------------------------------------------------------

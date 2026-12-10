@@ -1344,44 +1344,54 @@ void PauseMenu::draw(const Simulator& sim, int w, int h) const {
 }
 
 // ==========================================================================
-// Navegador de servidores multijugador (simulacion visual de lobby).
+// Multijugador: crear sala o unirse, y de ahi al vuelo.
+//
+// El lobby no simula nada: abre un socket UDP y ensena su estado real. Lo que
+// se ve -- "esperando rival", la IP propia, la del rival -- sale de la sesion
+// de red, no de un temporizador decorativo.
 namespace {
-struct SimServer {
-    const char* name;
-    const char* region;
-    const char* mode;
-    const char* map;
-    int players, max_players;
-    int base_ping;
-    bool bots;
-};
-constexpr int SIM_SERVERS = 5;
-const SimServer SERVERS[SIM_SERVERS] = {
-    {"LATAM-01 GOLFO SUR",          "LATAM", "COMBATE PVP",    "COSTA SUR",    18, 24, 28, false},
-    {"NA-EAST KUZNETSOV OPS",       "NA-E",  "PORTAAVIONES",   "MAR ABIERTO",  11, 16, 46, false},
-    {"COOP-IA ESCUADRON BOTS",      "LATAM", "COOP VS BOTS",   "MESETA ALTA",   4,  8, 22, true},
-    {"EU-WEST CORREDOR MACH 2",     "EU-W",  "VUELO LIBRE",    "ARCHIPIELAGO", 26, 32, 92, false},
-    {"ENTRENAMIENTO PISTAS",        "AUTO",  "ATERRIZAJE ILS", "5 BASES",       7, 16, 18, true}
-};
+constexpr int MP_ROWS = 4;
 }  // namespace
 
 Rectangle MultiplayerScreen::row_rect(int i, int w) const {
-    const float sw = std::min(1060.0f, static_cast<float>(w) - 112.0f);
+    const float sw = std::min(860.0f, static_cast<float>(w) - 112.0f);
     const float x = (static_cast<float>(w) - sw) * 0.5f;
-    return Rectangle{x, 196.0f + static_cast<float>(i) * 58.0f, sw, 52.0f};
+    return Rectangle{x, 214.0f + static_cast<float>(i) * 62.0f, sw, 52.0f};
+}
+
+Rectangle MultiplayerScreen::field_rect(int i, int w) const {
+    const Rectangle r = row_rect(1, w);
+    const float fw = (i == 0) ? 300.0f : 132.0f;
+    const float fx = (i == 0) ? r.x + 150.0f : r.x + 470.0f;
+    return Rectangle{fx, r.y + 10.0f, fw, 32.0f};
+}
+
+void MultiplayerScreen::reset() {
+    if (net != nullptr) net->close();
+    sel = 0;
+    field = 0;
+    close = false;
+    start_flight = false;
+}
+
+void MultiplayerScreen::begin_host() {
+    if (net == nullptr) return;
+    const int port = std::max(1024, std::min(65535, std::atoi(port_text.c_str())));
+    net->set_name("ANFITRION");
+    net->host(static_cast<std::uint16_t>(port));
+}
+
+void MultiplayerScreen::begin_join() {
+    if (net == nullptr) return;
+    const int port = std::max(1024, std::min(65535, std::atoi(port_text.c_str())));
+    net->set_name("PILOTO");
+    net->join(ip, static_cast<std::uint16_t>(port));
 }
 
 void MultiplayerScreen::handle_keys() {
     const bool gp = IsGamepadAvailable(0);
-    if (connecting_modal) {
-        if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_ENTER)
-            || IsKeyPressed(KEY_SPACE) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT)
-            || (gp && (IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_DOWN)
-                       || IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)))) {
-            connecting_modal = false;
-        }
-        return;
-    }
+    if (net != nullptr) net->poll();
+
     if (IsKeyPressed(KEY_ESCAPE)
         || (gp && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))) {
         close = true;
@@ -1389,119 +1399,192 @@ void MultiplayerScreen::handle_keys() {
     }
     if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)
         || (gp && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_UP)))
-        sel = wrap(sel - 1, SIM_SERVERS);
+        sel = wrap(sel - 1, MP_ROWS);
     if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)
         || (gp && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_DOWN)))
-        sel = wrap(sel + 1, SIM_SERVERS);
-    if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)
-        || (gp && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_DOWN))) {
-        connecting_modal = true;
-        return;
+        sel = wrap(sel + 1, MP_ROWS);
+
+    // Escritura de la IP y el puerto. Solo cuando la sesion esta cerrada:
+    // cambiar la direccion con un socket abierto no hace nada util.
+    if (sel == 1 && (net == nullptr || !net->active())) {
+        if (IsKeyPressed(KEY_TAB)) field = (field == 0) ? 1 : 0;
+        const Vector2 m = GetMousePosition();
+        const int w = GetScreenWidth();
+        for (int i = 0; i < 2; ++i) {
+            if (CheckCollisionPointRec(m, field_rect(i, w))
+                && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+                field = i;
+        }
+        std::string& dst = (field == 0) ? ip : port_text;
+        const std::size_t max_len = (field == 0) ? 15 : 5;
+        int ch = GetCharPressed();
+        while (ch > 0) {
+            const bool ok = (field == 0)
+                ? ((ch >= '0' && ch <= '9') || ch == '.')
+                : (ch >= '0' && ch <= '9');
+            if (ok && dst.size() < max_len) dst.push_back(static_cast<char>(ch));
+            ch = GetCharPressed();
+        }
+        if (IsKeyPressed(KEY_BACKSPACE) && !dst.empty()) dst.pop_back();
     }
+
+    const bool enter = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)
+        || (gp && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_DOWN));
+    if (enter) {
+        if (sel == 0) {
+            begin_host();
+        } else if (sel == 1) {
+            if (net != nullptr && net->connected()) start_flight = true;
+            else begin_join();
+        } else if (sel == 2) {
+            if (ready()) start_flight = true;
+        } else {
+            close = true;
+            return;
+        }
+    }
+
+    // Raton: las filas se pulsan como botones.
     const Vector2 m = GetMousePosition();
     const int w = GetScreenWidth();
-    for (int i = 0; i < SIM_SERVERS; ++i) {
+    for (int i = 0; i < MP_ROWS; ++i) {
         if (!CheckCollisionPointRec(m, row_rect(i, w))) continue;
-        sel = i;
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) connecting_modal = true;
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            sel = i;
+            if (i == 0) begin_host();
+            else if (i == 1 && !ready()) { /* editar o conectar con ENTER */ }
+            else if (i == 2 && ready()) start_flight = true;
+            else if (i == 3) close = true;
+        }
         break;
     }
 }
 
 void MultiplayerScreen::draw(int w, int h) const {
     screen_bg(w, h);
-    const float sw = std::min(1060.0f, static_cast<float>(w) - 112.0f);
+    const float sw = std::min(860.0f, static_cast<float>(w) - 112.0f);
     const float x = (static_cast<float>(w) - sw) * 0.5f;
+    const bool connected = ready();
 
-    ui::text(x, 42.0f, "MULTIJUGADOR", 28.0f, theme::BONE, 2.8f,
+    ui::text(x, 64.0f, "MULTIJUGADOR", 28.0f, theme::BONE, 2.8f,
              ui::Weight::SemiBold);
-    ui::text(x, 78.0f, "NAVEGADOR DE SERVIDORES (VISTA PREVIA)",
-             10.5f, theme::AMBER, 1.8f, ui::Weight::SemiBold);
-    ui::hint_bar_right(x + sw, 44.0f,
+    ui::text(x, 100.0f, "DUELO 1 CONTRA 1 POR RED LOCAL", 10.5f, theme::AMBER,
+             1.8f, ui::Weight::SemiBold);
+    ui::hint_bar_right(x + sw, 66.0f,
                        {{{IsGamepadAvailable(0) ? "B" : "ESC"}, "VOLVER"}},
                        IsGamepadAvailable(0));
-    ui::hline(x, x + sw, 112.0f, theme::HAIRLINE);
-
-    // Cabecera de columnas
-    const float hy = 158.0f;
-    ui::text(x + 20.0f, hy, "SERVIDOR", 9.5f, theme::PHOS_MID, 1.8f, ui::Weight::SemiBold);
-    ui::text(x + sw * 0.44f, hy, "MODO", 9.5f, theme::PHOS_MID, 1.8f, ui::Weight::SemiBold);
-    ui::text(x + sw * 0.64f, hy, "ZONA", 9.5f, theme::PHOS_MID, 1.8f, ui::Weight::SemiBold);
-    ui::text(x + sw * 0.80f, hy, "PILOTOS", 9.5f, theme::PHOS_MID, 1.8f, ui::Weight::SemiBold);
-    ui::text_right(x + sw - 20.0f, hy, "PING", 9.5f, theme::PHOS_MID, 1.8f, ui::Weight::SemiBold);
-    ui::hline(x, x + sw, 182.0f, theme::HAIRLINE);
+    ui::hline(x, x + sw, 136.0f, theme::HAIRLINE);
 
     const Vector2 mouse = GetMousePosition();
-    for (int i = 0; i < SIM_SERVERS; ++i) {
-        const SimServer& sv = SERVERS[i];
+    for (int i = 0; i < MP_ROWS; ++i) {
         const Rectangle r = row_rect(i, w);
         const bool act = (i == sel);
         const bool hover = CheckCollisionPointRec(mouse, r);
+        const bool off = (i == 2 && !connected);
         ui::glass(r, act ? 0.68f : (hover ? 0.45f : 0.28f), 4.0f);
         ui::row_highlight(r, act, false);
-        const int jitter = static_cast<int>(std::sin(t_ * 1.7 + i * 2.1) * 3.0);
-        const int ping = std::max(8, sv.base_ping + jitter);
-        const Color pcol = (ping < 40) ? theme::PHOS : (ping < 75 ? theme::AMBER : theme::RED_);
 
-        ui::text(r.x + 20.0f, r.y + 8.0f, sv.name, 16.0f,
-                 act ? theme::BONE : theme::STEEL, 1.2f,
+        const char* label = "";
+        const char* note = "";
+        if (i == 0) {
+            label = (net != nullptr && net->is_host()) ? "SALA CREADA" : "CREAR SALA";
+            note = "Anfitrion: comparte tu IP y espera al rival.";
+        } else if (i == 1) {
+            label = "UNIRSE";
+            note = "Escribe la IP del anfitrion y pulsa ENTER.";
+        } else if (i == 2) {
+            label = "DESPEGAR";
+            note = connected ? "Empezar el duelo." : "Conecta primero con el rival.";
+        } else {
+            label = "VOLVER";
+            note = "Volver al menu principal.";
+        }
+
+        const Color lc = off ? theme::STEEL_DIM
+                             : (act ? theme::BONE : theme::STEEL);
+        ui::text(r.x + 20.0f, r.y + 8.0f, label, 16.0f, lc, 1.2f,
                  act ? ui::Weight::SemiBold : ui::Weight::Medium);
-        ui::text(r.x + 20.0f, r.y + 30.0f,
-                 sv.bots ? "REGION " : "DEDICADO ", 9.0f, theme::STEEL_DIM, 1.0f);
-        ui::text(r.x + 84.0f, r.y + 30.0f, sv.region, 9.0f, theme::CYAN_, 1.2f);
-        ui::text(r.x + sw * 0.44f, r.y + 16.0f, sv.mode, 12.0f,
-                 sv.bots ? theme::AMBER : theme::BONE, 1.0f);
-        ui::text(r.x + sw * 0.64f, r.y + 16.0f, sv.map, 12.0f, theme::STEEL, 1.0f);
-        ui::text(r.x + sw * 0.80f, r.y + 16.0f,
-                 TextFormat("%02d / %02d", sv.players, sv.max_players),
-                 13.0f, theme::PHOS, 0.8f, ui::Weight::Medium);
-        ui::text_right(r.x + sw - 20.0f, r.y + 16.0f,
-                       TextFormat("%d ms", ping), 13.0f, pcol, 0.8f,
-                       ui::Weight::SemiBold);
+        ui::text(r.x + 20.0f, r.y + 30.0f, note, 9.0f, theme::STEEL_DIM, 0.8f);
+
+        if (i == 1) {
+            const bool edit_ip = (sel == 1 && field == 0 && !net->active());
+            const bool edit_port = (sel == 1 && field == 1 && !net->active());
+            const Rectangle f0 = field_rect(0, w);
+            const Rectangle f1 = field_rect(1, w);
+            ui::text(f0.x - 34.0f, f0.y + 8.0f, "IP", 9.5f, theme::PHOS_MID, 1.6f,
+                     ui::Weight::SemiBold);
+            ui::text(f1.x - 62.0f, f1.y + 8.0f, "PUERTO", 9.5f, theme::PHOS_MID,
+                     1.6f, ui::Weight::SemiBold);
+            for (int k = 0; k < 2; ++k) {
+                const Rectangle fr = (k == 0) ? f0 : f1;
+                const bool hot = (k == 0) ? edit_ip : edit_port;
+                DrawRectangle(static_cast<int>(fr.x), static_cast<int>(fr.y),
+                              static_cast<int>(fr.width), static_cast<int>(fr.height),
+                              theme::with_alpha(theme::VOID_, hot ? 200 : 140));
+                ui::outline(fr, hot ? theme::PHOS : theme::with_alpha(theme::PHOS_DIM, 140),
+                            2.0f);
+                const std::string& txt = (k == 0) ? ip : port_text;
+                const bool blink = hot && (static_cast<int>(t_ * 2.5) % 2) == 0;
+                ui::text(fr.x + 10.0f, fr.y + 8.0f,
+                         (txt + (blink ? "_" : "")).c_str(), 14.0f,
+                         hot ? theme::BONE : theme::STEEL, 1.0f,
+                         ui::Weight::Medium);
+            }
+        }
     }
 
-    // Banner inferior informativo
-    const float by = 196.0f + SIM_SERVERS * 58.0f + 22.0f;
-    const Rectangle info{x, by, sw, 82.0f};
+    // Panel de estado: lo que diga aqui es lo que esta pasando de verdad.
+    const float py = 214.0f + MP_ROWS * 62.0f + 18.0f;
+    const Rectangle info{x, py, sw, 96.0f};
     ui::glass(info, 0.44f, 4.0f);
     ui::outline(info, theme::with_alpha(theme::PHOS, 90), 4.0f);
-    ui::text(info.x + 20.0f, info.y + 14.0f, "ESTADO DEL SERVIDOR SELECCIONADO",
-             9.5f, theme::AMBER, 1.8f, ui::Weight::SemiBold);
-    ui::text(info.x + 20.0f, info.y + 36.0f,
-             "Lobby de demostracion: el motor de red UDP/ENet, sincronizacion 6-DOF y escuadrones de bots IA estan en PENDIENTES.md.",
-             11.5f, theme::STEEL, 0.5f);
-    ui::text(info.x + 20.0f, info.y + 56.0f,
-             "Pulsa ENTER o haz clic en un servidor para simular la conexion.",
-             10.0f, theme::PHOS_MID, 0.8f);
+    ui::text(info.x + 20.0f, info.y + 12.0f, "ESTADO DE LA SESION", 9.5f,
+             theme::AMBER, 1.8f, ui::Weight::SemiBold);
+
+    const std::string st = (net == nullptr) ? "SIN RED" : net->status();
+    const Color stc = connected ? theme::PHOS
+        : (net != nullptr && net->active() ? theme::AMBER : theme::STEEL);
+    ui::text(info.x + 20.0f, info.y + 34.0f, st.c_str(), 15.0f, stc, 1.2f,
+             ui::Weight::SemiBold);
+
+    if (net != nullptr && net->active()) {
+        if (net->is_host()) {
+            ui::text(info.x + 20.0f, info.y + 58.0f,
+                     TextFormat("TU IP: %s   PUERTO: %d",
+                                net->local_address().c_str(),
+                                static_cast<int>(net->port())),
+                     11.0f, theme::CYAN_, 1.0f);
+        } else {
+            ui::text(info.x + 20.0f, info.y + 58.0f,
+                     TextFormat("RIVAL: %s   PUERTO: %d",
+                                net->peer_address().c_str(),
+                                static_cast<int>(net->port())),
+                     11.0f, theme::CYAN_, 1.0f);
+        }
+        if (connected) {
+            ui::text_right(info.x + sw - 20.0f, info.y + 34.0f,
+                           TextFormat("%s  (%.0f ms)", net->remote_name().c_str(),
+                                      net->seconds_since_packet() * 1000.0),
+                           11.0f, theme::PHOS_MID, 1.0f);
+        }
+    } else {
+        ui::text(info.x + 20.0f, info.y + 58.0f,
+                 "Red local: los dos equipos en el mismo WiFi. Sin router de por medio.",
+                 11.0f, theme::STEEL, 0.6f);
+    }
 
     const float fy = static_cast<float>(h) - 52.0f;
     ui::hline(x, x + sw, fy, theme::HAIRLINE);
     {
         const bool gp = IsGamepadAvailable(0);
         const std::vector<ui::Hint> hs = gp
-            ? std::vector<ui::Hint>{{{"DPAD"}, "ELEGIR SERVIDOR"}, {{"A"}, "CONECTAR"},
-                                    {{"B"}, "VOLVER AL MENU"}}
-            : std::vector<ui::Hint>{{{"UP", "DOWN"}, "ELEGIR SERVIDOR"}, {{"ENTER"}, "CONECTAR"},
-                                    {{"ESC"}, "VOLVER AL MENU"}};
+            ? std::vector<ui::Hint>{{{"DPAD"}, "ELEGIR"}, {{"A"}, "ACEPTAR"},
+                                    {{"B"}, "VOLVER"}}
+            : std::vector<ui::Hint>{{{"UP", "DOWN"}, "ELEGIR"},
+                                    {{"TAB"}, "IP / PUERTO"},
+                                    {{"ENTER"}, "ACEPTAR"},
+                                    {{"ESC"}, "VOLVER"}};
         ui::hint_bar_center(static_cast<float>(w) * 0.5f, fy + 10.0f, hs, gp);
-    }
-
-    if (connecting_modal) {
-        DrawRectangle(0, 0, w, h, theme::with_alpha(theme::VOID_, 170));
-        const float cx = static_cast<float>(w) * 0.5f;
-        const float cy = static_cast<float>(h) * 0.5f;
-        const Rectangle mbox{cx - 260.0f, cy - 92.0f, 520.0f, 184.0f};
-        ui::glass(mbox, 0.94f, 6.0f);
-        ui::brackets(mbox, 14.0f, theme::AMBER);
-        ui::text_center(cx, mbox.y + 22.0f, SERVERS[sel].name, 19.0f, theme::BONE,
-                        2.0f, ui::Weight::SemiBold);
-        ui::text_center(cx, mbox.y + 58.0f, "SERVIDOR SIMULADO - MULTIJUGADOR PROXIMAMENTE",
-                        12.0f, theme::AMBER, 1.4f, ui::Weight::SemiBold);
-        ui::text_center(cx, mbox.y + 92.0f,
-                        "La arquitectura de red y bots IA se implementaran en la siguiente fase.",
-                        11.0f, theme::STEEL, 0.4f);
-        ui::text_center(cx, mbox.y + 138.0f, "[ENTER / ESC / CLIC]  CERRAR",
-                        10.0f, theme::PHOS, 1.6f, ui::Weight::SemiBold);
     }
 }
 

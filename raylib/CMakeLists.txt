@@ -33,10 +33,8 @@ if(MSVC)
 	set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 	add_compile_definitions(_USE_MATH_DEFINES NOMINMAX)
 	add_compile_options(/fp:precise)
-	# AVX2 solo en x86_64. En Windows ARM64 /arch:AVX2 es un error.
-	if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64|X86_64")
-		add_compile_options(/arch:AVX2)
-	endif()
+	# Sin /arch:AVX2: el simulador no lo necesita y exigirlo dejaria fuera
+	# cualquier portatil anterior a Haswell. MSVC ya usa SSE2 en x64.
 endif()
 
 
@@ -193,6 +191,51 @@ target_include_directories(sound_test PRIVATE
 	"${CMAKE_CURRENT_SOURCE_DIR}/src/" ${GLM_INC} ${EIGEN_INC})
 add_test(NAME sound COMMAND sound_test)
 
+# Red: dos sesiones UDP reales en loopback. Sin ventana, sin GPU y sin audio.
+# Es lo unico que puede demostrar que el descubrimiento, la interpolacion y
+# la entrega de eventos funcionan sin tener dos maquinas delante.
+add_executable(net_test
+	${CMAKE_CURRENT_SOURCE_DIR}/tests/net_tests.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/src/net/net.cpp)
+set_property(TARGET net_test PROPERTY CXX_STANDARD 17)
+target_include_directories(net_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/"
+	${GLM_INC} ${EIGEN_INC})
+if(WIN32)
+	target_link_libraries(net_test PRIVATE ws2_32)
+endif()
+add_test(NAME net COMMAND net_test)
+
+# Integracion: dos simuladores completos (sin ventana) jugando un duelo por
+# UDP. Es la prueba que de verdad importa: la red sola puede estar bien y el
+# juego no enterarse.
+file(GLOB_RECURSE MP_SOURCES CONFIGURE_DEPENDS
+	"${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
+list(REMOVE_ITEM MP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
+add_executable(mp_test
+	${CMAKE_CURRENT_SOURCE_DIR}/tests/mp_tests.cpp
+	${MP_SOURCES})
+set_property(TARGET mp_test PROPERTY CXX_STANDARD 17)
+target_include_directories(mp_test PRIVATE
+	"${CMAKE_CURRENT_SOURCE_DIR}/src/"
+	"${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/raylib-5.0/src"
+	${GLM_INC} ${EIGEN_INC})
+# Mismo RESOURCES_PATH que el juego: la busqueda de mallas lo usa.
+target_compile_definitions(mp_test PRIVATE
+	RESOURCES_PATH="${CMAKE_CURRENT_SOURCE_DIR}/resources/"
+	PRODUCTION_BUILD=0)
+if(MSVC)
+	target_compile_definitions(mp_test PRIVATE _USE_MATH_DEFINES NOMINMAX
+		_CRT_SECURE_NO_WARNINGS)
+endif()
+if(NOT MSVC)
+	target_compile_options(mp_test PRIVATE -fno-fast-math)
+endif()
+target_link_libraries(mp_test PRIVATE raylib_static imgui rlimgui)
+if(WIN32)
+	target_link_libraries(mp_test PRIVATE ws2_32)
+endif()
+add_test(NAME multijugador COMMAND mp_test)
+
 # Banco de escucha: renderiza WAVs para oirlos sin abrir el simulador.
 add_executable(sound_render
 	${CMAKE_CURRENT_SOURCE_DIR}/tools/render_sounds.cpp
@@ -207,3 +250,10 @@ target_include_directories(sound_render PRIVATE
 target_link_libraries("${CMAKE_PROJECT_NAME}" PRIVATE 
 	raylib_static imgui rlimgui
 )
+
+# --- Red multijugador -------------------------------------------------------
+# UDP con sockets del sistema: Winsock en Windows, BSD en macOS/Linux. En
+# Windows hace falta enlazar ws2_32 o el enlazador no encuentra sendto.
+if(WIN32)
+	target_link_libraries("${CMAKE_PROJECT_NAME}" PRIVATE ws2_32)
+endif()

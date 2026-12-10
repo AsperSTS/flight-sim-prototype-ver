@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstddef>
 
+#include "net/net.hpp"
 #include "view/pw/pw_assets.hpp"
 #include "view/theme.hpp"
 #include "view/ui.hpp"
@@ -93,6 +94,12 @@ void Simulator::start(bool on_runway) {
     // de control arranca leyendo ceros, divide por una presion dinamica
     // ridicula y pega un tiron que puede romper el avion.
     dyn.prime(controls, tvc);
+    // Reiniciar (tecla R o reintentar) en mitad de un duelo no debe devolver
+    // la IA ni apilar a los dos aviones en el mismo punto.
+    if (net_mode) {
+        net_strip_ai();
+        net_place_squad();
+    }
 }
 
 // --------------------------------------------------------------------------
@@ -706,6 +713,7 @@ void Simulator::update(double frame_dt) {
     // fisica: no influye en el avion, solo se mira. Y la lluvia se ancla al
     // ojo, que puede estar a 50 m del avion en camara de persecucion.
     fx.update(frame_dt, env, dyn.pos, from_rl(cam.cam.position), dyn.tel.v_ned);
+    if (net_mode) net_tick(frame_dt);
 }
 
 }  // namespace su57

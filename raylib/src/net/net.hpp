@@ -1,0 +1,143 @@
+#pragma once
+// Red del multijugador 1 contra 1 por UDP.
+//
+// No hay servidor dedicado ni autoridad central. Cada piloto simula SU avion
+// con la fisica de siempre y manda su estado 30 veces por segundo; el otro lo
+// dibuja interpolado. El dano lo decide quien dispara (su bala o su misil
+// tocaron de verdad) y viaja como evento; el que lo recibe solo resta casco.
+// Es el modelo mas simple que sigue siendo coherente: nadie ve una posicion
+// que el otro no tenga, y no hay que reescribir la fisica para que sea
+// determinista entre dos maquinas.
+//
+// El protocolo es binario y de tamano fijo. Todo va en little-endian: las dos
+// plataformas que importan (x86_64 y arm64) lo son.
+//
+// Puertos: el host abre uno (45871 por defecto) y el cliente se conecta a su
+// IP. En una red local no hace falta tocar el router.
+
+#include <cstdint>
+#include <deque>
+#include <string>
+#include <vector>
+
+#include "core/vecmath.hpp"
+
+namespace su57 {
+
+enum class NetRole { OFFLINE, HOST, CLIENT };
+
+// Estado de un avion en un instante. Es lo unico que cruza la red: posicion,
+// actitud, velocidad, gas, casco y cuatro banderas.
+struct NetSnapshot {
+    Vec3 pos{0.0};        // NED [m]
+    Quat quat{};          // actitud
+    Vec3 vel{0.0};        // NED [m/s]
+    float throttle = 0.0f;
+    float hull = 100.0f;
+    bool alive = true;
+    bool afterburner = false;
+    bool firing = false;
+    bool gear = false;
+};
+
+// Suceso puntual. Se manda tres veces porque UDP pierde, y el receptor
+// descarta los repetidos por `id`.
+struct NetEvent {
+    enum Kind : std::uint8_t { MISSILE = 1, HIT = 2, BYE = 3 };
+    Kind kind = HIT;
+    std::uint32_t id = 0;
+    Vec3 pos{0.0};
+    Vec3 vel{0.0};
+    double amount = 0.0;
+};
+
+class NetSession {
+public:
+    NetSession();
+    ~NetSession();
+
+    // El socket no se copia: dos objetos con el mismo descriptor se pelean
+    // por los paquetes y uno de los dos cierra el del otro.
+    NetSession(const NetSession&) = delete;
+    NetSession& operator=(const NetSession&) = delete;
+
+    // Host: abre el puerto y espera. Cliente: apunta a la IP del host.
+    bool host(std::uint16_t port);
+    bool join(const std::string& ip, std::uint16_t port);
+    void close();
+
+    void set_name(const std::string& n) { name_ = n; }
+
+    NetRole role() const { return role_; }
+    bool is_host() const { return role_ == NetRole::HOST; }
+    bool active() const;
+    bool connected() const { return connected_; }
+    bool just_connected() const { return just_connected_; }
+    bool just_disconnected() const { return just_disconnected_; }
+    int player_id() const { return player_id_; }
+    std::uint16_t port() const { return port_; }
+
+    std::string local_address() const;
+    std::string peer_address() const;
+    const std::string& status() const { return status_; }
+    std::string remote_name() const { return remote_name_; }
+    double seconds_since_packet() const;
+
+    // Atiende lo que haya llegado. Devuelve true si hay estado nuevo del
+    // rival (para no interpolar dos veces lo mismo).
+    bool poll();
+    void send_state(const NetSnapshot& s);
+    void send_event(const NetEvent& e);
+    void send_bye();
+
+    bool remote_ready() const { return !remote_.empty(); }
+    // Estado del rival interpolado `interpolation` segundos en el pasado.
+    // 120 ms tapa el hueco entre paquetes de 30 Hz sin que se note el retraso.
+    NetSnapshot remote_state(double interpolation = 0.12) const;
+
+    // Eventos recibidos en el ultimo `poll`.
+    const std::vector<NetEvent>& events() const { return events_; }
+
+private:
+    struct Timed {
+        NetSnapshot s;
+        double rx = 0.0;    // reloj local al recibirlo
+    };
+
+    bool open_socket();
+    void send_raw(const void* data, int len);
+    void send_hello();
+    void send_welcome();
+    void push_remote(const NetSnapshot& s);
+    bool is_peer(std::uint32_t addr_be, std::uint16_t port_be) const;
+
+    std::uintptr_t sock_ = ~static_cast<std::uintptr_t>(0);
+    NetRole role_ = NetRole::OFFLINE;
+    std::uint16_t port_ = 0;
+    std::uint32_t peer_addr_ = 0;      // ya en orden de red
+    std::uint16_t peer_port_ = 0;
+    bool has_peer_ = false;
+    bool connected_ = false;
+    bool just_connected_ = false;
+    bool just_disconnected_ = false;
+    int player_id_ = -1;
+
+    std::string name_ = "PILOTO";
+    std::string remote_name_ = "RIVAL";
+    std::string status_ = "SIN CONEXION";
+
+    double last_hello_ = 0.0;
+    double last_state_ = 0.0;
+    double last_packet_ = 0.0;
+    double last_ping_ = 0.0;
+    double opened_at_ = 0.0;
+
+    std::uint32_t seq_ = 0;
+    std::uint32_t event_id_ = 1;
+
+    std::deque<Timed> remote_;
+    std::vector<NetEvent> events_;
+    std::deque<std::uint32_t> seen_events_;
+};
+
+}  // namespace su57

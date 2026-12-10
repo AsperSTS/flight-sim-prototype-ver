@@ -56,6 +56,9 @@ struct Bullet {
     int owner = 0;
     // Como murio: 0 por tiempo, 1 contra el suelo, 2 contra el mar.
     int end_surface = 0;
+    // Trazadora de un rival en red: se dibuja pero no colisiona aqui. El
+    // impacto lo decide el cliente que disparo y llega como evento.
+    bool visual = false;
 
     void update(double dt, const Terrain& terrain);
 };
@@ -104,6 +107,11 @@ struct Missile {
     Vec3 decoy_pos{0.0};
     double decoy_check = 0.0;
     int owner = 0;      // 0 jugador, 2 punto de ala aliado
+    // Misil del rival en red: vuela y se ve, pero no hace dano local. El
+    // impacto real se anuncia con un evento HIT.
+    bool visual = false;
+    // Ya anunciado por la red. Se manda una sola vez, al lanzarlo.
+    bool net_sent = false;
 
     void update(double dt, const Terrain& terrain,
                 const std::vector<Vec3>& enemy_flares);
@@ -180,6 +188,11 @@ struct Bandit {
     double bank_target = 0.0;
     double g_now = 1.0;
     bool wants_flare = false;        // la IA lo pide; weapons los lanza
+
+    // Piloto humano del otro equipo. No lo pilota la IA: su posicion y su
+    // actitud llegan por la red, y el dano se anuncia con eventos.
+    bool remote = false;
+    int remote_id = 0;
 
     // Gira la velocidad hacia `want` con el limite de G y devuelve la
     // aceleracion usada [G]. Gestiona energia y alabeo.
@@ -341,6 +354,12 @@ public:
     struct Threat { double bearing; double range; bool missile; };
     std::vector<Threat> threats;         // para el RWR direccional
 
+    // Impactos confirmados sobre el rival de red en este paso. El simulador
+    // los convierte en eventos UDP; aqui no se resta casco porque el casco
+    // que manda es el del otro cliente.
+    struct RemoteHit { int remote_id; double damage; Vec3 pos; };
+    std::vector<RemoteHit> remote_hits;
+
     void start_mission(int number, const Vec3& player_pos, const Terrain& terrain);
     void command_wingman(WingCmd c);
     void add_player_blast(const Vec3& p) { add_blast(p, 3.2, 1.7); }
@@ -375,6 +394,10 @@ public:
     void track(const FlightDynamics& dyn, const std::vector<Contact>& contacts);
     void update(double dt, const Terrain& terrain, const FlightDynamics* player = nullptr);
     void reload();
+    // Dano recibido del rival por la red. Va por el mismo camino que el de
+    // las armas locales para que el HUD, la sacudida y la pantalla de muerte
+    // se comporten igual.
+    void apply_remote_hit(double amount, const Vec3& from, const FlightDynamics& p);
 
 private:
     void add_blast(const Vec3& p, double life, double power);

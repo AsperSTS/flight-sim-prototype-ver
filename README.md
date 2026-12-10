@@ -20,13 +20,45 @@ ataque se ve a escala y el velo por G se vive en primera persona. En
 Requiere `cmake`, `glm` y `eigen` (`brew install cmake glm eigen`); raylib
 viene incluido en `raylib/thirdparty/`.
 
+En Windows se usa PowerShell, con Visual Studio 2022 (Build Tools basta, con
+la carga de trabajo de escritorio C++) y CMake:
+
+```powershell
+.\compilar.ps1 volar
+```
+
+GLM y Eigen se buscan en vcpkg; si no están, CMake los descarga con
+FetchContent y para eso hace falta `git` en el PATH.
+
 | Orden | Qué hace |
 |-------|----------|
 | `./compilar.sh` | compila |
 | `./compilar.sh volar` | compila y vuela |
-| `./compilar.sh pruebas` | pasa las pruebas de física |
+| `./compilar.sh pruebas` | pasa las pruebas de física, sonido y red |
 | `./compilar.sh final` | compilación de entrega, con recursos e icono |
 | `./compilar.sh limpiar` | borra `build/` y `build-final/` |
+
+En Windows, `.\compilar.ps1` acepta las mismas órdenes (`compilar`, `volar`,
+`pruebas`, `sonidos`, `final`, `limpiar`).
+
+## Multijugador
+
+Duelo 1 contra 1 por UDP en red local. Uno crea la sala y el otro se une con
+la IP del primero; no hay servidor dedicado:
+
+1. **MENÚ → MULTIJUGADOR → CREAR SALA** en el equipo que hará de anfitrión.
+   Aparece su IP local y el puerto (45871 por defecto).
+2. En el otro equipo, **UNIRSE**, se escribe esa IP y el mismo puerto.
+3. Cuando los dos digan **CONECTADO**, **DESPEGAR**.
+
+Cada piloto simula su avión con la física completa y manda su estado 30 veces
+por segundo; el otro lo dibuja interpolado. Los impactos los decide quien
+dispara y viajan como evento, así que el casco que manda es siempre el del
+aviador que lo recibe. Se reaparece a los 5 segundos: el duelo no termina al
+primer derribo.
+
+Si el router o el firewall de Windows bloquea el puerto, hay que abrirlo para
+UDP en la red privada. En la misma WiFi no hace falta tocar nada más.
 
 La entrega vive en `raylib/build-final/` y se llama `maz-simulator`: el
 binario con su carpeta `resources/` al lado y, en macOS, un

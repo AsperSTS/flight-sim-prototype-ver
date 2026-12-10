@@ -12,8 +12,12 @@
 //   +128 km |  ~~~~~~~~  mar abierto (borde del mundo)
 //   +90 km  |  ########  cordilleras del interior
 //   +45 km  |  ~~~~~~    ríos y lagos del drenaje
-//     0 km  |  [  ]      PORTAAVIONES, 500 m al sur de la costa
-//    -3 km  |  ~~~~      mar abierto donde arranca el vuelo
+//    +3 km  |  ~~~~      costa sur del continente
+//     0 km  |  [  ]      PORTAAVIONES, mar adentro
+//   -20 km  |  ~~~~      arranque en vuelo
+//
+// El portaaviones se aparta de la costa segun CARRIER_SETBACK: el origen del
+// escenario sigue siendo el barco y todo se mide desde él.
 //
 // El mundo se genera una vez al arrancar. La consulta de altura es pura: el
 // mismo punto devuelve siempre el mismo suelo, y eso es lo que permite que la
@@ -44,6 +48,11 @@ public:
     static constexpr double CARRIER_DECK = 20.0;   // cubierta sobre el mar
     static constexpr double RUNWAY_LEN = CARRIER_LEN;
     static constexpr double RUNWAY_HALF_W = CARRIER_HALF_W;
+    // Cuanto se mete el portaaviones mar adentro respecto al ancla de costa
+    // que elige el generador. El ancla queda a ~1 km de la orilla; con esto
+    // la cubierta queda a mas de 3 km de la playa y despegar es mar abierto,
+    // no una pista pegada a la costa.
+    static constexpr double CARRIER_SETBACK = 2400.0;
 
     explicit Terrain(unsigned seed = 1337);
 
@@ -171,7 +180,11 @@ private:
         if (ready_) return;
         float ax = 0.0f, az = 0.0f;
         world_.coast_anchor(ax, az);
-        origin_n_ = ax;
+        // El ancla marca la costa; el portaaviones se aparta de ella hacia el
+        // sur. Restar al origen equivale a mover el barco mar adentro sin
+        // tocar ni una coordenada del resto del escenario: todo lo que se
+        // calcula sobre `north` sigue siendo relativo al barco.
+        origin_n_ = ax - static_cast<float>(CARRIER_SETBACK);
         origin_e_ = az;
         ready_ = true;
     }
