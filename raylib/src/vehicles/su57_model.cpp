@@ -544,73 +544,125 @@ void Su57Model::update_mfds(const Su57Pose& pose) const {
         const float cx = 128.0f, cy = 128.0f;
         const float cr = std::cos(static_cast<float>(pose.roll_rad));
         const float sr = std::sin(static_cast<float>(pose.roll_rad));
-        const float po = static_cast<float>(std::clamp(pose.pitch_rad * 140.0, -90.0, 90.0));
+        const float po = static_cast<float>(std::clamp(pose.pitch_rad * 150.0, -90.0, 90.0));
         // Cielo azul oscuro y tierra ocre rotados por alabeo/cabeceo
-        DrawRectangle(6, 6, 244, 244, Color{10, 28, 42, 255});
-        const Vector2 h1{cx - cr * 130.0f - sr * po, cy + sr * 130.0f + cr * po};
-        const Vector2 h2{cx + cr * 130.0f - sr * po, cy - sr * 130.0f + cr * po};
-        DrawLineEx(h1, h2, 2.5f, phos);
-        for (int k = -2; k <= 2; ++k) {
+        BeginScissorMode(6, 6, 244, 244);
+        DrawRectangle(6, 6, 244, 244, Color{10, 32, 52, 255});
+        const Vector2 h1{cx - cr * 200.0f - sr * po, cy + sr * 200.0f + cr * po};
+        const Vector2 h2{cx + cr * 200.0f - sr * po, cy - sr * 200.0f + cr * po};
+        const Vector2 g1{h1.x - sr * 260.0f, h1.y + cr * 260.0f};
+        const Vector2 g2{h2.x - sr * 260.0f, h2.y + cr * 260.0f};
+        DrawTriangle(h1, g1, g2, Color{42, 30, 18, 255});
+        DrawTriangle(h1, g2, h2, Color{42, 30, 18, 255});
+        DrawLineEx(h1, h2, 2.8f, phos);
+        for (int k = -3; k <= 3; ++k) {
             if (k == 0) continue;
-            const float off = po + k * 28.0f;
-            const Vector2 a{cx - cr * 34.0f - sr * off, cy + sr * 34.0f + cr * off};
-            const Vector2 b{cx + cr * 34.0f - sr * off, cy - sr * 34.0f + cr * off};
-            DrawLineEx(a, b, 1.5f, dim);
+            const float off = po + k * 26.0f;
+            const float hw = (k % 2 == 0) ? 42.0f : 24.0f;
+            const Vector2 a{cx - cr * hw - sr * off, cy + sr * hw + cr * off};
+            const Vector2 b{cx + cr * hw - sr * off, cy - sr * hw + cr * off};
+            DrawLineEx(a, b, 1.8f, k > 0 ? dim : phos);
         }
+        EndScissorMode();
         // Simbolo de avion fijo al centro
-        DrawLineEx({cx - 26, cy}, {cx - 8, cy}, 2.5f, amb);
-        DrawLineEx({cx + 8, cy}, {cx + 26, cy}, 2.5f, amb);
-        DrawCircleLines(static_cast<int>(cx), static_cast<int>(cy), 4.0f, amb);
+        DrawLineEx({cx - 28, cy}, {cx - 9, cy}, 3.0f, amb);
+        DrawLineEx({cx + 9, cy}, {cx + 28, cy}, 3.0f, amb);
+        DrawLineEx({cx, cy - 8}, {cx, cy - 14}, 2.0f, amb);
+        DrawCircleLines(static_cast<int>(cx), static_cast<int>(cy), 5.0f, amb);
         // Lecturas numericas vivas
-        DrawRectangle(10, 14, 72, 26, Color{4, 12, 11, 220});
-        DrawText(TextFormat("%.0f", pose.cas_kmh), 16, 18, 18, phos);
-        DrawRectangle(174, 14, 72, 26, Color{4, 12, 11, 220});
-        DrawText(TextFormat("%.0f", pose.altitude), 180, 18, 18, phos);
-        DrawText(TextFormat("M %.2f", pose.mach), 14, 222, 16, pose.mach > 1.0 ? amb : phos);
-        DrawText(TextFormat("G %+.1f", pose.nz), 174, 222, 16, std::fabs(pose.nz) > 7.0 ? red : phos);
-        DrawRectangleLines(6, 6, 244, 244, dim);
+        DrawRectangle(10, 14, 76, 28, Color{4, 12, 11, 225});
+        DrawRectangleLines(10, 14, 76, 28, dim);
+        DrawText(TextFormat("%.0f", pose.cas_kmh), 16, 19, 18, phos);
+        DrawRectangle(170, 14, 76, 28, Color{4, 12, 11, 225});
+        DrawRectangleLines(170, 14, 76, 28, dim);
+        DrawText(TextFormat("%.0f", pose.altitude), 176, 19, 18, phos);
+        DrawRectangle(10, 214, 236, 30, Color{4, 12, 11, 220});
+        DrawText(TextFormat("M %.2f", pose.mach), 16, 221, 16, pose.mach > 1.0 ? amb : phos);
+        DrawText(TextFormat("AoA %+.0f", pose.alpha * 57.2958), 90, 221, 15,
+                 std::fabs(pose.alpha * 57.3) > 20.0 ? amb : dim);
+        DrawText(TextFormat("G%+.1f", pose.nz), 182, 221, 16, std::fabs(pose.nz) > 7.0 ? red : phos);
+        DrawRectangleLines(6, 6, 244, 244, phos);
     }
 
-    // === MFD CENTRAL (256..512): Radar tactico vivo ===
+    // === MFD CENTRAL (256..512): Radar tactico N036 BYELKA en vivo ===
     {
-        const float cx = 384.0f, cy = 222.0f;
-        for (int r : {55, 110, 165})
-            DrawCircleLines(static_cast<int>(cx), static_cast<int>(cy), static_cast<float>(r), dim);
+        const float cx = 384.0f, cy = 152.0f;
+        const float R = 96.0f;
+        DrawCircle(static_cast<int>(cx), static_cast<int>(cy), R, Color{4, 16, 14, 255});
+        for (float frac : {0.33f, 0.66f, 1.0f})
+            DrawCircleLines(static_cast<int>(cx), static_cast<int>(cy), R * frac, dim);
+        DrawLine(static_cast<int>(cx - R), static_cast<int>(cy), static_cast<int>(cx + R), static_cast<int>(cy), dim);
+        DrawLine(static_cast<int>(cx), static_cast<int>(cy - R), static_cast<int>(cx), static_cast<int>(cy + R), dim);
         // Barrido giratorio en vivo
-        const float sw = std::sin(static_cast<float>(pose.time * 2.2)) * 1.05f;
-        DrawLineEx({cx, cy}, {cx + std::sin(sw) * 175.0f, cy - std::cos(sw) * 175.0f}, 2.5f, phos);
-        DrawLineEx({cx, cy}, {cx - 140.0f, cy - 115.0f}, 1.2f, dim);
-        DrawLineEx({cx, cy}, {cx + 140.0f, cy - 115.0f}, 1.2f, dim);
-        DrawText(TextFormat("HDG %03.0f", pose.heading_deg), 268, 14, 18, phos);
-        DrawText("N036 BYELKA", 386, 16, 14, dim);
-        DrawRectangleLines(262, 6, 244, 244, dim);
+        const float sw = static_cast<float>(std::fmod(pose.time * 1.8, 6.28318));
+        DrawLineEx({cx, cy}, {cx + std::sin(sw) * R, cy - std::cos(sw) * R}, 2.2f, phos);
+        // Contactos tacticos reales en vivo!
+        for (int i = 0; i < pose.blip_count && i < 24; ++i) {
+            const auto& b = pose.blips[i];
+            const float bx = cx + b.x * R;
+            const float by = cy - b.y * R;
+            if ((bx - cx) * (bx - cx) + (by - cy) * (by - cy) > R * R) continue;
+            if (b.kind == 0) { // Bandido
+                DrawRectangle(static_cast<int>(bx - 4), static_cast<int>(by - 4), 8, 8, red);
+            } else if (b.kind == 1) { // Ala aliada
+                DrawCircle(static_cast<int>(bx), static_cast<int>(by), 4.0f, Color{65, 220, 255, 255});
+            } else if (b.kind == 2) { // SAM + anillo de peligro
+                DrawCircleLines(static_cast<int>(bx), static_cast<int>(by), 14.0f, Color{255, 110, 40, 140});
+                DrawTriangle({bx, by - 5}, {bx - 4.5f, by + 4}, {bx + 4.5f, by + 4}, amb);
+            } else if (b.kind == 3) { // Barco / Convoy
+                DrawRectangleLines(static_cast<int>(bx - 4), static_cast<int>(by - 4), 8, 8, amb);
+            } else if (b.kind == 4) { // Pista / Portaaviones
+                DrawRectangle(static_cast<int>(bx - 5), static_cast<int>(by - 2), 10, 4, phos);
+            } else if (b.kind == 5) { // Misil entrante
+                DrawCircle(static_cast<int>(bx), static_cast<int>(by), 5.0f, red);
+            }
+        }
+        // Avion propio al centro
+        DrawTriangle({cx, cy - 6}, {cx - 5, cy + 5}, {cx + 5, cy + 5}, phos);
+        DrawText(TextFormat("HDG %03.0f", pose.heading_deg), 268, 12, 17, phos);
+        DrawText(TextFormat("%.0f KM", pose.radar_range_km), 432, 12, 16, amb);
+        DrawText(pose.locked ? "STT LOCK" : "N036 BYELKA", 268, 34, 13, pose.locked ? red : dim);
+        DrawRectangleLines(262, 6, 244, 244, pose.rwr_launch ? red : phos);
     }
 
-    // === MFD DERECHO (512..768): Motores AL-41F1, Combustible y Armas ===
+    // === MFD DERECHO (512..768): Motores AL-41F1, Combustible, Casco y Armas ===
     {
-        DrawText("SISTEMAS SU-57", 528, 14, 16, phos);
-        const int rpm_h = static_cast<int>(std::clamp(pose.throttle, 0.0, 1.0) * 110.0);
+        DrawText("SISTEMAS SU-57", 528, 12, 16, phos);
+        const int rpm_h = static_cast<int>(std::clamp(pose.throttle, 0.0, 1.0) * 96.0);
         const bool ab_on = pose.afterburner > 0.08;
         const Color eng_c = ab_on ? red : phos;
         // Barras motor izquierdo y derecho
-        DrawRectangleLines(536, 48, 34, 114, dim);
-        DrawRectangle(538, 160 - rpm_h, 30, rpm_h, eng_c);
-        DrawRectangleLines(580, 48, 34, 114, dim);
-        DrawRectangle(582, 160 - rpm_h, 30, rpm_h, eng_c);
-        DrawText("AL-41F1", 538, 168, 14, dim);
+        DrawRectangleLines(532, 42, 32, 100, dim);
+        DrawRectangle(534, 140 - rpm_h, 28, rpm_h, eng_c);
+        DrawRectangleLines(574, 42, 32, 100, dim);
+        DrawRectangle(576, 140 - rpm_h, 28, rpm_h, eng_c);
+        DrawText("AL-41F1", 534, 146, 13, dim);
         if (ab_on) {
-            DrawRectangle(632, 48, 116, 30, Color{120, 22, 18, 255});
-            DrawText("POSTCOMB AB", 640, 55, 16, amb);
+            DrawRectangle(622, 42, 126, 28, Color{130, 22, 18, 255});
+            DrawText("POSTCOMB AB", 630, 48, 15, amb);
         } else {
-            DrawText(TextFormat("THR %3.0f%%", pose.throttle * 100.0), 634, 54, 18, phos);
+            DrawText(TextFormat("THR %3.0f%%", pose.throttle * 100.0), 624, 46, 17, phos);
         }
-        DrawText(TextFormat("COMB %3.0f%%", pose.fuel_frac * 100.0), 634, 92, 18,
+        DrawText(TextFormat("COMB %3.0f%%", pose.fuel_frac * 100.0), 624, 78, 16,
                  pose.fuel_frac < 0.2 ? red : phos);
-        DrawText(TextFormat("R-77  [%d]", pose.missiles_left), 634, 126, 18, phos);
-        DrawText(TextFormat("GUN  %03d", pose.gun_rounds), 634, 154, 18, phos);
-        DrawText(pose.gear > 0.5 ? "TREN: ABAJO" : "TREN: ARRIBA", 534, 206, 18,
+        DrawText(TextFormat("R-77  [%d]", pose.missiles_left), 624, 104, 16, phos);
+        DrawText(TextFormat("GUN  %03d", pose.gun_rounds), 624, 128, 16, phos);
+        DrawText(TextFormat("FLR  %02d", pose.flares_left), 624, 152, 16, amb);
+        // Barra de integridad del casco
+        const Color hc = pose.hull_frac > 0.6 ? phos : (pose.hull_frac > 0.3 ? amb : red);
+        DrawText(TextFormat("CASCO %.0f%%", pose.hull_frac * 100.0), 532, 178, 15, hc);
+        DrawRectangleLines(624, 180, 124, 12, dim);
+        DrawRectangle(626, 182, static_cast<int>(120 * std::clamp(pose.hull_frac, 0.0, 1.0)), 8, hc);
+        // Estado RWR y tren
+        DrawText(pose.gear > 0.5 ? "TREN: ABAJO" : "TREN: ARRIBA", 532, 206, 16,
                  pose.gear > 0.5 ? amb : phos);
-        DrawRectangleLines(518, 6, 244, 244, dim);
+        if (pose.rwr_launch) {
+            DrawRectangle(650, 202, 100, 24, Color{150, 20, 20, 255});
+            DrawText("MISIL!", 668, 206, 16, WHITE);
+        } else if (pose.rwr_track) {
+            DrawText("RWR TRK", 662, 206, 16, amb);
+        }
+        DrawRectangleLines(518, 6, 244, 244, phos);
     }
 
     EndTextureMode();

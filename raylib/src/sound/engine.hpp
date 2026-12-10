@@ -48,6 +48,11 @@ public:
         double crash = 0.0;       // impacto
         double flare = 0.0;       // bengalas desplegadas
         double explosion = 0.0;   // explosion cercana (0..1 intensidad)
+        double blast_far = 0.0;   // 0 cerca (seca), 1 lejos (grave y sorda)
+        double hit_confirm = 0.0; // acierto sobre el enemigo
+        double airframe_hit = 0.0;// bala enemiga contra el fuselaje propio
+        double whoosh = 0.0;      // misil pasando cerca
+        double light_hit = 0.0;   // golpe de dano
         double sonic_boom = 0.0;  // estampido sonico al cruzar Mach 1.0
         double kill_chime = 0.0;  // confirmacion tactica de derribo / baja
         double sam_prox = 0.0;    // 0..1 misil SAM acercandose (< 1.8 km)
@@ -95,6 +100,12 @@ private:
     double blast_env_ = 0.0;
     double blast_str_ = 0.0;
     double blast_phase_ = 0.0;
+    double blast_far_ = 0.0;
+    double hitc_env_ = 0.0, hitc_phase_ = 0.0;
+    double clang_env_ = 0.0, clang_phase_[3] = {0.0, 0.0, 0.0};
+    double whoosh_env_ = 0.0, whoosh_t_ = 0.0, whoosh_phase_ = 0.0;
+    double light_env_ = 0.0, light_phase_ = 0.0;
+    dsp::OnePole blast_lp_;
     double boom_env_ = 0.0;
     double boom_phase_ = 0.0;
     double kill_env_ = 0.0;

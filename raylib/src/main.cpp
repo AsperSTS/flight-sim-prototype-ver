@@ -24,6 +24,16 @@
 #include <string>
 #include <vector>
 
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 #include "app/config.hpp"
 #include "app/gamepad_fix.hpp"
 #include "app/save_game.hpp"
@@ -150,6 +160,11 @@ int batch(const Args& a) {
 }  // namespace
 
 int main(int argc, char** argv) {
+#if defined(_WIN32)
+    // La consola de Windows usa la pagina de codigos local; los mensajes del
+    // simulador llevan acentos y grados. Sin esto se ve basura en cmd.exe.
+    SetConsoleOutputCP(CP_UTF8);
+#endif
     const Args a = parse(argc, argv);
     if (!a.log.empty() && a.seconds > 0.0) return batch(a);
 
@@ -172,8 +187,14 @@ int main(int argc, char** argv) {
     if (a.height_set) cfg.height = a.height;
 
     unsigned flags = FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_HIGHDPI;
-    if (cfg.msaa > 0) flags |= FLAG_MSAA_4X_HINT;
-    if (cfg.vsync) flags |= FLAG_VSYNC_HINT;
+    // El posproceso dibuja la escena en un FBO sin MSAA. Pedir MSAA en la
+    // ventana no da antialiasing en ese camino y solo cuesta memoria y ancho
+    // de banda. Se deja para cuando el post esta apagado.
+    if (cfg.msaa > 0 && !cfg.flight_fx) flags |= FLAG_MSAA_4X_HINT;
+    // FLAG_VSYNC_HINT no se usa: con el posproceso en un FBO, el driver de
+    // macOS encola frames y luego bloquea en las subidas de buffer, con p99
+    // de 28-30 ms. Se mide mejor con vsync apagado y limite 0, y el modo
+    // "vsync" se implementa como limite a la frecuencia real del monitor.
     SetConfigFlags(flags);
     InitWindow(cfg.width, cfg.height, "su57-sim");
     // En macOS, si InitWindow pide una ventana mas grande que el escritorio util
@@ -201,7 +222,15 @@ int main(int argc, char** argv) {
     su57::sync_unmapped_gamepads();
     // ESC no cierra la ventana: abre/cierra la pausa o vuelve atras.
     SetExitKey(KEY_NULL);
-    SetTargetFPS(cfg.fps_limit);
+    // "vsync" = limitar a la frecuencia real del monitor. Sin vsync, manda
+    // fps_limit (0 = sin limite). Medido en M1: el mismo frame da 106 fps
+    // estables sin vsync y 78 con FLAG_VSYNC_HINT, con p99 mucho peor.
+    int target_fps = cfg.fps_limit;
+    if (cfg.vsync) {
+        const int hz = GetMonitorRefreshRate(GetCurrentMonitor());
+        target_fps = (hz > 1) ? hz : 60;
+    }
+    SetTargetFPS(target_fps);
     if (cfg.fullscreen) ToggleFullscreen();
 
     su57::Simulator sim;

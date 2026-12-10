@@ -620,8 +620,8 @@ void FlightDynamics::reset(bool in_air) {
     prop.failed[0] = prop.failed[1] = false;
     thermal.skin_temp = 288.15;
     if (in_air) {
-        // Sobre el mar, encarado a la costa
-        pos = Vec3{-2000.0, 900.0, -2600.0};
+        // Sobre mar abierto, 11.5 km al sur del portaaviones y lejos de los SAM
+        pos = Vec3{-11500.0, 900.0, -2600.0};
         quat = Quat{1.0, 0.0, 0.0, 0.0};
         vel = Vec3{220.0, 0.0, 0.0};
         prop.spool = 0.6;

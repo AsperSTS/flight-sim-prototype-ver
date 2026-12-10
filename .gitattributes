@@ -1,0 +1,6 @@
+# El cargador de shaders expande #include leyendo lineas. Forzar LF evita
+# que un checkout con autocrlf meta \r en las rutas y en el GLSL.
+*.glsl text eol=lf
+*.vs   text eol=lf
+*.fs   text eol=lf
+*.sh   text eol=lf

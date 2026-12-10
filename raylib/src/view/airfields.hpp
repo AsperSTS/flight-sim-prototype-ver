@@ -33,6 +33,7 @@ struct Airfield {
 class Airfields {
 public:
     explicit Airfields(const Terrain& terrain) : terrain_(&terrain) {}
+    ~Airfields();
 
     // Elige los emplazamientos consultando el terreno generado. Idempotente.
     // Es una tarea de carga: antes de que el mundo exista no hay donde buscar
@@ -49,24 +50,43 @@ public:
     // tren de aterrizaje para que la pista sea SOLIDA, no pintada.
     bool surface_at(double n, double e, double& height_out) const;
 
-    void draw(const Vec3& ac_pos, const TimeOfDay& tod, double view_dist);
+    void draw(const Vec3& ac_pos, const TimeOfDay& tod, double view_dist,
+              const Camera3D& cam);
 
 private:
     // Una luz pendiente de dibujar. Se acumulan TODAS antes de pintar
     // ninguna: cada cambio de modo de mezcla obliga a rlgl a vaciar el lote
     // de triangulos acumulado, asi que envolver cada baliza en su propio
     // BeginBlendMode costaba un vaciado por luz y hundia los fotogramas de
-    // 55 a 17. Agrupadas, son dos cambios de modo por cuadro.
+    // 55 a 17. Agrupadas, son un solo bloque aditivo por cuadro.
     struct Light { Vec3 pos; double size, glow; Color col; };
+    struct Beam { Vec3 top, dir; };
+
+    // Geometria estatica de una pista. Se construye una vez por nivel de luz
+    // y se dibuja con un solo DrawMesh. Antes se reconstruian unas 70 caras
+    // por aerodromo en cada fotograma.
+    struct FieldGfx {
+        Mesh mesh{};
+        double day = -1.0;
+        bool ready = false;
+    };
 
     mutable std::vector<Airfield> fields_;
     std::vector<Light> lights_;
+    std::vector<Beam> beams_;
+    std::vector<FieldGfx> gfx_;
+    Material material_{};
+    bool material_ready_ = false;
+    Texture2D light_tex_{};
+    bool light_tex_ready_ = false;
     const Terrain* terrain_ = nullptr;
     mutable bool built_ = false;
 
     void draw_one(const Airfield& f, const Vec3& ac_pos, const TimeOfDay& tod,
-                  double dist, bool lights);
-    void flush_lights();
+                  double dist, bool lights, FieldGfx& gfx);
+    void flush_lights(const Camera3D& cam);
+    void ensure_material();
+    void ensure_light_tex();
 };
 
 }  // namespace su57

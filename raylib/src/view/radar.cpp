@@ -1,5 +1,6 @@
 #include "view/radar.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -92,6 +93,11 @@ void Radar::terrain_ring(float cx, float cy, const Vec3& pos, double psi,
     const double c = std::cos(-psi), s = std::sin(-psi);
     const float lim = (radius - 3) * (radius - 3);
     // Aditivo: es como se compone la luz de un proyector sobre el cristal.
+    //
+    // Se probo a cachear este relieve en una RenderTexture. En Apple OpenGL
+    // el cambio de textura fuerza un vaciado de lote y el resultado era MAS
+    // LENTO que estos 841 rectangulos, que se funden en el lote 2D normal.
+    // Se queda la version de rectangulos hasta que haya un atlas compartido.
     BeginBlendMode(BLEND_ADDITIVE);
     for (int i = 0; i < N; ++i) {
         for (int j = 0; j < N; ++j) {
@@ -116,7 +122,8 @@ void Radar::terrain_ring(float cx, float cy, const Vec3& pos, double psi,
 
 void Radar::draw(Rectangle view, const Telemetry& tel, const Vec3& pos,
                  const Terrain& terrain, const std::vector<Contact>& contacts,
-                 bool locked, const Vec3& lock_pos) const {
+                 bool locked, const Vec3& lock_pos,
+                 const WeaponSystem* weapons) const {
     const float R = static_cast<float>(radius);
     const float cx = view.x + R + 26.0f;
     const float cy = view.y + view.height - R - 62.0f;
@@ -134,8 +141,9 @@ void Radar::draw(Rectangle view, const Telemetry& tel, const Vec3& pos,
     ui::brackets(frame, 10.0f, theme::with_alpha(theme::PHOS, 100));
     ui::text(frame.x + 12.0f, frame.y + 8.0f, "RADAR", 8.0f, theme::PHOS_DIM,
              1.6f, ui::Weight::SemiBold);
+    ui::text_center(cx, frame.y + 8.0f, "[M] MAPA", 7.5f, theme::STEEL_DIM, 0.8f);
     ui::text_right(frame.x + frame.width - 12.0f, frame.y + 8.0f,
-                   TextFormat("%.1f KM", range_m() / 1000.0), 8.0f,
+                   TextFormat("%.0f KM", range_m() / 1000.0), 8.0f,
                    theme::PHOS_MID, 1.2f);
 
     // --- Fondo, relieve y anillos -----------------------------------------
@@ -219,6 +227,68 @@ void Radar::draw(Rectangle view, const Telemetry& tel, const Vec3& pos,
         else
             DrawRectangleLines(static_cast<int>(p.x) - 2,
                                static_cast<int>(p.y) - 2, 4, 4, col);
+    }
+
+    // --- Contactos tacticos en vivo (bandidos, ala, SAM con anillos, barcos, misiles) ---
+    if (weapons) {
+        // Anillos de alcance radar SAM (11.5 km) y baterias SAM
+        for (const SamBattery& sb : weapons->sams) {
+            if (!sb.alive) continue;
+            Vector2 p = to_radar(sb.pos.x, sb.pos.y, pos, psi, k, cx, cy);
+            const float dx = p.x - cx, dy = p.y - cy;
+            const float d = std::sqrt(dx * dx + dy * dy);
+            if (d <= R - 4.0f) {
+                const float sam_r = static_cast<float>(11500.0 * k);
+                if (sam_r > 5.0f && sam_r < R * 1.4f) {
+                    BeginScissorMode(static_cast<int>(cx - R), static_cast<int>(cy - R),
+                                     static_cast<int>(2 * R), static_cast<int>(2 * R));
+                    DrawCircleLinesV(p, sam_r, Color{235, 70, 50, 75});
+                    EndScissorMode();
+                }
+                DrawTriangle({p.x, p.y - 4.0f}, {p.x - 3.5f, p.y + 3.0f},
+                             {p.x + 3.5f, p.y + 3.0f}, theme::AMBER);
+            }
+        }
+        // Blancos de superficie (barcos / convoyes)
+        for (const GroundTarget& gt : weapons->ground) {
+            if (!gt.alive) continue;
+            Vector2 p = to_radar(gt.pos.x, gt.pos.y, pos, psi, k, cx, cy);
+            const float d = std::hypot(p.x - cx, p.y - cy);
+            if (d <= R - 4.0f)
+                DrawRectangleLines(static_cast<int>(p.x) - 3, static_cast<int>(p.y) - 3,
+                                   6, 6, theme::AMBER);
+        }
+        // Cazas IA (bandidos en rojo con vector velocidad, ala aliada en cian)
+        for (const Bandit& bd : weapons->bandits) {
+            if (!bd.alive) continue;
+            Vector2 p = to_radar(bd.pos.x, bd.pos.y, pos, psi, k, cx, cy);
+            const float dx = p.x - cx, dy = p.y - cy;
+            const float d = std::hypot(dx, dy);
+            const Color col = bd.ally ? theme::CYAN_ : theme::RED_;
+            if (d > R - 5.0f) {
+                if (d < 1e-6f) continue;
+                const float f = (R - 5.0f) / d;
+                DrawCircleV({cx + dx * f, cy + dy * f}, 2.8f, col);
+                continue;
+            }
+            if (bd.ally) {
+                DrawCircleV(p, 3.5f, col);
+            } else {
+                DrawRectangle(static_cast<int>(p.x) - 3, static_cast<int>(p.y) - 3, 6, 6, col);
+                // Vector de direccion del bandido
+                const double bh = std::atan2(bd.vel.y, bd.vel.x) - psi;
+                DrawLineV(p, {p.x + static_cast<float>(std::sin(bh) * 8.0),
+                              p.y - static_cast<float>(std::cos(bh) * 8.0)}, col);
+            }
+        }
+        // Misiles enemigos entrantes
+        for (const SamMissile& sm : weapons->sam_missiles) {
+            Vector2 p = to_radar(sm.pos.x, sm.pos.y, pos, psi, k, cx, cy);
+            if (std::hypot(p.x - cx, p.y - cy) <= R - 3.0f) {
+                DrawCircleV(p, 3.2f, theme::RED_);
+                DrawCircleLinesV(p, 6.0f, theme::RED_);
+            }
+        }
     }
 
     // Blanco enganchado: se marca aparte, mas visible que un contacto normal

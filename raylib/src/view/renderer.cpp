@@ -86,15 +86,20 @@ void FlightCamera::update(double dt, const Vec3& ac_pos, const Quat& ac_quat,
     shake_t_ += dt;
     const double g_ex = std::max(std::fabs(shake_nz_) - 2.8, 0.0) * 0.012;
     const double q_ex = std::max(shake_q_ - 45000.0, 0.0) / 90000.0 * 0.012;
-    const double ext_amp = std::min(g_ex + q_ex, 0.14);
+    // Buffet aerodinamico en perdida / alto angulo de ataque (> 18 grados)
+    const double a_deg = std::fabs(shake_alpha_) * R2D;
+    const double stall_ex = clampd((a_deg - 18.0) / 20.0, 0.0, 1.0)
+                          * clampd(shake_q_ / 6000.0, 0.0, 1.0) * 0.085;
+    hit_shake_ *= std::exp(-dt * 4.5);
+    const double ext_amp = std::min(g_ex + q_ex + stall_ex + hit_shake_ * 0.16, 0.34);
     const Vec3 jitter{ext_amp * std::sin(shake_t_ * 39.3),
                       ext_amp * std::sin(shake_t_ * 33.7 + 1.7),
                       ext_amp * std::sin(shake_t_ * 44.1 + 0.4)};
 
     if (mode == COCKPIT) {
         const Vec3 eye = ac_pos + dcm_mul_T(C, eye_offset);
-        // Micro-vibracion angular muy suave solo bajo carga G fuerte
-        const double ang_vib = std::min(g_ex * 0.06, 0.0014);
+        // Micro-vibracion angular suave bajo carga G fuerte o buffet en perdida
+        const double ang_vib = std::min(g_ex * 0.06 + stall_ex * 0.04, 0.0045) + hit_shake_ * 0.010;
         const double vp = ang_vib * std::sin(shake_t_ * 31.0);
         const double vy = ang_vib * std::cos(shake_t_ * 27.0);
         const Mat3 L = quat_to_dcm(quat_from_euler(0.0, look_pitch + vp, look_yaw + vy));

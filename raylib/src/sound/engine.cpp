@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "sound/engine.hpp"
 
 #include <cmath>
@@ -95,7 +96,16 @@ void EngineSynth::render(float* out, unsigned frames, double sample_rate,
     if (p.flare > 0.0) flare_env_ = 1.0;
     if (p.sonic_boom > 0.0) boom_env_ = 1.0;
     if (p.kill_chime > 0.0) { kill_env_ = 1.0; kill_t_ = 0.0; }
+    const double d_hitc = std::exp(-1.0 / (sample_rate * 0.07));
+    const double d_clang = std::exp(-1.0 / (sample_rate * 0.20));
+    const double d_whoosh = std::exp(-1.0 / (sample_rate * 0.55));
+    const double d_light = std::exp(-1.0 / (sample_rate * 0.30));
+    if (p.hit_confirm > 0.0) hitc_env_ = 1.0;
+    if (p.airframe_hit > 0.0) clang_env_ = 1.0;
+    if (p.whoosh > 0.0) { whoosh_env_ = 1.0; whoosh_t_ = 0.0; }
+    if (p.light_hit > 0.0) light_env_ = 1.0;
     if (p.explosion > 0.0) {
+        blast_far_ = dsp::clampd(p.blast_far, 0.0, 1.0);
         blast_env_ = 1.0;
         blast_str_ = dsp::clampd(p.explosion, 0.25, 1.0);
     }
@@ -227,6 +237,11 @@ void EngineSynth::render(float* out, unsigned frames, double sample_rate,
         crash_env_ *= d_crash;
         flare_env_ *= d_flare;
         blast_env_ *= d_blast;
+        hitc_env_ *= d_hitc;
+        clang_env_ *= d_clang;
+        whoosh_env_ *= d_whoosh;
+        light_env_ *= d_light;
+        whoosh_t_ += 1.0 / sample_rate;
         boom_env_  *= d_boom;
         kill_env_  *= d_kill;
         kill_t_    += 1.0 / sample_rate;
@@ -254,8 +269,38 @@ void EngineSynth::render(float* out, unsigned frames, double sample_rate,
         const double bf = 22.0 + 38.0 * blast_env_;
         blast_phase_ += two_pi * bf / sample_rate;
         if (blast_phase_ > two_pi) blast_phase_ -= two_pi;
+        // Lejos, la explosion pierde el chasquido (agudos) y gana cuerpo grave.
+        const double near_k = 1.0 - 0.85 * blast_far_;
+        blast_lp_.set_cutoff(400.0 + 1800.0 * near_k, sample_rate);
+        const double blast_noise = blast_lp_.process(rng_.white());
         const double blast_boom =
-            blast_env_ * blast_str_ * (1.55 * std::sin(blast_phase_) + 1.35 * en + 0.70 * ebn);
+            blast_env_ * blast_str_ *
+            ((1.55 + 0.6 * blast_far_) * std::sin(blast_phase_) + 1.5 * blast_noise
+             + near_k * (0.8 * en + 0.9 * ebn));
+
+        // Impacto de bala en el fuselaje: golpe metalico (modos inarmonicos
+        // de una chapa) + un tump sordo del casco. Es el sonido que se oye
+        // DENTRO de la cabina cuando te dan.
+        const double mf[3] = {823.0, 1371.0, 2297.0};
+        double clang = 0.0;
+        for (int k = 0; k < 3; ++k) {
+            clang_phase_[k] += two_pi * mf[k] / sample_rate;
+            if (clang_phase_[k] > two_pi) clang_phase_[k] -= two_pi;
+            clang += std::sin(clang_phase_[k]) / (1.0 + k);
+        }
+        const double airframe = clang_env_ * (0.55 * clang * clang_env_ + 1.1 * ebn * clang_env_
+                                              + 0.9 * std::sin(crash_phase_ * 1.8));
+        const double light_thump =
+            light_env_ * (1.2 * std::sin(crash_phase_ * 1.3) + 0.8 * en);
+        // Pasada de misil: ruido con tono de Doppler cayendo (1500 -> 600 Hz).
+        double whoosh = 0.0;
+        if (whoosh_env_ > 0.003) {
+            const double wf = 600.0 + 900.0 * std::exp(-whoosh_t_ * 3.2);
+            whoosh_phase_ += two_pi * wf / sample_rate;
+            if (whoosh_phase_ > two_pi) whoosh_phase_ -= two_pi;
+            const double swell = std::min(1.0, whoosh_t_ * 14.0);
+            whoosh = whoosh_env_ * swell * (1.3 * ebn + 0.9 * en + 0.35 * std::sin(whoosh_phase_));
+        }
         // Chillido Doppler de misil SAM acercandose a alta velocidad
         double sam_shriek = 0.0;
         if (sam_prox_ > 0.02) {
@@ -288,16 +333,21 @@ void EngineSynth::render(float* out, unsigned frames, double sample_rate,
         const double sonic_crack =
             boom_env_ * (1.75 * std::sin(boom_phase_) + 1.15 * en + 0.45 * ebn);
 
-        // Esfuerzo anti-G del piloto en cabina (> 4.5 G)
-        const double g_strain_k = (p.cockpit && nz_ > 4.5)
-            ? dsp::clampd((nz_ - 4.5) / 4.5, 0.0, 1.0) : 0.0;
-        const double breath_cyc = 0.5 + 0.5 * std::sin(two_pi * 1.35 * avionics_t_);
-        const double g_strain = g_strain_k * breath_cyc * 0.28 * ebn;
+        // Esfuerzo anti-G del piloto (AGSM): en cabina desde 4.2 G, en persecucion desde 5.5 G
+        const double g_thresh = p.cockpit ? 4.2 : 5.5;
+        const double g_strain_k = (nz_ > g_thresh)
+            ? dsp::clampd((nz_ - g_thresh) / 4.0, 0.0, 1.0) * (p.cockpit ? 1.0 : 0.45) : 0.0;
+        const double cyc_agsm = std::fmod(avionics_t_, 2.4) / 2.4;
+        const double breath_cyc = (cyc_agsm < 0.25)
+            ? std::sin(cyc_agsm / 0.25 * 3.14159265)
+            : (0.15 + 0.15 * std::sin(two_pi * 1.6 * avionics_t_));
+        const double g_strain = g_strain_k * breath_cyc * 0.34 * ebn;
 
         // 2) Efectos ambientales y combate (misiles, canon, bengalas, explosiones, SAM, Mach 1)
         const double combat_sfx =
             (gun_punch * 0.52 + missile_whoosh * 0.62 + flare_pop * 0.48
-             + blast_boom * 0.75 + sam_shriek * 0.65 + sonic_crack * 0.78 + g_strain) * sfx_gain;
+             + blast_boom * 0.75 + sam_shriek * 0.65 + sonic_crack * 0.78 + g_strain
+             + airframe * 0.8 + light_thump * 0.6 + whoosh * 0.7) * sfx_gain;
 
         // 3) Tonos de avionica (auricular del piloto)
         avionics_t_ += 1.0 / sample_rate;
@@ -327,6 +377,11 @@ void EngineSynth::render(float* out, unsigned frames, double sample_rate,
             if (lock_phase_ > two_pi) lock_phase_ -= two_pi;
             const double mod = 0.72 + 0.28 * std::sin(two_pi * 18.0 * avionics_t_);
             avionics += 0.16 * mod * std::sin(lock_phase_);
+        }
+        if (hitc_env_ > 0.01) {
+            hitc_phase_ += two_pi * 2650.0 / sample_rate;
+            if (hitc_phase_ > two_pi) hitc_phase_ -= two_pi;
+            avionics += 0.30 * hitc_env_ * std::sin(hitc_phase_);
         }
         avionics *= sfx_gain;
 

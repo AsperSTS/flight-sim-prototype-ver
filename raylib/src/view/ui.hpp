@@ -92,5 +92,24 @@ void bar_center(Rectangle r, double frac, Color fill, Color track);
 void label_rule(float x, float y, float right, const char* s, Color c,
                 Color rule_c);
 
+// --- Controles y simbolos ---------------------------------------------------
+// Una tecla dibujada como tecla: cuerpo, borde inferior mas claro (da relieve)
+// y la legenda centrada. Devuelve el ancho para encadenar.
+float keycap(float x, float y, const char* label, float size = 10.0f,
+             Color tint = Color{233, 242, 244, 255});
+// Boton de mando: circulo con la letra en el color de la consola (A verde,
+// B rojo, X azul, Y amarillo). Los gatillos y el stick llevan pildora.
+// Devuelve el ancho.
+float pad_button(float x, float y, const char* label, float size = 10.0f);
+// Pareja "control + accion": [TECLA] ACCION. `pad` elige el dibujo.
+float hint(float x, float y, const char* key, const char* action, bool pad,
+           Color action_c = Color{147, 163, 178, 255});
+// Iconos vectoriales de 14 px aprox., para no escribir "MISILES" en cada fila.
+enum class Icon { Missile, Flare, Bullet, Hull, Fuel, Target, Wing, Skull, Check };
+void icon(Icon i, float cx, float cy, float size, Color c);
+// Fila de pastillas llenas/vacias. Cada una es una unidad de municion.
+void pips(float x, float y, int have, int max, float pip_w, float pip_h,
+          Color on, Color off, float gap = 3.0f);
+
 }  // namespace ui
 }  // namespace su57

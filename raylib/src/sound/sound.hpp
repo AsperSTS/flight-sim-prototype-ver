@@ -78,7 +78,13 @@ public:
     void gun();                        // disparo del canon
     void missile_launch();             // salida del misil del carril
     void flare();                      // contramedidas / bengalas
-    void explosion(double strength);   // explosion cercana (0..1)
+    // Explosion (fuerza 0..1) a `distance` metros: llega con retardo, mas
+    // grave y apagada cuanto mas lejos.
+    void explosion(double strength, double distance = 0.0);
+    void hit_confirm();                // tictac al acertar al enemigo
+    void airframe_hit();               // bala enemiga en el fuselaje
+    void missile_pass();               // misil pasando muy cerca
+    void crash_light();                // golpe de dano que no destruye
     void sonic_boom();                 // estampido sonico al cruzar Mach 1.0
     void kill_chime();                 // confirmacion tactica de baja
     void set_combat_tones(bool locked, bool rwr_track, bool rwr_launch,

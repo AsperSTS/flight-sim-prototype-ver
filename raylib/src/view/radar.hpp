@@ -25,11 +25,11 @@ class Radar {
 public:
     // Escalas seleccionables [m de radio]. La ultima cubre el continente
     // entero: en un mundo de 256 km, 40 km se queda en un barrio.
-    static constexpr std::array<double, 5> SCALES = {1500.0, 4000.0, 12000.0,
-                                                     40000.0, 100000.0};
+    static constexpr std::array<double, 5> SCALES = {4000.0, 12000.0, 25000.0,
+                                                     60000.0, 140000.0};
 
     int radius = 92;
-    int scale_idx = 1;
+    int scale_idx = 2;
 
     double range_m() const { return SCALES[scale_idx]; }
     void cycle_scale(int d = 1) {
@@ -39,7 +39,8 @@ public:
 
     void draw(Rectangle view, const Telemetry& tel, const Vec3& pos_ned,
               const Terrain& terrain, const std::vector<Contact>& contacts,
-              bool locked, const Vec3& lock_pos) const;
+              bool locked, const Vec3& lock_pos,
+              const WeaponSystem* weapons = nullptr) const;
 
 private:
     // Rota un punto del mundo al marco del radar (arriba = morro).

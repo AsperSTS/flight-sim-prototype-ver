@@ -1,0 +1,44 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            preset: macos-release
+          - os: windows-latest
+            preset: windows-release
+          - os: ubuntu-24.04
+            preset: linux-release
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencias (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake libglm-dev libeigen3-dev libgl1-mesa-dev xorg-dev
+
+      - name: Dependencias (macOS)
+        if: runner.os == 'macOS'
+        run: brew install cmake glm eigen
+
+      - name: Configurar
+        working-directory: raylib
+        run: cmake --preset ${{ matrix.preset }}
+
+      - name: Compilar
+        working-directory: raylib
+        run: cmake --build --preset ${{ matrix.preset }}
+
+      - name: Pruebas
+        working-directory: raylib
+        run: ctest --preset ${{ matrix.preset }} --output-on-failure

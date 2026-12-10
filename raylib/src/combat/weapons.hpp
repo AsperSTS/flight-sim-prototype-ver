@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "combat/fx.hpp"
 #include "core/vecmath.hpp"
 #include "core/world.hpp"
 
@@ -46,6 +47,11 @@ struct Bullet {
     Vec3 pos{0.0}, vel{0.0}, prev{0.0};
     double t = 0.0;
     bool alive = true;
+    // 0 jugador, 1 enemigo, 2 punto de ala aliado. Define el color de la
+    // trazadora y a quien puede herir.
+    int owner = 0;
+    // Como murio: 0 por tiempo, 1 contra el suelo, 2 contra el mar.
+    int end_surface = 0;
 
     void update(double dt, const Terrain& terrain);
 };
@@ -84,13 +90,19 @@ struct Missile {
     bool has_target = false;
     bool arcade = false;
     int target_bandit = -1;     // indice de bandido movil si fue enganchado
+    int target_ground = -1;     // indice de blanco de superficie
     Vec3 target{0.0};
     std::vector<TrailPt> trail;
 
     Vec3 los{0.0};
     bool has_los = false;
+    bool decoyed = false;
+    Vec3 decoy_pos{0.0};
+    double decoy_check = 0.0;
+    int owner = 0;      // 0 jugador, 2 punto de ala aliado
 
-    void update(double dt, const Terrain& terrain);
+    void update(double dt, const Terrain& terrain,
+                const std::vector<Vec3>& enemy_flares);
 };
 
 // --------------------------------------------------------------------------
@@ -122,19 +134,75 @@ struct Blast {
     double fade() const { return clampd(1.0 - t / life, 0.0, 1.0); }
 };
 
-// Caza enemigo patrullando (IA de vuelo suave con alabeo real y evasion)
+// Estados del piloto enemigo. Los tres primeros son ofensivos; EVADE es la
+// respuesta a un misil o a un tirador en la cola; EXTEND es salir de la
+// pelea para recuperar energia cuando se paso de largo.
+enum class BanditState { PATROL, INTERCEPT, ATTACK, EVADE, EXTEND, RTB };
+enum class EvadeKind { NOTCH, SPLIT_S, JINK };
+
+// Caza controlado por IA. Vuela con un modelo cinematico con limite de G,
+// perdida de energia en viraje y alabeo derivado de la aceleracion lateral:
+// no es el 6-DOF del jugador (ver `Fighter` en ai.hpp), pero no puede girar
+// mas fuerte de lo que el limite de G permite ni mantener velocidad en un
+// viraje apretado.
 struct Bandit {
     Vec3 pos{0.0}, vel{0.0};
     double heading = 0.0, pitch = 0.0, bank = 0.0;
     double speed = 225.0;
+    double cruise = 225.0;
+    double g_limit = 8.5;
     double orbit_cx = 0.0, orbit_cy = 0.0, orbit_alt = 3000.0, orbit_r = 2800.0;
     double phase = 0.0;
     double hp = 100.0;
     bool alive = true;
+    bool ally = false;               // punto de ala del jugador
     std::string label;
     std::vector<Vec3> trail;
 
-    void update(double dt, bool evading);
+    BanditState state = BanditState::PATROL;
+    EvadeKind evade_kind = EvadeKind::NOTCH;
+    double t_state = 0.0;
+    double skill = 0.6;
+    double gun_cd = 0.0, burst_t = 0.0, burst_pause = 0.0;
+    double msl_cd = 6.0;
+    double flare_cd = 0.0;
+    int flare_pulses = 0;
+    int missiles = 2;
+    int flares = 14;
+    double smoke_acc = 0.0;
+    double evade_side = 1.0;
+    double threat_dist = 1e9;        // distancia al misil mas peligroso
+    double clear_t = 0.0;
+    double bank_target = 0.0;
+    double g_now = 1.0;
+    bool wants_flare = false;        // la IA lo pide; weapons los lanza
+
+    // Gira la velocidad hacia `want` con el limite de G y devuelve la
+    // aceleracion usada [G]. Gestiona energia y alabeo.
+    void fly(double dt, const Vec3& want, double want_speed);
+};
+
+// Blanco de superficie: barco o camion de convoy.
+struct GroundTarget {
+    enum Kind { SHIP, TRUCK, RADAR } kind = TRUCK;
+    Vec3 pos{0.0}, vel{0.0};
+    double heading = 0.0;
+    double hp = 60.0, hp_max = 60.0;
+    bool alive = true;
+    bool in_mission = true;
+    std::string label;
+    double smoke_acc = 0.0;
+    double wake_t = 0.0;
+};
+
+// Restos ardiendo de un caza derribado: caen balisticos dejando humo y
+// explotan al tocar el suelo o el mar.
+struct Wreck {
+    Vec3 pos{0.0}, vel{0.0};
+    double t = 0.0;
+    double spin = 0.0;
+    double smoke_acc = 0.0;
+    bool alive = true;
 };
 
 // Bateria antiaerea SAM (lanzador + radar rotatorio + misiles tierra-aire).
@@ -146,6 +214,7 @@ struct SamBattery {
     double radar_angle = 0.0;
     double lock_t = 0.0;
     double cooldown = 5.0;
+    double hp = 30.0;
 };
 
 struct SamMissile {
@@ -164,10 +233,15 @@ struct SamMissile {
     Vec3 decoy_pos{0.0};
     Vec3 los{0.0};
     bool has_los = false;
+    bool from_air = false;      // lanzado por un caza, no por una bateria
+    double decoy_check = 0.0;
+    double burn = BURN;
+    double last_d = 1e9;
+    bool passed = false;
     std::vector<Missile::TrailPt> trail;
 
     void update(double dt, const Terrain& terrain, const Vec3& player_pos,
-                const std::vector<Vec3>& flare_positions);
+                const std::vector<Vec3>& flare_positions, double decoy_p);
 };
 
 struct Flare {
@@ -175,7 +249,32 @@ struct Flare {
     double t = 0.0;
     static constexpr double LIFE = 3.6;
     bool alive = true;
+    double smoke_acc = 0.0;
     void update(double dt);
+};
+
+// --------------------------------------------------------------------------
+// Misiones. Cada una pide algo distinto del armamento: la interceptacion
+// premia el combate aereo; SEAD, evadir y destruir SAM; el ataque naval y
+// el convoy, el uso de misiles contra blancos de superficie. Al cumplir el
+// objetivo hay que VOLVER a pista: el rearme y el parte solo ocurren alli.
+enum class MissionKind { INTERCEPT, SEAD, ANTI_SHIP, CONVOY };
+enum class MissionPhase { ACTIVE, RTB, DEBRIEF };
+enum class WingCmd { FORMATION, ATTACK, COVER, RTB };
+
+struct Mission {
+    int number = 1;
+    MissionKind kind = MissionKind::INTERCEPT;
+    MissionPhase phase = MissionPhase::ACTIVE;
+    std::string name, brief;
+    int goal = 0, done = 0;
+    double t = 0.0;                 // tiempo de mision
+    double brief_t = 0.0;           // cuenta atras del cartel de inicio
+    int score_start = 0;
+    int bonus = 0;
+    int kills_start = 0;
+    int sams_start = 0;
+    int ground_start = 0;
 };
 
 // --------------------------------------------------------------------------
@@ -211,12 +310,46 @@ public:
     int wave = 1;
     double wave_respawn_t = 0.0;
 
+    // --- Estado ampliado del combate -------------------------------------
+    std::vector<Flare> enemy_flares;
+    std::vector<GroundTarget> ground;
+    std::vector<Wreck> wrecks;
+    std::vector<Blast> new_blasts;       // explosiones de este paso (para el sonido)
+    FxSystem fx;
+    Mission mission;
+    WingCmd wing_cmd = WingCmd::COVER;
+    bool wing_alive = false;
+    int wing_index = -1;
+    int ground_destroyed = 0;
+    int hits_taken = 0;
+    int shots_fired = 0;
+    int shots_hit = 0;
+    int flares_used = 0;
+    double hull = 100.0;                 // integridad del avion del jugador
+    double pending_damage = 0.0;         // lo consume el simulador cada paso
+    std::string damage_cause;            // ultima causa de dano para la pantalla de muerte
+    double hit_flash = 0.0;              // 0..1 parpadeo rojo al ser golpeado
+    double hit_dir_x = 0.0, hit_dir_y = 0.0;   // direccion del impacto en el HUD
+    bool mission_event = false;          // se cumplio/cambio de fase este paso
+    bool bullet_hit_player = false;      // evento para el sonido (golpe en cabina)
+    int missile_near_miss = 0;           // eventos de pasada de misil (sonido)
+    double missile_prox = 0.0;           // 0..1 cercania del misil enemigo mas cercano
+    struct Threat { double bearing; double range; bool missile; };
+    std::vector<Threat> threats;         // para el RWR direccional
+
+    void start_mission(int number, const Vec3& player_pos, const Terrain& terrain);
+    void command_wingman(WingCmd c);
+    void add_player_blast(const Vec3& p) { add_blast(p, 3.2, 1.7); }
+    // Los restos de un combate anterior no deben pasar al siguiente.
+    void reset_combat(const Terrain& terrain);
+
     std::string last_event;
     double event_t = 0.0;
 
     // Blanco enganchado por el radar, si lo hay. Lo calcula `track`.
     bool locked = false;
     int lock_bandit = -1;
+    int lock_ground = -1;
     Vec3 lock_pos{0.0};
     Vec3 lock_vel{0.0};
     std::string lock_label;
@@ -240,6 +373,19 @@ public:
     void reload();
 
 private:
+    void add_blast(const Vec3& p, double life, double power);
+    void think_bandit(int idx, double dt, const Terrain& terrain,
+                      const FlightDynamics& player);
+    void think_wingman(int idx, double dt, const Terrain& terrain,
+                       const FlightDynamics& player);
+    void fire_gun_ai(Bandit& b, const Vec3& aim, double spread, int owner);
+    void kill_bandit(Bandit& b, bool by_player);
+    void update_mission(double dt, const FlightDynamics* player);
+    void spawn_ground(int count, GroundTarget::Kind kind, const Terrain& terrain,
+                      const Vec3& around);
+    void hurt_player(double amount, const char* cause, const Vec3& from,
+                     const FlightDynamics& player);
+    std::string sm_launch_label_;
     double cooldown_ = 0.0;
     double arcade_reload_t_ = 0.0;
     void note(const std::string& text) { last_event = text; event_t = 1.6; }

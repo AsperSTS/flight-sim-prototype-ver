@@ -41,7 +41,8 @@ public:
     }
     void draw(const Terrain& terrain, const Telemetry& tel, const Vec3& pos,
               const std::vector<Contact>& contacts,
-              const std::vector<Vec3>& trail, Rectangle view);
+              const std::vector<Vec3>& trail, Rectangle view,
+              const WeaponSystem* weapons = nullptr);
     void unload();
 
 private:

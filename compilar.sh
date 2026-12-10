@@ -21,15 +21,11 @@ verde() { printf '\033[32m%s\033[0m\n' "$*"; }
 rojo()  { printf '\033[31m%s\033[0m\n' "$*"; }
 
 comprobar_dependencias() {
-    local faltan=()
-    command -v cmake >/dev/null || faltan+=("cmake")
-    [ -d /opt/homebrew/include/glm ] || [ -d /usr/local/include/glm ] \
-        || faltan+=("glm")
-    [ -d /opt/homebrew/include/eigen3 ] || [ -d /usr/local/include/eigen3 ] \
-        || faltan+=("eigen")
-    if [ ${#faltan[@]} -gt 0 ]; then
-        rojo "Faltan dependencias: ${faltan[*]}"
-        echo  "Instalalas con:  brew install ${faltan[*]}"
+    # CMake resuelve GLM y Eigen: busca en Homebrew, /usr/local, vcpkg o los
+    # descarga con FetchContent. Aqui solo hace falta cmake.
+    if ! command -v cmake >/dev/null; then
+        rojo "Falta cmake"
+        echo  "macOS: brew install cmake   Linux: sudo apt install cmake"
         exit 1
     fi
 }

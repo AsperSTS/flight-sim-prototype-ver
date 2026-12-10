@@ -14,12 +14,6 @@ set(CMAKE_CXX_STANDARD 17)
 set(PRODUCTION_BUILD OFF CACHE BOOL "Make this a production build" FORCE)
 #delete the out folder after changing if visual studio doesn recognize the change!
 
-if(MSVC) 
-set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Release>:Release>")
-set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-add_compile_options(/arch:AVX2) #make sure SIMD optimizations take place
-endif()
-
 set(CMAKE_INTERPROCEDURAL_OPTIMIZATION TRUE) #link time optimization
 
 # Ensure SFML is built as static libraries
@@ -31,6 +25,19 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build Raylib as static libraries" FORCE)
 project(su57-sim)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# --- Windows / MSVC ---------------------------------------------------------
+# El CRT estatico se fija DESPUES de project(): antes, project() lo reinicia.
+# _USE_MATH_DEFINES es obligatorio porque MSVC no define M_PI sin el.
+if(MSVC)
+	set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+	add_compile_definitions(_USE_MATH_DEFINES NOMINMAX)
+	add_compile_options(/fp:precise)
+	# AVX2 solo en x86_64. En Windows ARM64 /arch:AVX2 es un error.
+	if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64|X86_64")
+		add_compile_options(/arch:AVX2)
+	endif()
+endif()
 
 
 
@@ -91,8 +98,42 @@ target_include_directories("${CMAKE_PROJECT_NAME}" PUBLIC
 
 # --- Dependencias de la migracion ------------------------------------------
 # GLM para vectores y cuaterniones, Eigen para resolver I*w_dot = M.
-find_path(GLM_INC glm/glm.hpp PATHS /opt/homebrew/include /usr/local/include REQUIRED)
-find_path(EIGEN_INC Eigen/Dense PATHS /opt/homebrew/include/eigen3 /usr/local/include/eigen3 REQUIRED)
+#
+# Se buscan primero las rutas tipicas (Homebrew, /usr/local, vcpkg). Si no
+# aparecen, FetchContent las descarga con una version fijada. Asi el mismo
+# CMakeLists funciona en macOS, Linux y Windows sin depender de Homebrew.
+find_path(GLM_INC glm/glm.hpp
+	PATHS /opt/homebrew/include /usr/local/include
+	      ${CMAKE_PREFIX_PATH}/include
+	      $ENV{VCPKG_ROOT}/installed/$ENV{VCPKG_TARGET_TRIPLET}/include
+	DOC "GLM headers")
+find_path(EIGEN_INC Eigen/Dense
+	PATHS /opt/homebrew/include/eigen3 /usr/local/include/eigen3
+	      /usr/include/eigen3
+	      ${CMAKE_PREFIX_PATH}/include/eigen3
+	      $ENV{VCPKG_ROOT}/installed/$ENV{VCPKG_TARGET_TRIPLET}/include/eigen3
+	DOC "Eigen headers")
+
+if(NOT GLM_INC OR NOT EIGEN_INC)
+	include(FetchContent)
+	if(NOT GLM_INC)
+		FetchContent_Declare(glm
+			GIT_REPOSITORY https://github.com/g-truc/glm.git
+			GIT_TAG 1.0.1)
+		FetchContent_MakeAvailable(glm)
+		set(GLM_INC "${glm_SOURCE_DIR}")
+	endif()
+	if(NOT EIGEN_INC)
+		FetchContent_Declare(eigen
+			GIT_REPOSITORY https://gitlab.com/libeigen/eigen.git
+			GIT_TAG 3.4.0)
+		FetchContent_MakeAvailable(eigen)
+		set(EIGEN_INC "${eigen_SOURCE_DIR}")
+	endif()
+endif()
+
+message(STATUS "GLM:   ${GLM_INC}")
+message(STATUS "Eigen: ${EIGEN_INC}")
 target_include_directories("${CMAKE_PROJECT_NAME}" PUBLIC ${GLM_INC} ${EIGEN_INC})
 
 # --- Optimizacion -----------------------------------------------------------
@@ -117,8 +158,10 @@ set(SU57_CORE_SOURCES
 # reordena operaciones de coma flotante y destruye la reproducibilidad bit a
 # bit: dos corridas iguales tienen que dar el mismo archivo, o no hay forma
 # de saber si un cambio altero la fisica.
-set_source_files_properties(${SU57_CORE_SOURCES}
-	PROPERTIES COMPILE_OPTIONS "-fno-fast-math")
+if(NOT MSVC)
+	set_source_files_properties(${SU57_CORE_SOURCES}
+		PROPERTIES COMPILE_OPTIONS "-fno-fast-math")
+endif()
 
 # --- Pruebas ----------------------------------------------------------------
 # Los tests reutilizan los mismos .cpp que el juego, no una copia: si el
@@ -132,7 +175,9 @@ foreach(SU57_TEST toolchain physics)
 	set_property(TARGET ${SU57_TEST}_test PROPERTY CXX_STANDARD 17)
 	target_include_directories(${SU57_TEST}_test PRIVATE
 		"${CMAKE_CURRENT_SOURCE_DIR}/src/" ${GLM_INC} ${EIGEN_INC})
-	target_compile_options(${SU57_TEST}_test PRIVATE -fno-fast-math)
+	if(NOT MSVC)
+		target_compile_options(${SU57_TEST}_test PRIVATE -fno-fast-math)
+	endif()
 	target_link_libraries(${SU57_TEST}_test PRIVATE raylib_static)
 	add_test(NAME ${SU57_TEST} COMMAND ${SU57_TEST}_test)
 endforeach()

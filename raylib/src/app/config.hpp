@@ -65,6 +65,7 @@ struct Config {
     bool ambient_occlusion = true;
     bool ibl_reflections = true; // reflejos del cielo en cupula y titanio
     bool flight_fx = true;       // vortices de puntas y cono transonico Mach
+    bool aa = true;              // FXAA en el posproceso (coste medido: ~2 fps)
     bool fov_effect = true;      // el campo de vision se abre con la velocidad
 
     // --- Mando / Gamepad (ej. GameSir G7 HE) -------------------------------

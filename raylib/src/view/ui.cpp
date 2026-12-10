@@ -265,5 +265,134 @@ void label_rule(float x, float y, float right, const char* s, Color c,
     if (right > end) hline(end, right, y + 6.5f, rule_c);
 }
 
+float keycap(float x, float y, const char* label, float size, Color tint) {
+    const float tw = width(label, size, 0.8f, Weight::SemiBold);
+    const float w = std::max(size * 1.9f, tw + size * 1.1f);
+    const float h = size * 1.9f;
+    const Rectangle body{x, y, w, h};
+    // Cara oscura, sombra inferior y hairline: la tecla "sobresale" 2 px.
+    DrawRectangleRounded(Rectangle{x, y + 2.0f, w, h}, 0.28f, 6, Color{0, 0, 0, 120});
+    DrawRectangleRounded(body, 0.28f, 6, Color{26, 32, 40, 235});
+    DrawRectangleRounded(Rectangle{x + 1.5f, y + 1.5f, w - 3.0f, h * 0.55f}, 0.4f, 6,
+                         Color{255, 255, 255, 14});
+    DrawRectangleRoundedLines(body, 0.28f, 6, 1.0f, theme::with_alpha(tint, 150));
+    text_center(x + w * 0.5f, y + (h - cap_height(size)) * 0.5f - 0.5f, label, size, tint,
+                0.8f, Weight::SemiBold);
+    return w;
+}
+
+float pad_button(float x, float y, const char* label, float size) {
+    const float h = size * 1.9f;
+    Color c{233, 242, 244, 255};
+    const char l = label[0];
+    const bool face = label[1] == 0 && (l == 'A' || l == 'B' || l == 'X' || l == 'Y');
+    if (face) {
+        if (l == 'A') c = Color{110, 220, 130, 255};
+        else if (l == 'B') c = Color{240, 96, 88, 255};
+        else if (l == 'X') c = Color{96, 160, 240, 255};
+        else c = Color{244, 200, 70, 255};
+        const float r = h * 0.5f;
+        DrawCircle(static_cast<int>(x + r), static_cast<int>(y + r), r, theme::with_alpha(c, 50));
+        DrawCircleLines(static_cast<int>(x + r), static_cast<int>(y + r), r, c);
+        text_center(x + r, y + (h - cap_height(size)) * 0.5f - 0.5f, label, size, c, 0.0f,
+                    Weight::SemiBold);
+        return h;
+    }
+    // Gatillos y palancas: pildora.
+    const float tw = width(label, size, 0.8f, Weight::SemiBold);
+    const float w = tw + size * 1.4f;
+    const Rectangle r{x, y, w, h};
+    DrawRectangleRounded(r, 1.0f, 8, Color{40, 50, 62, 235});
+    DrawRectangleRoundedLines(r, 1.0f, 8, 1.0f, theme::with_alpha(c, 150));
+    text_center(x + w * 0.5f, y + (h - cap_height(size)) * 0.5f - 0.5f, label, size, c, 0.8f,
+                Weight::SemiBold);
+    return w;
+}
+
+float hint(float x, float y, const char* key, const char* action, bool pad, Color action_c) {
+    const float w = pad ? pad_button(x, y, key) : keycap(x, y, key);
+    const float h = 19.0f;
+    text(x + w + 6.0f, y + (h - cap_height(10.0f)) * 0.5f, action, 10.0f, action_c, 1.2f,
+         Weight::Medium);
+    return w + 6.0f + width(action, 10.0f, 1.2f, Weight::Medium) + 16.0f;
+}
+
+void icon(Icon i, float cx, float cy, float s, Color c) {
+    const float h = s * 0.5f;
+    switch (i) {
+    case Icon::Missile: {
+        // Cuerpo, ojiva y aletas.
+        DrawRectangle(static_cast<int>(cx - h), static_cast<int>(cy - 1.5f),
+                      static_cast<int>(s * 0.7f), 3, c);
+        DrawTriangle(Vector2{cx - h + s * 0.7f, cy - 2.0f}, Vector2{cx + h, cy},
+                     Vector2{cx - h + s * 0.7f, cy + 2.0f}, c);
+        DrawTriangle(Vector2{cx - h, cy}, Vector2{cx - h - 1.0f, cy - 4.0f}, Vector2{cx - h + 4.0f, cy}, c);
+        DrawTriangle(Vector2{cx - h, cy}, Vector2{cx - h + 4.0f, cy}, Vector2{cx - h - 1.0f, cy + 4.0f}, c);
+        break;
+    }
+    case Icon::Flare: {
+        DrawCircle(static_cast<int>(cx), static_cast<int>(cy), 2.4f, c);
+        for (int k = 0; k < 8; ++k) {
+            const float a = k * 0.7853982f;
+            DrawLine(static_cast<int>(cx + std::cos(a) * 4.0f), static_cast<int>(cy + std::sin(a) * 4.0f),
+                     static_cast<int>(cx + std::cos(a) * h), static_cast<int>(cy + std::sin(a) * h), c);
+        }
+        break;
+    }
+    case Icon::Bullet: {
+        DrawRectangle(static_cast<int>(cx - 2.0f), static_cast<int>(cy - 1.0f), 4, static_cast<int>(h), c);
+        DrawTriangle(Vector2{cx - 2.0f, cy - 1.0f}, Vector2{cx, cy - h}, Vector2{cx + 2.0f, cy - 1.0f}, c);
+        DrawRectangle(static_cast<int>(cx - 3.0f), static_cast<int>(cy + h * 0.55f), 6, 2, c);
+        break;
+    }
+    case Icon::Hull: {
+        // Escudo.
+        DrawTriangle(Vector2{cx - h, cy - h * 0.7f}, Vector2{cx, cy + h}, Vector2{cx + h, cy - h * 0.7f}, theme::with_alpha(c, 70));
+        DrawLineEx(Vector2{cx - h, cy - h * 0.7f}, Vector2{cx, cy + h}, 1.3f, c);
+        DrawLineEx(Vector2{cx + h, cy - h * 0.7f}, Vector2{cx, cy + h}, 1.3f, c);
+        DrawLineEx(Vector2{cx - h, cy - h * 0.7f}, Vector2{cx + h, cy - h * 0.7f}, 1.3f, c);
+        break;
+    }
+    case Icon::Fuel: {
+        DrawRectangleLines(static_cast<int>(cx - h * 0.7f), static_cast<int>(cy - h), static_cast<int>(h * 1.1f), static_cast<int>(s), c);
+        DrawRectangle(static_cast<int>(cx - h * 0.4f), static_cast<int>(cy - h * 0.7f), static_cast<int>(h * 0.5f), 3, c);
+        DrawLine(static_cast<int>(cx + h * 0.4f), static_cast<int>(cy - h * 0.3f), static_cast<int>(cx + h), static_cast<int>(cy + h * 0.1f), c);
+        break;
+    }
+    case Icon::Target: {
+        DrawCircleLines(static_cast<int>(cx), static_cast<int>(cy), h, c);
+        DrawCircleLines(static_cast<int>(cx), static_cast<int>(cy), h * 0.45f, c);
+        DrawLine(static_cast<int>(cx - h - 2), static_cast<int>(cy), static_cast<int>(cx - h * 0.45f), static_cast<int>(cy), c);
+        DrawLine(static_cast<int>(cx + h * 0.45f), static_cast<int>(cy), static_cast<int>(cx + h + 2), static_cast<int>(cy), c);
+        break;
+    }
+    case Icon::Wing: {
+        DrawTriangle(Vector2{cx + h, cy}, Vector2{cx - h, cy - h * 0.9f}, Vector2{cx - h * 0.4f, cy}, c);
+        DrawTriangle(Vector2{cx + h, cy}, Vector2{cx - h * 0.4f, cy}, Vector2{cx - h, cy + h * 0.9f}, theme::with_alpha(c, 170));
+        break;
+    }
+    case Icon::Skull: {
+        DrawCircle(static_cast<int>(cx), static_cast<int>(cy - 1.0f), h * 0.8f, c);
+        DrawRectangle(static_cast<int>(cx - h * 0.4f), static_cast<int>(cy + h * 0.4f), static_cast<int>(h * 0.8f), static_cast<int>(h * 0.6f), c);
+        DrawCircle(static_cast<int>(cx - h * 0.3f), static_cast<int>(cy - 1.0f), h * 0.22f, Color{0, 0, 0, 220});
+        DrawCircle(static_cast<int>(cx + h * 0.3f), static_cast<int>(cy - 1.0f), h * 0.22f, Color{0, 0, 0, 220});
+        break;
+    }
+    case Icon::Check: {
+        DrawLineEx(Vector2{cx - h * 0.8f, cy}, Vector2{cx - h * 0.2f, cy + h * 0.6f}, 2.2f, c);
+        DrawLineEx(Vector2{cx - h * 0.2f, cy + h * 0.6f}, Vector2{cx + h * 0.9f, cy - h * 0.7f}, 2.2f, c);
+        break;
+    }
+    }
+}
+
+void pips(float x, float y, int have, int max, float pw, float ph, Color on, Color off,
+          float gap) {
+    for (int i = 0; i < max; ++i) {
+        const Rectangle r{x + i * (pw + gap), y, pw, ph};
+        DrawRectangleRounded(r, 0.5f, 4, i < have ? on : off);
+    }
+}
+
 }  // namespace ui
 }  // namespace su57

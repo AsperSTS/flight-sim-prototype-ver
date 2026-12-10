@@ -51,6 +51,19 @@ struct Su57Pose {
     double fuel_frac = 0.8;    // 0..1 combustible
     int missiles_left = 4;     // R-77 restantes
     int gun_rounds = 150;      // municion GSh-30-1
+    int flares_left = 30;      // bengalas restantes
+    double hull_frac = 1.0;    // 0..1 integridad del casco
+    double radar_range_km = 25.0;
+    bool rwr_track = false;
+    bool rwr_launch = false;
+    bool locked = false;
+    struct MfdBlip {
+        float x = 0.0f;        // -1..1 relativo al radar MFD (este relativo)
+        float y = 0.0f;        // -1..1 relativo al radar MFD (+ = adelante)
+        unsigned char kind = 0;// 0=bandido, 1=aliado, 2=SAM, 3=superficie, 4=pista/porta, 5=misil
+    };
+    MfdBlip blips[24]{};
+    int blip_count = 0;
     bool ambient_occlusion = true;
     bool ibl_reflections   = true;
     bool flight_fx         = true;

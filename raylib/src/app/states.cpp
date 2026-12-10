@@ -519,6 +519,7 @@ void apply_config(const Config& c, Simulator& sim) {
     sim.terrain_mesh.ambient_occlusion = c.ambient_occlusion;
     sim.ibl_reflections = c.ibl_reflections;
     sim.flight_fx = c.flight_fx;
+    sim.aa = c.aa;
     sim.gamepad_enabled = c.gamepad_enabled;
     sim.gamepad_invert_pitch = c.gamepad_invert_pitch;
     sim.gamepad_sensitivity = c.gamepad_sensitivity;
@@ -667,6 +668,12 @@ void Settings::build() {
         [&c] { return std::string(c.flight_fx ? "ACTIVOS" : "APAGADOS"); },
         [&c, w](int) { c.flight_fx = !c.flight_fx; w(); },
         "Estelas de vortice en altos G y cono de vapor transonico Mach 1."});
+
+    rows_.push_back({
+        "ANTIALIASING FXAA",
+        [&c] { return std::string(c.aa ? "ACTIVO" : "APAGADO"); },
+        [&c, w](int) { c.aa = !c.aa; w(); },
+        "Suaviza bordes geometricos en el posproceso. Cuesta GPU; apagado por defecto."});
 
     rows_.push_back({
         "BRUMA DE DISTANCIA",

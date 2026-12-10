@@ -53,6 +53,7 @@ public:
     bool show_wireframe = false;
     bool ibl_reflections = true;
     bool flight_fx = true;
+    bool aa = false;
     // Mando / Gamepad (GameSir G7 HE y mandos Xbox/estandar)
     bool gamepad_enabled = true;
     bool gamepad_invert_pitch = true;
@@ -129,6 +130,23 @@ private:
     std::size_t prev_blasts_ = 0;
     bool was_supersonic_ = false;
     double rearm_cd_ = 0.0;
+    double death_t_ = 0.0;
+    double debrief_t_ = 0.0;
+    double smoke_acc_ = 0.0;
+    // Particulas: textura suave compartida por humo, fuego y destellos.
+    Texture2D puff_tex_{};
+    bool puff_ready_ = false;
+    Shader post_shader_{};
+    bool post_ready_ = false;
+    int loc_post_[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
+    void draw_particles();
+    void draw_fighter(const Bandit& bd);
+    void draw_missile_model(const Vec3& pos, const Vec3& vel, int style);
+    void draw_ground_targets();
+    void draw_combat_ui(Rectangle view);
+    void draw_death_screen(Rectangle view);
+    void draw_debrief(Rectangle view);
+    void ensure_post(int w, int h);
 
     std::vector<Vec3> trail_;
     double trail_acc_ = 0.0;

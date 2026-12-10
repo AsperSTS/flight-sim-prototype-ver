@@ -145,7 +145,8 @@ void WorldMap::build(const Terrain& terrain) {
 // --------------------------------------------------------------------------
 void WorldMap::draw(const Terrain& terrain, const Telemetry& tel,
                     const Vec3& pos, const std::vector<Contact>& contacts,
-                    const std::vector<Vec3>& trail, Rectangle view) {
+                    const std::vector<Vec3>& trail, Rectangle view,
+                    const WeaponSystem* weapons) {
     if (!open) return;
     if (!has_ || built_extent_ != half_extent) build(terrain);
 
@@ -240,6 +241,43 @@ void WorldMap::draw(const Terrain& terrain, const Telemetry& tel,
             ui::text(static_cast<float>(p.x) + 11.0f,
                      static_cast<float>(p.y) - 6.0f, c.label.c_str(), 11.0f,
                      col, 0.4f);
+    }
+
+    // --- Contactos tacticos en vivo (SAM + anillos, bandidos, ala, barcos) ---
+    if (weapons) {
+        BeginScissorMode(static_cast<int>(box.x), static_cast<int>(box.y),
+                         static_cast<int>(side), static_cast<int>(side));
+        for (const SamBattery& sb : weapons->sams) {
+            if (!sb.alive) continue;
+            const Vector2 p = to_map(sb.pos.x, sb.pos.y);
+            const float sam_r = static_cast<float>(11500.0 * k);
+            DrawCircleV(p, sam_r, Color{220, 45, 35, 22});
+            DrawCircleLines(static_cast<int>(p.x), static_cast<int>(p.y), sam_r,
+                            Color{235, 65, 50, 120});
+            DrawTriangle({p.x, p.y - 5.0f}, {p.x - 4.5f, p.y + 4.0f},
+                         {p.x + 4.5f, p.y + 4.0f}, theme::AMBER);
+            ui::text(p.x + 8.0f, p.y - 5.0f, sb.label.c_str(), 9.0f, theme::AMBER, 0.4f);
+        }
+        for (const GroundTarget& gt : weapons->ground) {
+            if (!gt.alive) continue;
+            const Vector2 p = to_map(gt.pos.x, gt.pos.y);
+            DrawRectangle(static_cast<int>(p.x) - 3, static_cast<int>(p.y) - 3, 6, 6, theme::AMBER);
+        }
+        for (const Bandit& bd : weapons->bandits) {
+            if (!bd.alive) continue;
+            const Vector2 p = to_map(bd.pos.x, bd.pos.y);
+            const Color bc = bd.ally ? theme::CYAN_ : theme::RED_;
+            const double bh = std::atan2(bd.vel.y, bd.vel.x);
+            DrawLineV(p, {p.x + static_cast<float>(std::sin(bh) * 14.0),
+                          p.y - static_cast<float>(std::cos(bh) * 14.0)}, bc);
+            if (bd.ally) {
+                DrawCircleV(p, 5.0f, bc);
+            } else {
+                DrawRectangle(static_cast<int>(p.x) - 4, static_cast<int>(p.y) - 4, 8, 8, bc);
+            }
+            ui::text(p.x + 8.0f, p.y - 5.0f, bd.label.c_str(), 9.5f, bc, 0.4f);
+        }
+        EndScissorMode();
     }
 
     // --- El avion -----------------------------------------------------------

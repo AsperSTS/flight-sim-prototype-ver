@@ -1,5 +1,7 @@
 #include "app/config.hpp"
 
+#include <raylib.h>
+
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -46,7 +48,14 @@ void put_bool(std::FILE* f, const char* key, bool v, bool last = false) {
 
 }  // namespace
 
-std::string Config::path() { return "su57-ajustes.json"; }
+// El archivo vive junto al ejecutable, no en el directorio de trabajo. Si se
+// lanza desde un acceso directo de Windows con otro "Start in", los ajustes
+// siguen encontrandose. GetApplicationDirectory no necesita ventana creada.
+std::string Config::path() {
+    const char* dir = GetApplicationDirectory();
+    if (dir && dir[0]) return std::string(dir) + "su57-ajustes.json";
+    return "su57-ajustes.json";
+}
 
 // --------------------------------------------------------------------------
 void Config::apply_quality() {
@@ -57,25 +66,25 @@ void Config::apply_quality() {
     case 0:   // bajo
         terrain_rings = 4; terrain_cell = 56.0; msaa = 0;
         forest = false; haze = true; ambient_occlusion = false;
-        ibl_reflections = false; flight_fx = false;
+        ibl_reflections = false; flight_fx = false; aa = false;
         texture_bits = 16;
         break;
     case 1:   // medio
         terrain_rings = 5; terrain_cell = 36.0; msaa = 0;
         forest = true; haze = true; ambient_occlusion = true;
-        ibl_reflections = true; flight_fx = true;
+        ibl_reflections = true; flight_fx = true; aa = false;
         texture_bits = 32;
         break;
     case 2:   // alto
         terrain_rings = 6; terrain_cell = 24.0; msaa = 4;
         forest = true; haze = true; ambient_occlusion = true;
-        ibl_reflections = true; flight_fx = true;
+        ibl_reflections = true; flight_fx = true; aa = true;
         texture_bits = 32;
         break;
     default:  // ultra
         terrain_rings = 8; terrain_cell = 18.0; msaa = 4;
         forest = true; haze = true; ambient_occlusion = true;
-        ibl_reflections = true; flight_fx = true;
+        ibl_reflections = true; flight_fx = true; aa = true;
         texture_bits = 64;
         break;
     }
@@ -133,6 +142,7 @@ bool Config::load(const std::string& file) {
     find_bool(src, "ambient_occlusion", ambient_occlusion);
     find_bool(src, "ibl_reflections", ibl_reflections);
     find_bool(src, "flight_fx", flight_fx);
+    find_bool(src, "aa", aa);
     find_bool(src, "fov_effect", fov_effect);
     find_bool(src, "gamepad_enabled", gamepad_enabled);
     find_bool(src, "gamepad_invert_pitch", gamepad_invert_pitch);
@@ -186,6 +196,7 @@ bool Config::save(const std::string& file) const {
     put_bool(f, "ambient_occlusion", ambient_occlusion);
     put_bool(f, "ibl_reflections", ibl_reflections);
     put_bool(f, "flight_fx", flight_fx);
+    put_bool(f, "aa", aa);
     put_bool(f, "fov_effect", fov_effect);
     put_bool(f, "gamepad_enabled", gamepad_enabled);
     put_bool(f, "gamepad_invert_pitch", gamepad_invert_pitch);

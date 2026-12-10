@@ -117,6 +117,15 @@ struct SoundManager::Impl {
     std::atomic<int> ev_boom{0};
     std::atomic<int> ev_kill{0};
     std::atomic<float> ev_blast{0.0f};
+    std::atomic<float> ev_blast_far{0.0f};
+    std::atomic<int> ev_hitc{0};
+    std::atomic<int> ev_clang{0};
+    std::atomic<int> ev_pass{0};
+    std::atomic<int> ev_lighthit{0};
+    // Explosiones en transito: el sonido viaja a 340 m/s, y una explosion a
+    // 3 km llega 9 s despues del destello. Solo el hilo principal las toca.
+    struct PendingBlast { double delay, strength, far; };
+    std::vector<PendingBlast> pending_blasts;
     std::atomic<float> ev_touch{0.0f};
     std::atomic<float> a_sam_prox{0.0f};
     std::atomic<bool> a_locked{false};
@@ -345,6 +354,11 @@ void SoundManager::Impl::render(void* buffer, unsigned frames) {
     p.crash = ev_crash.exchange(0, std::memory_order_relaxed) > 0 ? 1.0 : 0.0;
     p.flare = ev_flare.exchange(0, std::memory_order_relaxed) > 0 ? 1.0 : 0.0;
     p.explosion = ev_blast.exchange(0.0f, std::memory_order_relaxed);
+    p.blast_far = ev_blast_far.exchange(0.0f, std::memory_order_relaxed);
+    p.hit_confirm = ev_hitc.exchange(0, std::memory_order_relaxed) > 0 ? 1.0 : 0.0;
+    p.airframe_hit = ev_clang.exchange(0, std::memory_order_relaxed) > 0 ? 1.0 : 0.0;
+    p.whoosh = ev_pass.exchange(0, std::memory_order_relaxed) > 0 ? 1.0 : 0.0;
+    p.light_hit = ev_lighthit.exchange(0, std::memory_order_relaxed) > 0 ? 1.0 : 0.0;
     p.sonic_boom = ev_boom.exchange(0, std::memory_order_relaxed) > 0 ? 1.0 : 0.0;
     p.kill_chime = ev_kill.exchange(0, std::memory_order_relaxed) > 0 ? 1.0 : 0.0;
     p.sam_prox = a_sam_prox.load(std::memory_order_relaxed);
@@ -445,6 +459,21 @@ void SoundManager::update(const Telemetry& t, double dt, double throttle,
                           double afterburner, const SoundListener& ear) {
     (void)throttle;   // el nucleo sigue a `spool`, que ya lleva el retardo
     if (!impl_ || !enabled) return;
+
+    // Explosiones lejanas: se liberan cuando llega el sonido.
+    for (auto& pb : impl_->pending_blasts) pb.delay -= dt;
+    for (const auto& pb : impl_->pending_blasts) {
+        if (pb.delay > 0.0) continue;
+        const float s = static_cast<float>(pb.strength);
+        if (s > impl_->ev_blast.load(std::memory_order_relaxed)) {
+            impl_->ev_blast.store(s, std::memory_order_relaxed);
+            impl_->ev_blast_far.store(static_cast<float>(pb.far), std::memory_order_relaxed);
+        }
+    }
+    impl_->pending_blasts.erase(
+        std::remove_if(impl_->pending_blasts.begin(), impl_->pending_blasts.end(),
+                       [](const SoundManager::Impl::PendingBlast& pb) { return pb.delay <= 0.0; }),
+        impl_->pending_blasts.end());
 
     // Cambio de idioma en caliente. Se aplica aqui, en el hilo principal,
     // para no tocar el banco desde el callback.
@@ -587,10 +616,27 @@ void SoundManager::flare() {
     if (impl_) impl_->ev_flare.fetch_add(1, std::memory_order_relaxed);
 }
 
-void SoundManager::explosion(double strength) {
+void SoundManager::explosion(double strength, double distance) {
     if (!impl_) return;
-    const float s = static_cast<float>(dsp::clampd(strength, 0.2, 1.0));
-    impl_->ev_blast.store(s, std::memory_order_relaxed);
+    const double s = dsp::clampd(strength, 0.15, 1.0);
+    const double far = dsp::clampd((distance - 400.0) / 4500.0, 0.0, 1.0);
+    // Retardo del sonido con tope: pasados 5 s ya no se asocia al destello.
+    const double delay = dsp::clampd(distance / 340.0, 0.0, 5.0);
+    if (impl_->pending_blasts.size() < 24)
+        impl_->pending_blasts.push_back({delay, s, far});
+}
+
+void SoundManager::hit_confirm() {
+    if (impl_) impl_->ev_hitc.fetch_add(1, std::memory_order_relaxed);
+}
+void SoundManager::airframe_hit() {
+    if (impl_) impl_->ev_clang.fetch_add(1, std::memory_order_relaxed);
+}
+void SoundManager::missile_pass() {
+    if (impl_) impl_->ev_pass.fetch_add(1, std::memory_order_relaxed);
+}
+void SoundManager::crash_light() {
+    if (impl_) impl_->ev_lighthit.fetch_add(1, std::memory_order_relaxed);
 }
 
 void SoundManager::sonic_boom() {

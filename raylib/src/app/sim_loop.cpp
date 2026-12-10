@@ -66,6 +66,19 @@ void Simulator::start(bool on_runway) {
     trail_.clear();
     vortices_.clear();
     crash_sounded_ = false;
+    death_t_ = 0.0;
+    weapons.hull = 100.0;
+    weapons.pending_damage = 0.0;
+    weapons.hit_flash = 0.0;
+    weapons.damage_cause.clear();
+    // Reintentar: la mision en curso vuelve a empezar con el marcador y la
+    // municion de antes. Solo si el mundo existe (el constructor llama aqui
+    // antes de generar el relieve).
+    if (!contacts.empty()) {
+        weapons.score = weapons.mission.score_start;
+        weapons.reload();
+        weapons.start_mission(weapons.mission.number, dyn.pos, env.terrain);
+    }
     controls.pitch = controls.roll = controls.yaw = 0.0;
     if (on_runway) {
         controls.gear = 1.0;
@@ -367,6 +380,22 @@ void Simulator::key_events() {
         start(runway);
         notify(runway ? "REINICIO EN CUBIERTA" : "REINICIO EN VUELO");
     }
+    // Parte de mision: ENTER pasa a la siguiente. La fisica esta parada
+    // mientras se lee, asi que el avion sigue en cubierta, rearmado.
+    if (weapons.mission.phase == MissionPhase::DEBRIEF && debrief_t_ > 0.6
+        && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)
+            || IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_DOWN))) {
+        dyn.fuel = CFG.fuel_capacity;
+        weapons.reload();
+        weapons.start_mission(weapons.mission.number + 1, dyn.pos, env.terrain);
+        notify("NUEVA MISION");
+    }
+    // Comandos de radio al ala: 5 formacion, 6 atacar mi blanco, 7 cubrirme,
+    // 8 regresar a base. Las teclas 1-4 ya cambian la pagina del panel.
+    if (IsKeyPressed(KEY_FIVE)) weapons.command_wingman(WingCmd::FORMATION);
+    if (IsKeyPressed(KEY_SIX)) weapons.command_wingman(WingCmd::ATTACK);
+    if (IsKeyPressed(KEY_SEVEN)) weapons.command_wingman(WingCmd::COVER);
+    if (IsKeyPressed(KEY_EIGHT)) weapons.command_wingman(WingCmd::RTB);
     // Distancia de renderizado: un anillo mas DUPLICA el alcance, asi que la
     // escala util es esa, no un incremento lineal.
     if (IsKeyPressed(KEY_F5) || IsKeyPressed(KEY_F6)) {
@@ -497,15 +526,69 @@ void Simulator::step_once(double h) {
     // Los proyectiles se integran con el MISMO paso que el avion. Si se
     // movieran una vez por fotograma, una bala a 900 m/s daria saltos de 15 m
     // y podria atravesar una ladera sin tocarla.
+    const int hits_antes = weapons.shots_hit;
     weapons.update(h, env.terrain, &dyn);
     if (weapons.kill_event) sound.kill_chime();
-    if (weapons.blasts.size() > prev_blasts_) {
-        const Blast& newest = weapons.blasts.back();
-        const double d = glm::length(newest.pos - dyn.pos);
-        const double atten = clampd(1.0 - d / 5500.0, 0.25, 1.0);
-        sound.explosion(clampd(newest.power * atten, 0.25, 1.0));
+    if (weapons.shots_hit > hits_antes) sound.hit_confirm();
+    if (weapons.bullet_hit_player) sound.airframe_hit();
+    for (int i = 0; i < weapons.missile_near_miss; ++i) sound.missile_pass();
+    // Cada explosion nueva suena una vez, con fuerza y brillo segun la
+    // distancia: lejos es un trueno grave, cerca es un golpe seco.
+    for (const Blast& b : weapons.new_blasts) {
+        const double d = glm::length(b.pos - dyn.pos);
+        const double atten = clampd(1.0 - d / 7000.0, 0.18, 1.0);
+        sound.explosion(clampd(b.power * 0.8 * atten + 0.1, 0.18, 1.0), d);
     }
-    prev_blasts_ = weapons.blasts.size();
+
+    // Integridad del casco: el dano llega acumulado desde las armas.
+    if (weapons.pending_damage > 0.0 && !dyn.crashed) {
+        weapons.hull -= weapons.pending_damage;
+        weapons.pending_damage = 0.0;
+        cam.add_hit_shake(0.6);
+        if (weapons.hull > 0.0) sound.crash_light();
+        if (weapons.hull <= 0.0) {
+            weapons.hull = 0.0;
+            dyn.crashed = true;
+            dyn.crash_reason = weapons.damage_cause.empty()
+                ? "Aeronave destruida" : weapons.damage_cause;
+            dyn.tel.crashed = true;
+            dyn.tel.crash_reason = dyn.crash_reason;
+            sound.crash();
+            crash_sounded_ = true;
+            weapons.add_player_blast(dyn.pos);
+        }
+    }
+    if (arcade_mode && !dyn.crashed && weapons.hit_flash < 0.05)
+        weapons.hull = std::min(100.0, weapons.hull + 1.4 * h);
+    if (weapons.hull < 45.0 && !dyn.crashed) {
+        // Un caza herido humea: lo ve la camara externa y lo oye el piloto.
+        smoke_acc_ += h;
+        if (smoke_acc_ > 0.05) {
+            smoke_acc_ = 0.0;
+            const Mat3 C = quat_to_dcm(dyn.quat);
+            const Vec3 at = dyn.pos + dcm_mul_T(C, Vec3{-5.0, 1.2, 0.0});
+            weapons.fx.smoke_puff(at, dcm_mul_T(C, dyn.vel), 2.6, false);
+            if (weapons.hull < 22.0) weapons.fx.smoke_puff(at, dcm_mul_T(C, dyn.vel), 2.0, true);
+        }
+    }
+
+    // Mision: al volver a portaaviones O cualquier base aerea se abre el parte.
+    // En Arcade no hace falta aterrizar.
+    double af_h = 0.0;
+    const bool on_any_base = env.terrain.on_runway(dyn.pos.x, dyn.pos.y)
+        || airfields.surface_at(dyn.pos.x, dyn.pos.y, af_h);
+    if (weapons.mission.phase == MissionPhase::RTB && !dyn.crashed) {
+        const bool landed = dyn.tel.on_ground && dyn.tel.tas < 14.0 && on_any_base;
+        if (landed || arcade_mode) {
+            weapons.mission.phase = MissionPhase::DEBRIEF;
+            debrief_t_ = 0.0;
+            sound.kill_chime();
+        }
+    }
+    if (weapons.mission_event) {
+        sound.kill_chime();
+        notify("OBJETIVO CUMPLIDO - REGRESA A LA PISTA");
+    }
 
     // Estampido sonico al romper Mach 1.0
     const bool supersonic = (dyn.tel.mach >= 1.0);
@@ -515,10 +598,10 @@ void Simulator::step_once(double h) {
     }
     was_supersonic_ = supersonic;
 
-    // Reabastecimiento y rearmado automatico al aterrizar en portaaviones o pista
+    // Reabastecimiento y rearmado automatico al aterrizar en portaaviones o cualquier base
     rearm_cd_ = std::max(0.0, rearm_cd_ - h);
     if (dyn.tel.on_ground && !dyn.crashed && dyn.tel.tas < 14.0 && rearm_cd_ <= 0.0
-        && env.terrain.on_runway(dyn.pos.x, dyn.pos.y)) {
+        && on_any_base) {
         const int max_m = arcade_mode ? WeaponSystem::MISSILE_COUNT_ARCADE : WeaponSystem::MISSILE_COUNT;
         const int max_r = arcade_mode ? WeaponSystem::GUN_ROUNDS_ARCADE : WeaponSystem::GUN_ROUNDS;
         if (dyn.fuel < CFG.fuel_capacity * 0.92 || weapons.missiles_left < max_m
@@ -527,19 +610,6 @@ void Simulator::step_once(double h) {
             weapons.reload();
             rearm_cd_ = 12.0;
             notify("REABASTECIDO Y REARMADO EN BASE");
-        }
-    }
-    if (weapons.player_hit_by_sam && !dyn.crashed) {
-        if (arcade_mode) {
-            notify("IMPACTO SAM - ESCUDO ARCADE ACTIVO");
-            sound.crash();
-        } else {
-            dyn.crashed = true;
-            dyn.crash_reason = "Impacto de misil antiaereo SAM";
-            dyn.tel.crashed = true;
-            dyn.tel.crash_reason = dyn.crash_reason;
-            sound.crash();
-            crash_sounded_ = true;
         }
     }
 }
@@ -559,7 +629,10 @@ void Simulator::physics(double dt) {
 void Simulator::update(double frame_dt) {
     key_events();
     handle_input(frame_dt);
-    if (!paused) {
+    if (dyn.crashed) death_t_ += frame_dt; else death_t_ = 0.0;
+    if (weapons.mission.phase == MissionPhase::DEBRIEF) debrief_t_ += frame_dt;
+    const bool in_debrief = weapons.mission.phase == MissionPhase::DEBRIEF;
+    if (!paused && !in_debrief) {
         const double dt = frame_dt * time_scale;
         physics(dt);
         message_t = std::max(0.0, message_t - frame_dt);
@@ -568,7 +641,7 @@ void Simulator::update(double frame_dt) {
         if (show_trail && trail_acc_ > 0.12) {
             trail_acc_ = 0.0;
             trail_.push_back(dyn.pos);
-            if (trail_.size() > 700) trail_.erase(trail_.begin());
+            if (trail_.size() > 240) trail_.erase(trail_.begin());
         }
         // Estelas de condensacion en puntas de ala (alto G o alto alfa)
         for (VortexNode& v : vortices_) v.strength = std::max(0.0, v.strength - dt * 1.15);
@@ -605,7 +678,7 @@ void Simulator::update(double frame_dt) {
     //       f.dyn.step(h, f.controls, f.fbw, f.tvc);
     //   }
     tod.update(frame_dt);
-    cam.set_shake(dyn.tel.nz, dyn.tel.qbar);
+    cam.set_shake(dyn.tel.nz, dyn.tel.qbar, dyn.tel.alpha);
     cam.set_speed(dyn.tel.tas);
     cam.update(frame_dt, dyn.pos, dyn.quat, dyn.tel.v_ned);
     SoundListener ear;
@@ -671,19 +744,31 @@ static void draw_sky(const TimeOfDay& tod, double altitude, double cover,
     }
 }
 
-// Portaaviones clase Almirante Kuznetsov: casco con obra viva roja, rampa
-// ski-jump en proa, pista angulada con cables de frenado, deflectores de
-// chorro (JBD), ascensores, isla multinivel con radar giratorio, estela de
-// espuma y sistema optico de apontaje (OLS).
+// Portaaviones naval (360 m de eslora total, cubierta a 20 m): casco abocardado
+// con obra viva roja, cubierta antideslizante por planchas con marcas de frenada,
+// pista axial alineada con el despegue del Su-57, cables de frenado de acero,
+// deflectores de chorro (JBD), ascensores, isla multinivel sombreada por el sol
+// con puente acristalado, radar giratorio, torretas CIWS, OLS "meatball" y luces.
 void Simulator::draw_carrier() {
-    const double L = Terrain::CARRIER_LEN, W = Terrain::CARRIER_HALF_W;
-    const double z = -Terrain::CARRIER_DECK;
+    const double L = Terrain::CARRIER_LEN;          // 300 m hacia proa
+    const double S = -60.0;                         // -60 m hacia popa
+    const double W = Terrain::CARRIER_HALF_W;       // 38 m semiancho de cubierta
+    const double z = -Terrain::CARRIER_DECK;        // -20 m (NED arriba = negativo)
     const double day = clampd(tod.daylight(), 0.0, 1.0);
-    const double k = 0.30 + 0.70 * day;
-    auto tint = [k](int r, int g, int b, unsigned char a = 255) {
-        return Color{static_cast<unsigned char>(clampd(r * k + 5, 0, 255)),
-                     static_cast<unsigned char>(clampd(g * k + 6, 0, 255)),
-                     static_cast<unsigned char>(clampd(b * k + 7, 0, 255)), a};
+
+    // Iluminacion direccional segun posicion del sol para dar volumen real 3D
+    const double sun_ang = (tod.hour - 6.0) / 12.0 * M_PI;
+    const Vec3 sun_dir = glm::normalize(Vec3{
+        0.35, std::cos(sun_ang), -std::max(0.20, std::sin(sun_ang))
+    });
+    auto lit = [&](int r, int g, int b, const Vec3& normal, unsigned char a = 255) {
+        const double ndl = std::max(0.0, glm::dot(glm::normalize(normal), sun_dir));
+        const double amb = 0.24 + 0.30 * day;
+        const double diff = 0.52 * day * ndl;
+        const double k = clampd(amb + diff, 0.14, 1.15);
+        return Color{static_cast<unsigned char>(clampd(r * k + 4, 0, 255)),
+                     static_cast<unsigned char>(clampd(g * k + 5, 0, 255)),
+                     static_cast<unsigned char>(clampd(b * k + 6, 0, 255)), a};
     };
     auto quad = [](const Vec3& c, const Vec3& u, const Vec3& v, Color col) {
         const Vec3 a = c - u - v, b = c + u - v, d = c + u + v, e = c - u + v;
@@ -692,143 +777,227 @@ void Simulator::draw_carrier() {
         DrawTriangle3D(to_rl(a), to_rl(d), to_rl(b), col);
         DrawTriangle3D(to_rl(a), to_rl(e), to_rl(d), col);
     };
-    auto box = [&](const Vec3& c, double hx, double hy, double hz, Color top, Color side) {
-        quad(c + Vec3{0, 0, -hz}, Vec3{hx, 0, 0}, Vec3{0, hy, 0}, top);
-        quad(c + Vec3{0,  hy, 0}, Vec3{hx, 0, 0}, Vec3{0, 0, hz}, side);
-        quad(c + Vec3{0, -hy, 0}, Vec3{hx, 0, 0}, Vec3{0, 0, hz}, side);
-        quad(c + Vec3{ hx, 0, 0}, Vec3{0, hy, 0}, Vec3{0, 0, hz}, side);
-        quad(c + Vec3{-hx, 0, 0}, Vec3{0, hy, 0}, Vec3{0, 0, hz}, side);
+    auto quad4 = [](const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, Color col) {
+        DrawTriangle3D(to_rl(a), to_rl(b), to_rl(c), col);
+        DrawTriangle3D(to_rl(a), to_rl(c), to_rl(d), col);
+        DrawTriangle3D(to_rl(a), to_rl(c), to_rl(b), col);
+        DrawTriangle3D(to_rl(a), to_rl(d), to_rl(c), col);
+    };
+    auto box = [&](const Vec3& c, double hx, double hy, double hz, int r, int g, int b) {
+        quad(c + Vec3{0, 0, -hz}, Vec3{hx, 0, 0}, Vec3{0, hy, 0}, lit(r, g, b, {0, 0, -1}));
+        quad(c + Vec3{0,  hy, 0}, Vec3{hx, 0, 0}, Vec3{0, 0, hz}, lit(r, g, b, {0, 1, 0}));
+        quad(c + Vec3{0, -hy, 0}, Vec3{hx, 0, 0}, Vec3{0, 0, hz}, lit(r, g, b, {0, -1, 0}));
+        quad(c + Vec3{ hx, 0, 0}, Vec3{0, hy, 0}, Vec3{0, 0, hz}, lit(r, g, b, {1, 0, 0}));
+        quad(c + Vec3{-hx, 0, 0}, Vec3{0, hy, 0}, Vec3{0, 0, hz}, lit(r, g, b, {-1, 0, 0}));
     };
 
-    const Color cubierta = tint(44, 48, 54);
-    const Color pintura  = tint(216, 220, 210);
-    const Color amarillo = tint(232, 190, 38);
-    const Color rojo     = tint(180, 42, 36);
-    const Color casco    = tint(52, 58, 66);
-    const Color obra_viva= tint(118, 36, 32);
-    const Color acero    = tint(74, 80, 88);
-    const Color vidrio   = tint(24, 38, 48);
+    const Vec3 N_UP{0, 0, -1};
+    const Color deck_base = lit(52, 56, 62, N_UP);
+    const Color deck_alt  = lit(47, 51, 57, N_UP);
+    const Color deck_skid = lit(34, 37, 41, N_UP);
+    const Color white_ln  = lit(222, 226, 220, N_UP);
+    const Color yellow_ln = lit(228, 186, 44, N_UP);
+    const Color red_ln    = lit(182, 46, 40, N_UP);
+    const Color steel_dk  = lit(68, 74, 82, N_UP);
+    const Color cable_col = lit(28, 30, 34, N_UP);
 
-    // --- Casco con obra viva roja y popa acorazada -------------------------
-    const double hull = 18.0;
-    const double red_h = 3.8;
-    for (int s = -1; s <= 1; s += 2) {
-        // Costado gris naval superior
-        quad(Vec3{L * 0.5 - 30.0, s * W, z + (hull - red_h) * 0.5},
-             Vec3{L * 0.5 + 30.0, 0.0, 0.0}, Vec3{0.0, 0.0, (hull - red_h) * 0.5}, casco);
-        // Franja roja antifouling en linea de flotacion
-        quad(Vec3{L * 0.5 - 30.0, s * (W - 0.8), z + hull - red_h * 0.5},
-             Vec3{L * 0.5 + 30.0, 0.0, 0.0}, Vec3{0.0, 0.0, red_h * 0.5}, obra_viva);
-        // Pasarela lateral de cubierta (catwalk)
-        quad(Vec3{L * 0.5 - 28.0, s * (W + 1.8), z + 1.2},
-             Vec3{L * 0.5 + 24.0, 0.0, 0.0}, Vec3{0.0, 1.8, 0.0}, acero);
+    // --- 1. Casco abocardado (estrecho en linea de flotacion, ancho en cubierta) ---
+    const double z_mid = z + 5.5;           // borde inferior del voladizo de cubierta
+    const double z_red = z + 16.4;          // linea superior de obra viva roja
+    const double z_sea = z + 20.4;          // bajo nivel del mar
+    const double W_hull = W - 11.0;         // 27 m semiancho de casco en flotacion
+    const double W_bow  = W * 0.56;
+    for (int s : {-1, 1}) {
+        const Vec3 n_flare{0.0, s * 0.65, 0.76};
+        const Vec3 n_side{0.0, static_cast<double>(s), 0.12};
+        // Voladizo abocardado bajo la cubierta
+        quad4({S, s * W, z}, {L, s * W, z}, {L - 10.0, s * W_hull, z_mid}, {S + 6.0, s * W_hull, z_mid},
+              lit(58, 64, 72, n_flare));
+        // Costado principal gris naval
+        quad4({S + 6.0, s * W_hull, z_mid}, {L - 10.0, s * W_hull, z_mid},
+              {L - 16.0, s * (W_hull - 1.5), z_red}, {S + 10.0, s * (W_hull - 1.5), z_red},
+              lit(74, 80, 88, n_side));
+        // Obra viva roja antifouling
+        quad4({S + 10.0, s * (W_hull - 1.5), z_red}, {L - 16.0, s * (W_hull - 1.5), z_red},
+              {L - 20.0, s * (W_hull - 2.5), z_sea}, {S + 14.0, s * (W_hull - 2.5), z_sea},
+              lit(128, 38, 34, n_side));
+        // Pasarela lateral (catwalk) + petril metalico en borde de cubierta
+        box(Vec3{(S + L) * 0.5, s * (W + 1.3), z + 1.1}, (L - S) * 0.48, 1.3, 0.35, 62, 68, 76);
+        box(Vec3{(S + L) * 0.5, s * (W + 2.5), z + 0.25}, (L - S) * 0.48, 0.18, 0.55, 86, 92, 100);
     }
-    // Espejo de popa
-    quad(Vec3{-60.0, 0.0, z + hull * 0.5}, Vec3{0.0, W, 0.0}, Vec3{0.0, 0.0, hull * 0.5}, tint(36, 40, 46));
-    // Estela de espuma blanca detras de la popa
-    const double wake_pulse = 0.85 + 0.15 * std::sin(GetTime() * 2.2);
-    quad(Vec3{-145.0, 0.0, z + hull - 0.15}, Vec3{85.0, 0.0, 0.0},
-         Vec3{0.0, W * 0.72 * wake_pulse, 0.0}, Color{215, 228, 238, static_cast<unsigned char>(95 * k + 25)});
-    quad(Vec3{-240.0, 0.0, z + hull - 0.12}, Vec3{70.0, 0.0, 0.0},
-         Vec3{0.0, W * 0.45, 0.0}, Color{200, 218, 232, static_cast<unsigned char>(55 * k + 15)});
+    // Espejo de popa (transom) con hangar inferior
+    quad4({S, -W, z}, {S, W, z}, {S + 6.0, W_hull, z_mid}, {S + 6.0, -W_hull, z_mid},
+          lit(48, 52, 58, {-1, 0, 0.4}));
+    quad4({S + 6.0, -W_hull, z_mid}, {S + 6.0, W_hull, z_mid},
+          {S + 10.0, W_hull - 1.5, z_red}, {S + 10.0, -(W_hull - 1.5), z_red},
+          lit(62, 68, 76, {-1, 0, 0}));
+    quad4({S + 10.0, -(W_hull - 1.5), z_red}, {S + 10.0, W_hull - 1.5, z_red},
+          {S + 14.0, W_hull - 2.5, z_sea}, {S + 14.0, -(W_hull - 2.5), z_sea},
+          lit(120, 36, 32, {-1, 0, 0}));
 
-    // --- Cubierta de vuelo principal ---------------------------------------
-    quad(Vec3{L * 0.5 - 30.0, 0.0, z}, Vec3{L * 0.5 + 30.0, 0.0, 0.0},
-         Vec3{0.0, W, 0.0}, cubierta);
-
-    // --- Rampa ski-jump de proa (14 grados, firma del Almirante Kuznetsov) --
+    // Proa lanzada (ski-jump sutil y tajamar naval realista)
     {
         const double x0 = L, x1 = L + 34.0;
-        const double w0 = W, w1 = W * 0.62;
-        const double z1 = z - 5.2;
-        const Vec3 p0L{x0, -w0, z}, p0R{x0, w0, z};
-        const Vec3 p1L{x1, -w1, z1}, p1R{x1, w1, z1};
-        DrawTriangle3D(to_rl(p0L), to_rl(p1L), to_rl(p1R), tint(50, 54, 60));
-        DrawTriangle3D(to_rl(p0L), to_rl(p1R), to_rl(p0R), tint(50, 54, 60));
-        // Costados de la rampa hasta el agua
-        DrawTriangle3D(to_rl(p0L), to_rl(p1L), to_rl({x1, -w1, z + hull}), casco);
-        DrawTriangle3D(to_rl(p0L), to_rl({x1, -w1, z + hull}), to_rl({x0, -w0, z + hull}), casco);
-        DrawTriangle3D(to_rl(p0R), to_rl({x1, w1, z + hull}), to_rl(p1R), casco);
-        DrawTriangle3D(to_rl(p0R), to_rl({x0, w0, z + hull}), to_rl({x1, w1, z + hull}), casco);
-        // Proa delantera cerrada
-        quad(Vec3{x1, 0.0, (z1 + z + hull) * 0.5}, Vec3{0.0, w1, 0.0},
-             Vec3{0.0, 0.0, (z + hull - z1) * 0.5}, casco);
+        const double z1 = z - 3.6;
+        // Cubierta de proa en rampa suave
+        quad4({x0, -W, z}, {x0, W, z}, {x1, W_bow, z1}, {x1, -W_bow, z1},
+              lit(56, 60, 66, {-0.10, 0, -0.99}));
+        // Costados de proa afinandose hacia el tajamar
+        for (int s : {-1, 1}) {
+            quad4({x0, s * W, z}, {x1, s * W_bow, z1},
+                  {x1 - 4.0, s * 2.5, z_red}, {x0 - 16.0, s * (W_hull - 1.5), z_red},
+                  lit(76, 82, 90, {0.5, s * 0.85, 0.1}));
+            quad4({x0 - 16.0, s * (W_hull - 1.5), z_red}, {x1 - 4.0, s * 2.5, z_red},
+                  {x1 - 6.0, s * 1.5, z_sea}, {x0 - 20.0, s * (W_hull - 2.5), z_sea},
+                  lit(126, 38, 34, {0.5, s * 0.85, 0.1}));
+        }
+        // Frente de proa cerrado
+        quad4({x1, -W_bow, z1}, {x1, W_bow, z1}, {x1 - 4.0, 2.5, z_red}, {x1 - 4.0, -2.5, z_red},
+              lit(68, 74, 82, {1, 0, 0.2}));
     }
 
-    // --- Pista angulada 9 grados + marcas reglamentarias -------------------
-    const double ang = 9.0 * D2R, t = std::tan(ang);
-    const Vec3 ax{1.0, -t, 0.0};
-    const double la = L - 30.0;
-    for (double off : {-14.5, 14.5}) {
-        quad(Vec3{-30.0 + la * 0.5, off - (la * 0.5) * t, z - 0.07},
-             ax * (la * 0.5), Vec3{0.0, 0.75, 0.0}, pintura);
-        quad(Vec3{-30.0 + la * 0.5, off * 1.12 - (la * 0.5) * t, z - 0.07},
-             ax * (la * 0.5), Vec3{0.0, 0.40, 0.0}, rojo);
-    }
-    for (double d = 0.0; d < la; d += 24.0)
-        quad(Vec3{-30.0 + d + 6.5, -(d + 6.5) * t, z - 0.07},
-             ax * 6.5, Vec3{0.0, 0.55, 0.0}, pintura);
+    // Estela de espuma viva detras de la popa
+    const double wake_p = 0.88 + 0.12 * std::sin(GetTime() * 2.1);
+    const double wk_k = 0.35 + 0.65 * day;
+    quad(Vec3{S - 85.0, 0.0, z_sea - 0.55}, Vec3{85.0, 0.0, 0.0},
+         Vec3{0.0, W_hull * 0.78 * wake_p, 0.0},
+         Color{215, 228, 238, static_cast<unsigned char>(90 * wk_k)});
+    quad(Vec3{S - 190.0, 0.0, z_sea - 0.52}, Vec3{75.0, 0.0, 0.0},
+         Vec3{0.0, W_hull * 0.48, 0.0},
+         Color{198, 216, 230, static_cast<unsigned char>(50 * wk_k)});
 
-    // --- Cables de frenado y deflectores de chorro (JBD) -------------------
-    for (double x : {62.0, 78.0, 94.0, 110.0})
-        quad(Vec3{x, -x * t, z - 0.11}, Vec3{0.35, 0.0, 0.0},
-             Vec3{0.0, 15.5, 0.0}, tint(190, 68, 44));
-    for (double off : {-15.0, 11.0}) {
-        // Lineas de lanzamiento de proa hacia el ski-jump
-        quad(Vec3{L * 0.65, off, z - 0.07}, Vec3{L * 0.32, 0.0, 0.0},
-             Vec3{0.0, 0.6, 0.0}, amarillo);
-        // Deflector de chorro (JBD) levantado detras de la posicion de despegue
-        quad(Vec3{L * 0.34, off, z - 1.3}, Vec3{2.4, 0.0, -1.2},
-             Vec3{0.0, 4.2, 0.0}, acero);
+    // --- 2. Cubierta de vuelo por planchas antideslizantes ------------------
+    constexpr int PLATES = 12;
+    const double dp = (L - S) / PLATES;
+    for (int i = 0; i < PLATES; ++i) {
+        const double xc = S + (i + 0.5) * dp;
+        quad(Vec3{xc, 0.0, z}, Vec3{dp * 0.5, 0.0, 0.0}, Vec3{0.0, W, 0.0},
+             (i % 2 == 0) ? deck_base : deck_alt);
     }
-    // Dos ascensores de aeronaves a estribor
-    for (double ex : {L * 0.16, L * 0.66})
-        quad(Vec3{ex, W - 4.0, z - 0.05}, Vec3{11.0, 0.0, 0.0},
-             Vec3{0.0, 7.5, 0.0}, tint(56, 62, 70));
+    // Zona oscurecida de goma/frenada en popa y pista central
+    quad(Vec3{25.0, 0.0, z - 0.02}, Vec3{75.0, 0.0, 0.0}, Vec3{0.0, 12.5, 0.0}, deck_skid);
 
-    // --- Isla multinivel a estribor con puente, chimenea y radar -----------
-    const Vec3 isla{L * 0.42, W - 8.5, z};
+    // --- 3. Pista axial alineada con el Su-57 (eje east = 0) ---------------
+    // Bordes laterales de pista (blanco + linea de seguridad amarilla)
+    for (double off : {-15.5, 15.5}) {
+        quad(Vec3{(S + L) * 0.5, off, z - 0.04}, Vec3{(L - S) * 0.49, 0.0, 0.0},
+             Vec3{0.0, 0.42, 0.0}, white_ln);
+        quad(Vec3{(S + L) * 0.5, off + (off > 0 ? 1.4 : -1.4), z - 0.04},
+             Vec3{(L - S) * 0.48, 0.0, 0.0}, Vec3{0.0, 0.28, 0.0}, yellow_ln);
+    }
+    // Borde perimetral de seguridad rojo/blanco en bordes de cubierta
+    for (double off : {-(W - 1.2), W - 1.2}) {
+        quad(Vec3{(S + L) * 0.5, off, z - 0.04}, Vec3{(L - S) * 0.49, 0.0, 0.0},
+             Vec3{0.0, 0.35, 0.0}, red_ln);
+    }
+    // Teclas de umbral en popa (piano keys)
+    for (double dy : {-11.0, -7.5, -4.0, 4.0, 7.5, 11.0}) {
+        quad(Vec3{S + 10.0, dy, z - 0.04}, Vec3{7.0, 0.0, 0.0},
+             Vec3{0.0, 1.0, 0.0}, white_ln);
+    }
+    // Linea central discontinua limpia
+    for (double x = S + 24.0; x < L - 14.0; x += 22.0) {
+        quad(Vec3{x + 5.5, 0.0, z - 0.04}, Vec3{5.5, 0.0, 0.0},
+             Vec3{0.0, 0.40, 0.0}, white_ln);
+    }
+    // Rieles de lanzamiento (catapultas / guias de despegue) en proa
+    for (double oy : {-10.0, 10.0}) {
+        quad(Vec3{190.0, oy, z - 0.03}, Vec3{92.0, 0.0, 0.0}, Vec3{0.0, 0.26, 0.0}, cable_col);
+        quad(Vec3{190.0, oy, z - 0.025}, Vec3{92.0, 0.0, 0.0}, Vec3{0.0, 0.65, 0.0}, yellow_ln);
+    }
+    // Numero de casco "57" pintado en cubierta de proa (trazos geometricos nitidos)
+    {
+        const double nx = L - 28.0, ny = -24.0, zn = z - 0.045;
+        // '5'
+        quad({nx + 8.0, ny - 3.5, zn}, {1.0, 0, 0}, {0, 3.2, 0}, white_ln);
+        quad({nx + 4.5, ny - 6.0, zn}, {3.5, 0, 0}, {0, 0.9, 0}, white_ln);
+        quad({nx + 1.5, ny - 3.5, zn}, {1.0, 0, 0}, {0, 3.2, 0}, white_ln);
+        quad({nx - 2.0, ny - 1.0, zn}, {3.5, 0, 0}, {0, 0.9, 0}, white_ln);
+        quad({nx - 5.0, ny - 3.5, zn}, {1.0, 0, 0}, {0, 3.2, 0}, white_ln);
+        // '7'
+        quad({nx + 8.0, ny + 4.5, zn}, {1.0, 0, 0}, {0, 3.2, 0}, white_ln);
+        quad({nx + 1.5, ny + 7.0, zn}, {6.5, 0, 0}, {0, 0.9, 0}, white_ln);
+    }
+
+    // --- 4. Cables de frenado de acero (4 cables finos + anclajes amarillos) ---
+    for (double cx_w : {-22.0, -8.0, 6.0, 20.0}) {
+        quad(Vec3{cx_w, 0.0, z - 0.08}, Vec3{0.09, 0.0, 0.0}, Vec3{0.0, 15.0, 0.0}, cable_col);
+        for (double s : {-15.4, 15.4})
+            box(Vec3{cx_w, s, z - 0.16}, 0.55, 0.55, 0.16, 210, 170, 36);
+    }
+
+    // Deflectores de chorro (JBD) con paneles metalicos y puntales detras del despegue
+    for (double jx : {10.0, 118.0}) {
+        const double jy = (jx < 50.0) ? 0.0 : -10.0;
+        quad(Vec3{jx, jy, z - 1.15}, Vec3{2.1, 0.0, -1.05}, Vec3{0.0, 4.4, 0.0}, steel_dk);
+        for (double sy : {-2.8, 0.0, 2.8})
+            DrawLine3D(to_rl({jx - 1.8, jy + sy, z}), to_rl({jx + 0.8, jy + sy, z - 1.9}),
+                       lit(120, 126, 132, N_UP));
+    }
+
+    // Dos ascensores laterales de aeronaves a estribor con borde amarillo
+    for (double ex : {16.0, 196.0}) {
+        quad(Vec3{ex, W - 4.8, z - 0.03}, Vec3{12.0, 0.0, 0.0}, Vec3{0.0, 5.2, 0.0},
+             lit(60, 66, 74, N_UP));
+        quad(Vec3{ex, W - 9.9, z - 0.04}, Vec3{12.2, 0.0, 0.0}, Vec3{0.0, 0.25, 0.0}, yellow_ln);
+    }
+
+    // --- 5. Isla multinivel a estribor con sombreado direccional -----------
+    const Vec3 isla{122.0, W - 7.8, z};
     // Base blindada de la isla
-    box(isla + Vec3{0.0, 0.0, -6.5}, 27.0, 7.5, 6.5, tint(68, 74, 82), tint(58, 64, 72));
-    // Segundo nivel (puente de mando con ventanales iluminados + radomo)
-    box(isla + Vec3{4.0, 0.0, -15.5}, 15.0, 5.8, 3.2, tint(82, 88, 96), tint(64, 70, 78));
-    const Color puente_luz{46, 118, 138, 255};
-    quad(isla + Vec3{19.15, 0.0, -15.8}, Vec3{0.0, 4.8, 0.0}, Vec3{0.0, 0.0, 1.4}, puente_luz);
-    quad(isla + Vec3{4.0, -5.95, -15.8}, Vec3{11.0, 0.0, 0.0}, Vec3{0.0, 0.0, 1.4}, puente_luz);
-    quad(isla + Vec3{-11.15, 0.0, -15.8}, Vec3{0.0, 4.4, 0.0}, Vec3{0.0, 0.0, 1.3}, puente_luz);
-    // Paneles de radar phased-array + radomo esferico de comunicaciones
-    quad(isla + Vec3{19.2, 0.0, -10.6}, Vec3{0.0, 3.8, 0.0}, Vec3{0.0, 0.0, 2.2}, tint(118, 126, 136));
-    DrawSphereEx(to_rl(isla + Vec3{11.0, 0.0, -20.2}), 2.1f, 8, 10, tint(172, 178, 186));
-    // Chimenea con remate negro
-    box(isla + Vec3{-14.0, 0.0, -15.0}, 7.0, 4.8, 4.5, tint(26, 28, 32), tint(54, 58, 66));
-    // Mastil principal + barra de radar giratoria + luz roja de baliza
-    const Vec3 mast_top = isla + Vec3{2.0, 0.0, -35.0};
-    DrawCylinderEx(to_rl(isla + Vec3{2.0, 0.0, -18.5}), to_rl(mast_top),
-                   1.4f, 0.55f, 8, tint(105, 110, 118));
+    box(isla + Vec3{0.0, 0.0, -6.5}, 28.0, 6.8, 6.5, 86, 92, 100);
+    // Galeria de vuelo (air boss) volada hacia la cubierta
+    box(isla + Vec3{5.0, -4.5, -12.5}, 12.0, 4.0, 2.4, 96, 102, 110);
+    // Puente de mando superior + ventanales con brillo interior cian
+    box(isla + Vec3{4.0, 0.0, -15.8}, 15.5, 5.4, 3.1, 100, 106, 114);
+    const Color bridge_glass = (day < 0.45) ? Color{68, 178, 198, 255}
+                                            : Color{28, 64, 78, 255};
+    quad(isla + Vec3{19.65, 0.0, -16.0}, Vec3{0.0, 4.4, 0.0}, Vec3{0.0, 0.0, 1.25}, bridge_glass);
+    quad(isla + Vec3{4.0, -5.55, -16.0}, Vec3{11.5, 0.0, 0.0}, Vec3{0.0, 0.0, 1.25}, bridge_glass);
+    quad(isla + Vec3{-11.65, 0.0, -16.0}, Vec3{0.0, 4.0, 0.0}, Vec3{0.0, 0.0, 1.2}, bridge_glass);
+    // Paneles de radar phased-array (AESA) y radomos esfericos
+    quad(isla + Vec3{19.6, 0.0, -10.5}, Vec3{0.0, 3.6, 0.0}, Vec3{0.0, 0.0, 2.0},
+         lit(138, 144, 152, {1, 0, 0}));
+    DrawSphereEx(to_rl(isla + Vec3{11.5, 0.0, -20.6}), 2.1f, 10, 10, lit(192, 198, 206, N_UP));
+    DrawSphereEx(to_rl(isla + Vec3{-5.0, 1.5, -20.0}), 1.4f, 8, 8, lit(186, 192, 200, N_UP));
+    // Chimenea con remate carbonizado
+    box(isla + Vec3{-15.0, 0.5, -15.2}, 7.2, 4.4, 4.4, 72, 78, 86);
+    box(isla + Vec3{-15.0, 0.5, -19.8}, 6.6, 3.8, 0.5, 24, 26, 30);
+    // Mastil principal con barra de radar giratoria y baliza roja
+    const Vec3 mast_base = isla + Vec3{2.0, 0.0, -18.8};
+    const Vec3 mast_top  = isla + Vec3{2.0, 0.0, -36.5};
+    DrawCylinderEx(to_rl(mast_base), to_rl(mast_top), 1.35f, 0.45f, 8, lit(114, 120, 128, N_UP));
+    // Verga transversal del mastil
+    DrawCylinderEx(to_rl(isla + Vec3{2.0, -5.5, -29.0}), to_rl(isla + Vec3{2.0, 5.5, -29.0}),
+                   0.35f, 0.35f, 6, lit(114, 120, 128, N_UP));
     const double rad_ang = GetTime() * 2.1;
-    const Vec3 rdir{std::cos(rad_ang) * 5.2, std::sin(rad_ang) * 5.2, 0.0};
+    const Vec3 rdir{std::cos(rad_ang) * 5.6, std::sin(rad_ang) * 5.6, 0.0};
     DrawCylinderEx(to_rl(mast_top - rdir), to_rl(mast_top + rdir),
-                   0.55f, 0.55f, 6, tint(175, 182, 190));
+                   0.52f, 0.52f, 6, lit(192, 198, 206, N_UP));
     DrawSphereEx(to_rl(mast_top + Vec3{0.0, 0.0, -1.2}), 0.65f, 6, 8, Color{255, 55, 42, 255});
 
-    // --- Sistema optico de apontaje (OLS "meatball" montado en su bastidor) -
+    // Dos monturas defensivas CIWS (proa estribor y popa babor)
+    for (const Vec3& cp : {Vec3{L - 12.0, W - 3.5, z - 1.5}, Vec3{S + 14.0, -(W - 3.5), z - 1.5}}) {
+        box(cp, 1.8, 1.8, 1.5, 86, 92, 98);
+        DrawSphereEx(to_rl(cp + Vec3{0, 0, -2.2}), 1.05f, 8, 8, lit(210, 214, 218, N_UP));
+    }
+
+    // --- 6. Sistema optico de apontaje (OLS "meatball" a babor) ------------
     const Vec3 ols{44.0, -W + 1.8, z - 2.6};
-    box(ols + Vec3{0.35, 0.0, 0.4}, 0.35, 3.8, 1.5, tint(26, 30, 36), tint(22, 26, 30));
+    box(ols + Vec3{0.35, 0.0, 0.4}, 0.35, 3.8, 1.5, 28, 32, 38);
     DrawSphereEx(to_rl(ols), 0.55f, 6, 8, Color{255, 195, 40, 255});
     for (double dy : {-2.6, -1.5, 1.5, 2.6})
         DrawSphereEx(to_rl(ols + Vec3{0.0, dy, 0.0}), 0.38f, 5, 6, Color{50, 255, 130, 255});
 
-    // --- Luces de cubierta (atardecer / noche) ------------------------------
-    if (!(tod.daylight() < 0.48)) return;
+    // --- 7. Luces de cubierta (atardecer / noche) --------------------------
+    if (!(tod.daylight() < 0.52)) return;
     std::vector<std::pair<Vec3, Color>> luces;
-    for (double d = -50.0; d <= L + 25.0; d += 22.0) {
-        luces.push_back({Vec3{d, -W + 1.0, z - 0.9}, Color{255, 240, 200, 255}});
-        luces.push_back({Vec3{d,  W - 1.0, z - 0.9}, Color{255, 240, 200, 255}});
+    for (double d = S + 8.0; d <= L + 22.0; d += 22.0) {
+        luces.push_back({Vec3{d, -W + 1.2, z - 0.7}, Color{255, 236, 190, 255}});
+        luces.push_back({Vec3{d,  W - 1.2, z - 0.7}, Color{255, 236, 190, 255}});
     }
-    for (double d = 0.0; d < la; d += 18.0)
-        luces.push_back({Vec3{-30.0 + d, -(-30.0 + d) * t, z - 0.5},
-                         Color{120, 205, 255, 255}});
-    // Luz roja en tope del mastil
+    for (double d = S + 16.0; d <= L - 10.0; d += 20.0)
+        luces.push_back({Vec3{d, 0.0, z - 0.35}, Color{110, 210, 255, 255}});
     luces.push_back({mast_top + Vec3{0.0, 0.0, -1.5}, Color{255, 48, 36, 255}});
     BeginBlendMode(BLEND_ADDITIVE);
     for (const auto& l : luces)
@@ -836,7 +1005,7 @@ void Simulator::draw_carrier() {
                      Color{l.second.r, l.second.g, l.second.b, 64});
     EndBlendMode();
     for (const auto& l : luces)
-        DrawSphereEx(to_rl(l.first), 0.75f, 4, 6, l.second);
+        DrawSphereEx(to_rl(l.first), 0.72f, 4, 6, l.second);
 }
 
 // Campo de viento (F7): rejilla de flechas que apuntan en la direccion del
@@ -921,309 +1090,6 @@ void Simulator::draw_horizon() {
 // entre su posicion anterior y la actual, no como un punto: a 900 m/s un
 // punto por fotograma seria una sucesion de motas inconexas, mientras que el
 // segmento es la estela que el ojo ve de verdad.
-// Resplandor aditivo a lo largo de un segmento.
-//
-// La mezcla ADITIVA es la que corresponde a la luz: dos fuentes que se
-// solapan suman brillo, no se tapan la una a la otra. Es literalmente lo que
-// hace un sensor al integrar fotones, y por eso el nucleo de una trazadora
-// se ve blanco aunque el material emita naranja: el centro recibe la suma de
-// todas las capas y satura.
-//
-// Capas de radio creciente y alfa decreciente aproximan la caida del brillo
-// alrededor de la fuente, que es lo que se percibe como "glow".
-static void glow_segment(const Vec3& a, const Vec3& b, double radius,
-                         Color col, int layers = 3, double alpha = 1.0) {
-    const Vector3 ra = to_rl(a), rb = to_rl(b);
-    BeginBlendMode(BLEND_ADDITIVE);
-    for (int i = layers; i >= 1; --i) {
-        const float r = static_cast<float>(radius * i);
-        const double k = alpha * std::pow(1.0 - (i - 1.0) / layers, 2.0) * 0.85;
-        DrawCylinderEx(ra, rb, r, r, 6,
-                       Color{col.r, col.g, col.b,
-                             static_cast<unsigned char>(clampd(col.a * k,
-                                                               0, 255))});
-    }
-    EndBlendMode();
-}
-
-void Simulator::draw_weapons() {
-    // --- PASADA 1: GEOMETRIA OPACA (con Z-buffer activo, sin parpadeo) ----
-    rlEnableDepthMask();
-    for (const Missile& m : weapons.missiles) {
-        const double v = glm::length(m.vel);
-        if (v <= 1.0) continue;
-        const Vec3 d = m.vel / v;
-
-        // Cuerpo solido del R-77 (3.6 m): fuselaje blanco, banda roja y radomo oscuro
-        const Vec3 tail = m.pos - d * 1.85;
-        const Vec3 band0 = m.pos + d * 0.55;
-        const Vec3 band1 = m.pos + d * 0.85;
-        const Vec3 nose = m.pos + d * 1.75;
-        DrawCylinderEx(to_rl(tail), to_rl(band0), 0.16f, 0.16f, 10,
-                       Color{224, 228, 234, 255});
-        DrawCylinderEx(to_rl(band0), to_rl(band1), 0.165f, 0.165f, 10,
-                       Color{205, 58, 46, 255});
-        DrawCylinderEx(to_rl(band1), to_rl(nose), 0.16f, 0.02f, 10,
-                       Color{62, 68, 76, 255});
-        // Aletas de control en cruz (rejilla trasera + aletas medias)
-        const Vec3 ref = (std::fabs(d.z) < 0.9) ? Vec3{0.0, 0.0, 1.0}
-                                                : Vec3{1.0, 0.0, 0.0};
-        Vec3 p1 = glm::cross(d, ref);
-        p1 /= std::max(glm::length(p1), 1e-6);
-        const Vec3 p2 = glm::cross(d, p1);
-        for (const Vec3& ax : {p1, -p1, p2, -p2}) {
-            DrawTriangle3D(to_rl(tail), to_rl(tail + ax * 0.46),
-                           to_rl(tail + d * 0.85), Color{140, 146, 156, 255});
-            DrawTriangle3D(to_rl(tail + d * 0.85), to_rl(tail + ax * 0.46),
-                           to_rl(tail), Color{140, 146, 156, 255});
-        }
-    }
-
-    // --- Cazas enemigos Bandidos 3D (ala delta oscura + derivas + estela) --
-    for (const Bandit& bd : weapons.bandits) {
-        if (!bd.alive) continue;
-        const double d = glm::length(bd.pos - dyn.pos);
-        if (d > terrain_mesh.view_distance()) continue;
-        const double v = glm::length(bd.vel);
-        if (v < 1.0) continue;
-        const Vec3 fwd = bd.vel / v;
-        const Vec3 world_up{0.0, 0.0, -1.0};
-        Vec3 right = glm::cross(fwd, world_up);
-        const double rn = glm::length(right);
-        right = (rn > 1e-4) ? (right / rn) : Vec3{0.0, 1.0, 0.0};
-        Vec3 up = glm::cross(right, fwd);
-        // Aplicar alabeo real de viraje
-        const double cb = std::cos(bd.bank), sb = std::sin(bd.bank);
-        const Vec3 wing_r = right * cb + up * sb;
-        const Vec3 fin_u  = up * cb - right * sb;
-
-        const Vec3 nose = bd.pos + fwd * 9.5;
-        const Vec3 tail = bd.pos - fwd * 8.5;
-        const Vec3 wing_root = bd.pos + fwd * 1.5;
-        const Vec3 wL = bd.pos - fwd * 4.5 - wing_r * 6.8;
-        const Vec3 wR = bd.pos - fwd * 4.5 + wing_r * 6.8;
-        const Vec3 tL = tail + fin_u * 2.4 - wing_r * 1.4;
-        const Vec3 tR = tail + fin_u * 2.4 + wing_r * 1.4;
-
-        // Fuselaje y alas delta en gris grafito con marcas carmesi
-        DrawCylinderEx(to_rl(tail), to_rl(bd.pos + fwd * 5.0), 0.95f, 0.85f, 8, Color{58, 62, 70, 255});
-        DrawCylinderEx(to_rl(bd.pos + fwd * 5.0), to_rl(nose), 0.85f, 0.08f, 8, Color{42, 46, 54, 255});
-        DrawTriangle3D(to_rl(wing_root), to_rl(wL), to_rl(tail), Color{72, 76, 84, 255});
-        DrawTriangle3D(to_rl(wing_root), to_rl(tail), to_rl(wL), Color{48, 52, 60, 255});
-        DrawTriangle3D(to_rl(wing_root), to_rl(tail), to_rl(wR), Color{72, 76, 84, 255});
-        DrawTriangle3D(to_rl(wing_root), to_rl(wR), to_rl(tail), Color{48, 52, 60, 255});
-        // Derivas dobles inclinadas con punta roja agresora
-        DrawTriangle3D(to_rl(bd.pos - fwd * 4.0 - wing_r * 1.1), to_rl(tL), to_rl(tail - wing_r * 1.1), Color{165, 42, 38, 255});
-        DrawTriangle3D(to_rl(bd.pos - fwd * 4.0 + wing_r * 1.1), to_rl(tail + wing_r * 1.1), to_rl(tR), Color{165, 42, 38, 255});
-    }
-
-    // --- Baterias antiaereas SAM 3D (vehiculo + lanzador + radar giratorio) ---
-    for (const SamBattery& sb : weapons.sams) {
-        if (!sb.alive) continue;
-        const double d = glm::length(sb.pos - dyn.pos);
-        if (d > terrain_mesh.view_distance()) continue;
-        const Vector3 base = to_rl(sb.pos);
-        DrawCube(Vector3{base.x, base.y + 1.8f, base.z}, 5.4f, 3.2f, 9.2f, Color{62, 72, 54, 255});
-        const Vector3 rack0{base.x, base.y + 3.6f, base.z - 1.2f};
-        const Vector3 rack1{base.x, base.y + 8.0f, base.z + 2.8f};
-        DrawCylinderEx(rack0, rack1, 1.35f, 1.25f, 6, Color{84, 92, 74, 255});
-        const Vector3 mast{base.x, base.y + 10.5f, base.z - 2.4f};
-        DrawCylinderEx(Vector3{base.x, base.y + 3.4f, base.z - 2.4f}, mast, 0.45f, 0.35f, 6, Color{96, 102, 92, 255});
-        const float rx = static_cast<float>(std::cos(sb.radar_angle)) * 3.6f;
-        const float rz = static_cast<float>(std::sin(sb.radar_angle)) * 3.6f;
-        DrawCylinderEx(Vector3{mast.x - rx, mast.y, mast.z - rz},
-                       Vector3{mast.x + rx, mast.y, mast.z + rz},
-                       0.65f, 0.65f, 6, sb.tracking ? Color{230, 70, 50, 255} : Color{165, 172, 160, 255});
-    }
-
-    // Contactos del escenario: un rombo vertical sobre cada uno
-    for (const Contact& c : contacts) {
-        if (c.kind == Contact::WAYPOINT) continue;
-        const Vec3 p = c.pos_ned();
-        const double d = glm::length(p - dyn.pos);
-        if (d > terrain_mesh.view_distance()) continue;
-        const double s = clampd(d * 0.02, 12.0, 260.0);
-        const Color col = (c.kind == Contact::HOSTILE) ? theme::RED_
-                        : (c.kind == Contact::NEUTRAL ? theme::CYAN_
-                                                      : theme::STRUCTURE);
-        const Vec3 up{0.0, 0.0, -s}, a{s * 0.5, 0.0, 0.0}, b{0.0, s * 0.5, 0.0};
-        DrawLine3D(to_rl(p), to_rl(p + up), col);
-        DrawLine3D(to_rl(p + up - a), to_rl(p + up - b), col);
-        DrawLine3D(to_rl(p + up - b), to_rl(p + up + a), col);
-        DrawLine3D(to_rl(p + up + a), to_rl(p + up + b), col);
-        DrawLine3D(to_rl(p + up + b), to_rl(p + up - a), col);
-    }
-
-    // --- PASADA 2: EFECTOS TRANSLUCIDOS / ADITIVOS (sin escribir Z) -------
-    rlDisableDepthMask();
-    // --- Trazadoras -------------------------------------------------------
-    for (const Bullet& b : weapons.bullets) {
-        const double f = clampd(1.0 - b.t / Bullet::LIFE, 0.0, 1.0);
-        const Color hot{255, static_cast<unsigned char>(160 + 80 * f),
-                        static_cast<unsigned char>(50 + 60 * f),
-                        static_cast<unsigned char>(90 + 140 * f)};
-        const double d = glm::length(b.pos - dyn.pos);
-        const double r = clampd(d * 0.0014, 0.09, 2.6);
-        glow_segment(b.prev, b.pos, r, hot, 3);
-        DrawLine3D(to_rl(b.prev), to_rl(b.pos), Color{255, 244, 214, 255});
-    }
-
-    // --- Estelas y llama cohete de misiles --------------------------------
-    for (const Missile& m : weapons.missiles) {
-        const double v = glm::length(m.vel);
-        if (v <= 1.0) continue;
-        const Vec3 d = m.vel / v;
-
-        // Humo fino basado en edad REAL y con desvanecimiento cerca de la camara
-        // (evita que la estela vieja atraviese el objetivo de la camara trasera)
-        const Vec3 eye_ned = from_rl(cam.cam.position);
-        const std::size_t n = m.trail.size();
-        for (std::size_t i = 0; i + 1 < n; ++i) {
-            const double seg_len = glm::length(m.trail[i + 1].pos - m.trail[i].pos);
-            if (seg_len < 0.5) continue;
-            const double age0 = clampd((m.t - m.trail[i].birth_t) / 6.0, 0.0, 1.0);
-            const double age1 = clampd((m.t - m.trail[i + 1].birth_t) / 6.0, 0.0, 1.0);
-            if (age0 >= 0.99 && age1 >= 0.99) continue;
-            const Vec3 mid = (m.trail[i].pos + m.trail[i + 1].pos) * 0.5;
-            const double cam_d = glm::length(mid - eye_ned);
-            const double cam_fade = clampd((cam_d - 10.0) / 18.0, 0.0, 1.0);
-            if (cam_fade <= 0.02) continue;
-            const float r0 = static_cast<float>(0.14 + 0.68 * age0);
-            const float r1 = static_cast<float>(0.14 + 0.68 * age1);
-            const unsigned char a =
-                static_cast<unsigned char>(clampd(92.0 * (1.0 - 0.5 * (age0 + age1)) * cam_fade, 0, 100));
-            const Vector3 p0 = to_rl(m.trail[i].pos), p1 = to_rl(m.trail[i + 1].pos);
-            DrawCylinderEx(p0, p1, r0, r1, 6, Color{226, 232, 240, a});
-            DrawCylinderEx(p0, p1, r0 * 1.85f, r1 * 1.85f, 6,
-                           Color{202, 208, 218, static_cast<unsigned char>(a / 3)});
-        }
-        const Vec3 nozzle = m.pos - d * 1.95;
-        if (!m.trail.empty()) {
-            const double tail_gap = glm::length(nozzle - m.trail.back().pos);
-            if (tail_gap > 0.6 && tail_gap < 60.0) {
-                DrawCylinderEx(to_rl(m.trail.back().pos), to_rl(nozzle),
-                               0.16f, 0.11f, 6, Color{236, 240, 248, 115});
-            }
-        }
-
-        // Llama cohete con rampa suave tras la separacion (nunca atraviesa el avion)
-        if (m.t > Missile::IGNITE_DELAY && m.t < Missile::IGNITE_DELAY + Missile::BURN) {
-            const double ramp = clampd((m.t - Missile::IGNITE_DELAY) / 0.12, 0.0, 1.0);
-            const double dist = glm::length(m.pos - dyn.pos);
-            const double dist_scale = clampd(1.0 + dist * 0.0018, 1.0, 3.2);
-            const double flame_len = 7.2 * ramp;
-            const double core_len = 3.2 * ramp;
-            if (flame_len > 0.3) {
-                glow_segment(nozzle, nozzle - d * flame_len, 0.24 * ramp * dist_scale,
-                             Color{255, 148, 42, 240}, 3);
-                glow_segment(nozzle, nozzle - d * core_len, 0.14 * ramp * dist_scale,
-                             Color{255, 244, 214, 255}, 2);
-            }
-        } else if (m.t > 0.35) {
-            // Destello sutil a distancia durante el planeo para no perderlo de vista
-            const double dist = glm::length(m.pos - dyn.pos);
-            if (dist > 120.0) {
-                glow_segment(m.pos - d * 1.6, m.pos + d * 1.4,
-                             clampd(dist * 0.0009, 0.18, 1.8),
-                             Color{255, 195, 110, 150}, 2, 0.55);
-            }
-        }
-    }
-
-    // --- Misiles antiaereos SAM entrantes ---------------------------------
-    for (const SamMissile& sm : weapons.sam_missiles) {
-        const double v = glm::length(sm.vel);
-        if (v <= 1.0) continue;
-        const Vec3 d = sm.vel / v;
-        const std::size_t n = sm.trail.size();
-        for (std::size_t i = 0; i + 1 < n; ++i) {
-            if (glm::length(sm.trail[i + 1].pos - sm.trail[i].pos) < 0.5) continue;
-            const double age = clampd((sm.t - sm.trail[i].birth_t) / 6.0, 0.0, 1.0);
-            const unsigned char a = static_cast<unsigned char>(clampd(120.0 * (1.0 - age), 6, 130));
-            const float r = static_cast<float>(0.22 + 0.95 * age);
-            DrawCylinderEx(to_rl(sm.trail[i].pos), to_rl(sm.trail[i + 1].pos),
-                           r, r * 0.9f, 5, Color{238, 214, 198, a});
-        }
-        const double dist = glm::length(sm.pos - dyn.pos);
-        const double ds = clampd(1.0 + dist * 0.0022, 1.0, 3.6);
-        glow_segment(sm.pos - d * 1.5, sm.pos - d * 8.5, 0.32 * ds,
-                     Color{255, 72, 28, 245}, 3);
-        glow_segment(sm.pos - d * 1.5, sm.pos - d * 4.0, 0.16 * ds,
-                     Color{255, 242, 200, 255}, 2);
-    }
-
-    // --- Bengalas (contramedidas anti-SAM) --------------------------------
-    for (const Flare& f : weapons.flares) {
-        const double fade = clampd(1.0 - f.t / Flare::LIFE, 0.0, 1.0);
-        const Vector3 p = to_rl(f.pos);
-        BeginBlendMode(BLEND_ADDITIVE);
-        DrawSphereEx(p, static_cast<float>(0.85 * fade + 0.25), 6, 8,
-                     Color{255, 246, 200, static_cast<unsigned char>(255 * fade)});
-        DrawSphereEx(p, static_cast<float>(2.4 * fade + 0.5), 6, 8,
-                     Color{255, 165, 45, static_cast<unsigned char>(135 * fade)});
-        EndBlendMode();
-    }
-
-    // --- Estelas y escapes de Bandidos ------------------------------------
-    for (const Bandit& bd : weapons.bandits) {
-        if (!bd.alive) continue;
-        const double v = glm::length(bd.vel);
-        if (v < 1.0) continue;
-        const Vec3 fwd = bd.vel / v;
-        glow_segment(bd.pos - fwd * 8.6, bd.pos - fwd * 14.5, 0.45, Color{255, 115, 36, 230}, 3);
-        const std::size_t tn = bd.trail.size();
-        for (std::size_t i = 0; i + 1 < tn; ++i) {
-            const double frac = static_cast<double>(i) / std::max<std::size_t>(tn, 1);
-            const unsigned char a = static_cast<unsigned char>(clampd(115.0 * frac, 4, 120));
-            DrawLine3D(to_rl(bd.trail[i]), to_rl(bd.trail[i + 1]), Color{236, 240, 248, a});
-        }
-    }
-
-    // --- Explosiones volumetricas (shader blackbody FBM + onda expansiva) --
-    if (!weapons.blasts.empty() && !blast_gfx_ready_) {
-        blast_shader_ = pw::assets::loadShader("explosion");
-        loc_blast_view_ = GetShaderLocation(blast_shader_, "viewPos");
-        loc_blast_time_ = GetShaderLocation(blast_shader_, "time");
-        loc_blast_prog_ = GetShaderLocation(blast_shader_, "progress");
-        blast_sphere_ = LoadModelFromMesh(GenMeshSphere(1.0f, 16, 20));
-        blast_sphere_.materials[0].shader = blast_shader_;
-        blast_gfx_ready_ = true;
-    }
-    for (const Blast& x : weapons.blasts) {
-        const double r = x.radius();
-        const double f = x.fade();
-        const float prog = static_cast<float>(clampd(x.t / std::max(x.life, 0.01), 0.0, 1.0));
-        const Vector3 c = to_rl(x.pos);
-
-        if (blast_gfx_ready_ && blast_shader_.id != 0) {
-            const float vp[3] = {cam.cam.position.x, cam.cam.position.y, cam.cam.position.z};
-            const float tm = static_cast<float>(dyn.t + x.t * 1.4);
-            SetShaderValue(blast_shader_, loc_blast_view_, vp, SHADER_UNIFORM_VEC3);
-            SetShaderValue(blast_shader_, loc_blast_time_, &tm, SHADER_UNIFORM_FLOAT);
-            SetShaderValue(blast_shader_, loc_blast_prog_, &prog, SHADER_UNIFORM_FLOAT);
-            const Matrix xf = MatrixMultiply(
-                MatrixScale(static_cast<float>(r), static_cast<float>(r), static_cast<float>(r)),
-                MatrixTranslate(c.x, c.y + static_cast<float>(prog * r * 0.45), c.z));
-            BeginBlendMode(BLEND_ALPHA);
-            DrawMesh(blast_sphere_.meshes[0], blast_sphere_.materials[0], xf);
-            EndBlendMode();
-        }
-
-        // Destello inicial + anillo de onda expansiva supersonica
-        if (prog < 0.45f) {
-            const float sf = 1.0f - prog / 0.45f;
-            const float shock_r = static_cast<float>(r * (1.2 + 2.8 * prog));
-            BeginBlendMode(BLEND_ADDITIVE);
-            DrawSphereEx(c, static_cast<float>(r * 0.55 * sf), 6, 8,
-                         Color{255, 248, 220, static_cast<unsigned char>(210 * sf)});
-            DrawCircle3D(c, shock_r, Vector3{1.0f, 0.0f, 0.0f}, 90.0f,
-                         Color{255, 220, 165, static_cast<unsigned char>(170 * sf)});
-            EndBlendMode();
-        }
-    }
-    rlEnableDepthMask();
-}
-
 void Simulator::draw_scene(Rectangle view) {
     // El plano lejano tiene que cubrir la malla entera y algo mas, o el
     // terreno se recortaria justo donde se disuelve en la bruma.
@@ -1235,7 +1101,7 @@ void Simulator::draw_scene(Rectangle view) {
     draw_horizon();
     terrain_mesh.draw(dyn.pos, tod, &cam.cam);
     draw_carrier();
-    airfields.draw(dyn.pos, tod, terrain_mesh.view_distance());
+    airfields.draw(dyn.pos, tod, terrain_mesh.view_distance(), cam.cam);
 
     if (show_trail && trail_.size() > 1) {
         // La traza se apaga hacia el pasado: el presente es el mas brillante
@@ -1426,129 +1292,178 @@ void Simulator::draw_crash_banner(Rectangle view) {
                     1.6f, ui::Weight::SemiBold);
 }
 
+void Simulator::ensure_post(int w, int h) {
+    if (w <= 0 || h <= 0) return;
+    if (!scene_ready_ || scene_tex_.texture.width != w
+        || scene_tex_.texture.height != h) {
+        if (scene_ready_) UnloadRenderTexture(scene_tex_);
+        scene_tex_ = LoadRenderTexture(w, h);
+        SetTextureFilter(scene_tex_.texture, TEXTURE_FILTER_BILINEAR);
+        scene_ready_ = true;
+    }
+    if (!post_ready_) {
+        post_shader_ = pw::assets::loadShader("post");
+        if (post_shader_.id != 0) {
+            loc_post_[0] = GetShaderLocation(post_shader_, "uTexel");
+            loc_post_[1] = GetShaderLocation(post_shader_, "uSpeed");
+            loc_post_[2] = GetShaderLocation(post_shader_, "uGBlur");
+            loc_post_[3] = GetShaderLocation(post_shader_, "uHitFlash");
+            loc_post_[4] = GetShaderLocation(post_shader_, "uFlash");
+            loc_post_[5] = GetShaderLocation(post_shader_, "uBloom");
+            loc_post_[6] = GetShaderLocation(post_shader_, "uDaylight");
+            loc_post_[7] = GetShaderLocation(post_shader_, "uAA");
+        }
+        post_ready_ = true;
+    }
+}
+
 void Simulator::draw(int screen_w, int screen_h) {
     const Rectangle view = hud.view_rect(true, screen_w, screen_h);
 
-    // El mundo: cielo, astros, escena 3D y relampago, en ese orden. Sol, luna
-    // y estrellas van entre el degradado y el terreno, asi el terreno los
-    // tapa al ponerse por delante sin compararlos en profundidad con nada. El
-    // relampago va antes del HUD: ilumina el mundo, no los instrumentos.
+    // IMPORTANTE: actualizar las 3 pantallas MFD ANTES de abrir BeginTextureMode(scene_tex_).
+    // `update_mfds` usa su propio BeginTextureMode/EndTextureMode: llamarlo anidado
+    // dentro de scene_tex_ desenlazaba el FBO y dejaba la vista en primera persona en negro.
+    if (cam.mode == FlightCamera::COCKPIT && !show_wireframe && model_su57.ensure_loaded()) {
+        Su57Pose mp{};
+        mp.throttle       = controls.throttle;
+        mp.afterburner    = dyn.tel.ab;
+        mp.gear           = controls.gear;
+        mp.alpha          = dyn.tel.alpha;
+        mp.time           = dyn.t;
+        mp.mach           = dyn.tel.mach;
+        mp.altitude       = dyn.tel.altitude;
+        mp.cas_kmh        = dyn.tel.cas * 3.6;
+        mp.pitch_rad      = dyn.tel.pitch;
+        mp.roll_rad       = dyn.tel.roll;
+        mp.heading_deg    = std::fmod(dyn.tel.yaw * R2D + 360.0, 360.0);
+        mp.nz             = dyn.tel.nz;
+        mp.fuel_frac      = dyn.fuel / std::max(CFG.fuel_capacity, 1.0);
+        mp.missiles_left  = weapons.missiles_left;
+        mp.gun_rounds     = weapons.rounds;
+        mp.flares_left    = weapons.flares_left;
+        mp.hull_frac      = clampd(weapons.hull / 100.0, 0.0, 1.0);
+        mp.radar_range_km = radar.range_m() / 1000.0;
+        mp.rwr_track      = weapons.rwr_tracking;
+        mp.rwr_launch     = weapons.rwr_launch;
+        mp.locked         = weapons.locked;
+
+        // Poblar contactos tacticos reales en el MFD central N036 Byelka
+        const double rng = std::max(radar.range_m(), 4000.0);
+        const double c_y = std::cos(-dyn.tel.yaw), s_y = std::sin(-dyn.tel.yaw);
+        auto push_blip = [&](const Vec3& p, unsigned char kind) {
+            if (mp.blip_count >= 24) return;
+            const double dn = p.x - dyn.pos.x, de = p.y - dyn.pos.y;
+            const double rx = (de * c_y - dn * s_y) / rng;
+            const double ry = (de * s_y + dn * c_y) / rng;
+            if (rx * rx + ry * ry > 1.0) return;
+            mp.blips[mp.blip_count++] = Su57Pose::MfdBlip{
+                static_cast<float>(rx), static_cast<float>(ry), kind
+            };
+        };
+        for (const SamMissile& sm : weapons.sam_missiles) push_blip(sm.pos, 5);
+        for (const Bandit& bd : weapons.bandits)
+            if (bd.alive) push_blip(bd.pos, bd.ally ? 1 : 0);
+        for (const SamBattery& sb : weapons.sams)
+            if (sb.alive) push_blip(sb.pos, 2);
+        for (const GroundTarget& gt : weapons.ground)
+            if (gt.alive) push_blip(gt.pos, 3);
+        for (const Contact& ct : contacts)
+            if (ct.kind == Contact::AIRFIELD || ct.kind == Contact::CARRIER)
+                push_blip(ct.pos_ned(), 4);
+
+        model_su57.update_mfds(mp);
+    }
+
+    // El mundo: cielo, astros, escena 3D y relampago, en ese orden.
     auto draw_world = [&] {
-        // Actualizar las 3 pantallas MFD vivas ANTES de entrar en BeginMode3D
-        if (cam.mode == FlightCamera::COCKPIT && !show_wireframe && model_su57.ensure_loaded()) {
-            Su57Pose mp{};
-            mp.throttle      = controls.throttle;
-            mp.afterburner   = dyn.tel.ab;
-            mp.gear          = controls.gear;
-            mp.time          = dyn.t;
-            mp.mach          = dyn.tel.mach;
-            mp.altitude      = dyn.tel.altitude;
-            mp.cas_kmh       = dyn.tel.cas * 3.6;
-            mp.pitch_rad     = dyn.tel.pitch;
-            mp.roll_rad      = dyn.tel.roll;
-            mp.heading_deg   = std::fmod(dyn.tel.yaw * R2D + 360.0, 360.0);
-            mp.nz            = dyn.tel.nz;
-            mp.fuel_frac     = dyn.fuel / std::max(CFG.fuel_capacity, 1.0);
-            mp.missiles_left = weapons.missiles_left;
-            mp.gun_rounds    = weapons.rounds;
-            model_su57.update_mfds(mp);
-        }
         draw_sky_dome(tod, cam, dyn.tel.altitude, env.cloud_cover, dyn.t);
         draw_celestial(tod, cam.cam, dyn.tel.altitude, view);
         draw_scene(view);
         fx.draw_screen(env, view);
     };
 
-    // --- Desenfoque por G ------------------------------------------------
-    // Bajo G la vision no se apaga de golpe: primero se emborrona. Cae la
-    // presion de perfusion en la retina y los conos de la periferia dejan de
-    // resolver detalle antes de quedarse sin luz; de ahi que un piloto hable
-    // de "velo gris" y no de que se hiciera de noche.
-    //
-    // Para emborronar hay que releer lo pintado, asi que SOLO en ese caso el
-    // mundo se dibuja en una textura. En vuelo normal va directo a pantalla,
-    // y no es un detalle: la textura no tiene antialiasing, en una Retina se
-    // crea a la mitad de resolucion, y el primer intento la usaba siempre.
-    // Ademas no se limpiaba: el color se repintaba entero con el cielo, pero
-    // la PROFUNDIDAD de los fotogramas anteriores se quedaba, y todo lo que
-    // alguna vez estuvo mas cerca tapaba lo nuevo como una figura invisible.
-    // Asi desaparecia el avion. Emborronando, la resolucion da igual.
+    // --- Posproceso HDR: bloom, tone-mapping ACES, desenfoque por velocidad y G ---
     const double g = clampd(std::max(dyn.tel.gloc, dyn.tel.redout), 0.0, 1.0);
-    const double blur = clampd((g - 0.14) / 0.5, 0.0, 1.0);
-    if (blur <= 0.01) {
-        draw_world();
-    } else {
-        if (!scene_ready_ || scene_tex_.texture.width != screen_w
-            || scene_tex_.texture.height != screen_h) {
-            if (scene_ready_) UnloadRenderTexture(scene_tex_);
-            scene_tex_ = LoadRenderTexture(screen_w, screen_h);
-            scene_ready_ = true;
-        }
+    const double g_blur = clampd((g - 0.14) / 0.55, 0.0, 1.0);
+    const double speed_blur = flight_fx
+        ? clampd((dyn.tel.mach - 0.65) / 1.15, 0.0, 1.0) : 0.0;
+    const double hit_f = clampd(weapons.hit_flash, 0.0, 1.0);
+    const double exp_f = clampd(weapons.fx.flash, 0.0, 1.0);
+
+    ensure_post(screen_w, screen_h);
+    if (flight_fx && scene_ready_ && post_shader_.id != 0) {
         BeginTextureMode(scene_tex_);
-        ClearBackground(theme::VOID_);      // color Y profundidad
+        ClearBackground(theme::VOID_);
         draw_world();
         EndTextureMode();
 
-        // La textura sale con la Y invertida (OpenGL cuenta las filas de
-        // abajo arriba); la altura negativa le dice a raylib que la voltee.
+        const float texel[2] = {1.0f / std::max(screen_w, 1),
+                                1.0f / std::max(screen_h, 1)};
+        const float f_speed = static_cast<float>(speed_blur);
+        const float f_gblur = static_cast<float>(g_blur);
+        const float f_hit   = static_cast<float>(hit_f);
+        const float f_flash = static_cast<float>(exp_f);
+        const float f_bloom = 0.85f;
+        const float f_day   = static_cast<float>(clampd(tod.daylight(), 0.0, 1.0));
+        // Cuando el post esta activo, el MSAA de la ventana no toca la escena.
+        // FXAA da antialiasing real sobre el color base del FBO.
+        const float f_aa    = aa ? 1.0f : 0.0f;
+        if (loc_post_[0] >= 0) SetShaderValue(post_shader_, loc_post_[0], texel, SHADER_UNIFORM_VEC2);
+        if (loc_post_[1] >= 0) SetShaderValue(post_shader_, loc_post_[1], &f_speed, SHADER_UNIFORM_FLOAT);
+        if (loc_post_[2] >= 0) SetShaderValue(post_shader_, loc_post_[2], &f_gblur, SHADER_UNIFORM_FLOAT);
+        if (loc_post_[3] >= 0) SetShaderValue(post_shader_, loc_post_[3], &f_hit, SHADER_UNIFORM_FLOAT);
+        if (loc_post_[4] >= 0) SetShaderValue(post_shader_, loc_post_[4], &f_flash, SHADER_UNIFORM_FLOAT);
+        if (loc_post_[5] >= 0) SetShaderValue(post_shader_, loc_post_[5], &f_bloom, SHADER_UNIFORM_FLOAT);
+        if (loc_post_[6] >= 0) SetShaderValue(post_shader_, loc_post_[6], &f_day, SHADER_UNIFORM_FLOAT);
+        if (loc_post_[7] >= 0) SetShaderValue(post_shader_, loc_post_[7], &f_aa, SHADER_UNIFORM_FLOAT);
+
+        const Rectangle src{0.0f, 0.0f, static_cast<float>(screen_w),
+                            -static_cast<float>(screen_h)};
+        BeginShaderMode(post_shader_);
+        DrawTextureRec(scene_tex_.texture, src, Vector2{0.0f, 0.0f}, WHITE);
+        EndShaderMode();
+    } else if (g_blur > 0.01 && scene_ready_) {
+        BeginTextureMode(scene_tex_);
+        ClearBackground(theme::VOID_);
+        draw_world();
+        EndTextureMode();
         const Rectangle src{0.0f, 0.0f, static_cast<float>(screen_w),
                             -static_cast<float>(screen_h)};
         DrawTextureRec(scene_tex_.texture, src, Vector2{0.0f, 0.0f}, WHITE);
-        // La misma imagen repetida con desplazamientos pequenos: un
-        // desenfoque de caja pobre, pero que se comporta como el bueno.
-        const float amp = static_cast<float>(blur * 10.0);
-        static const float DX[6] = {1.0f, -1.0f, 0.0f, 0.0f, 0.7f, -0.7f};
-        static const float DY[6] = {0.0f, 0.0f, 1.0f, -1.0f, 0.7f, -0.7f};
-        const unsigned char a =
-            static_cast<unsigned char>(clampd(78.0 * blur, 0, 255));
-        for (int i = 0; i < 6; ++i)
-            DrawTextureRec(scene_tex_.texture, src,
-                           Vector2{DX[i] * amp, DY[i] * amp},
-                           Color{255, 255, 255, a});
+    } else {
+        draw_world();
     }
-
-    // Tubo de rayos catodicos sobre la escena y debajo de los instrumentos.
-    const int vw = static_cast<int>(view.width);
-    const int vh = static_cast<int>(view.height);
-    if (vw > 0 && vh > 0 && (!crt_ready_ || crt_tex_.width != vw
-                             || crt_tex_.height != vh)) {
-        if (crt_ready_) UnloadTexture(crt_tex_);
-        crt_tex_ = make_crt(vw, vh);
-        crt_ready_ = true;
-    }
-    if (crt_ready_)
-        DrawTexture(crt_tex_, static_cast<int>(view.x), static_cast<int>(view.y), WHITE);
 
     // Con el mapa abierto, el HUD se retira: el mapa es modal y dos capas de
     // instrumentos superpuestas no se leen. El mapa ya trae su propia cartela.
     if (!map.open) {
-        // El radar ocupa la esquina que tapa el panel lateral, asi que se apaga
-        // mientras el panel esta abierto: dibujarlo debajo era gastar pixeles
-        // para manchar el cristal.
         if (show_radar && !hud.show_panel)
             radar.draw(view, dyn.tel, dyn.pos, env.terrain, contacts,
-                       weapons.locked, weapons.lock_pos);
+                       weapons.locked, weapons.lock_pos, &weapons);
         hud.draw(*this, screen_w, screen_h);
+        if (!dyn.tel.crashed && weapons.mission.phase != MissionPhase::DEBRIEF)
+            draw_combat_ui(view);
     }
     // El mapa va por encima de TODO, incluido el HUD: mientras se consulta,
     // es lo unico que importa.
     map.draw(env.terrain, dyn.tel, dyn.pos, contacts, trail_,
              Rectangle{0.0f, 0.0f, static_cast<float>(screen_w),
-                       static_cast<float>(screen_h)});
+                       static_cast<float>(screen_h)},
+             &weapons);
     draw_status_bar(view, screen_h);
-    if (message_t > 0.0) {
-        // Aviso del simulador, bajo el arco de rumbo: cristal y una hairline
-        // de acento. Un bloque invertido de ancho completo tapaba el vuelo.
+    if (message_t > 0.0 && !dyn.tel.crashed) {
         const float cx = view.x + view.width * 0.5f;
         const float tw = ui::width(message.c_str(), 10.5f, 1.4f,
                                    ui::Weight::SemiBold);
         const Rectangle r{cx - tw * 0.5f - 18.0f, 62.0f, tw + 36.0f, 24.0f};
-        ui::glass(r, 0.72f, 3.0f);
-        ui::outline(r, theme::with_alpha(theme::PHOS_DIM, 160), 3.0f);
+        ui::glass(r, 0.72f, 4.0f);
+        ui::outline(r, theme::with_alpha(theme::PHOS_DIM, 160), 4.0f);
         ui::text_center(cx, 69.0f, message.c_str(), 10.5f, theme::PHOS_MID,
                         1.4f, ui::Weight::SemiBold);
     }
-    if (dyn.tel.crashed) draw_crash_banner(view);
+    if (weapons.mission.phase == MissionPhase::DEBRIEF && !dyn.tel.crashed)
+        draw_debrief(view);
+    if (dyn.tel.crashed) draw_death_screen(view);
 }
 
 }  // namespace su57

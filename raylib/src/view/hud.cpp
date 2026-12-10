@@ -948,18 +948,23 @@ void Hud::symbology(const Simulator& sim, Rectangle view) {
         }
     }
 
-    // --- Marcadores 3D en HUD de bandidos, misiles propios (R-77) y SAM ----
+    // --- Marcadores 3D en HUD de bandidos, ala aliada, misiles y SAM -------
     for (const Bandit& bd : sim.weapons.bandits) {
         if (!bd.alive) continue;
         const Proj p = project(bd.pos, c);
         if (!p.vis || !CheckCollisionPointRec(Vector2{p.x, p.y}, view)) continue;
         const float r = 8.0f;
-        DrawRectangleLines(static_cast<int>(p.x - r), static_cast<int>(p.y - r),
-                           static_cast<int>(r * 2), static_cast<int>(r * 2),
-                           theme::with_alpha(theme::RED_, 215));
+        const Color bc = bd.ally ? theme::CYAN_ : theme::RED_;
+        if (bd.ally) {
+            DrawCircleLines(static_cast<int>(p.x), static_cast<int>(p.y), r, theme::with_alpha(bc, 215));
+        } else {
+            DrawRectangleLines(static_cast<int>(p.x - r), static_cast<int>(p.y - r),
+                               static_cast<int>(r * 2), static_cast<int>(r * 2),
+                               theme::with_alpha(bc, 215));
+        }
         const double dist = glm::length(bd.pos - sim.dyn.pos);
         txt(static_cast<int>(p.x + r) + 5, static_cast<int>(p.y - r) - 2,
-            f1("%s %.1fkm", bd.label.c_str(), dist / 1000.0).c_str(), 9, theme::RED_);
+            f1("%s %.1fkm", bd.label.c_str(), dist / 1000.0).c_str(), 9, bc);
     }
     for (const Missile& m : sim.weapons.missiles) {
         const Proj p = project(m.pos, c);
@@ -1100,17 +1105,13 @@ void Hud::cockpit_panel(const Simulator& sim, Rectangle view) {
     // donde no compiten con la escalera de cabeceo.
     if (!show_panel) {
         const std::string cam_lbl =
-            std::string("CAMARA [") + FlightCamera::NAMES[sim.cam.mode] +
-            (sim.arcade_mode ? "]   ARCADE   F1 AYUDA"
-                             : "]   SIM   F1 AYUDA");
+            std::string("CAM [") + FlightCamera::NAMES[sim.cam.mode] + "]  F1";
         ui::text(view.x + 26.0f, view.y + 124.0f, cam_lbl.c_str(), 8.5f,
-                 theme::STEEL_DIM, 1.4f);
+                 theme::STEEL_DIM, 1.2f);
     }
 
-    // --- Bloque primario ---------------------------------------------------
-    // Los cuatro datos que un piloto mira sin pensar: grandes, siempre en el
-    // mismo sitio y con la unidad escrita al lado. Un instrumento que no dice
-    // en que unidad esta es un instrumento peligroso.
+    // --- Bloque primario (solo en vistas externas: en CABINA deja libres las 3 pantallas MFD) ---
+    if (sim.cam.mode != FlightCamera::COCKPIT) {
     constexpr float BW = 460.0f, BH = 62.0f;
     const float x0 = cx - BW * 0.5f, y0 = bot - 116.0f;
     const Rectangle block{x0, y0, BW, BH};
@@ -1162,64 +1163,130 @@ void Hud::cockpit_panel(const Simulator& sim, Rectangle view) {
         ui::bar(Rectangle{bx2, y0 + BH - 6.0f, bw2, 2.0f}, inter, ecol,
                 theme::with_alpha(theme::RED_DIM, 150));
     }
-
-    // --- Armamento y configuracion, abajo a la derecha ---------------------
-    // Mismo formato que el panel de la referencia: etiqueta tenue a la
-    // izquierda, valor alineado a la derecha y todo en una columna.
-    const WeaponSystem& w = sim.weapons;
-    struct ARow { const char* tag; std::string val; Color c; };
-    const ARow arm[5] = {
-        {"WPN", f1("R-77 [%1.0f]", static_cast<double>(w.missiles_left)),
-         w.missiles_left == 0 ? theme::STEEL_DIM : theme::PHOS},
-        {"GUN", f1("%3d", w.rounds),
-         w.rounds == 0 ? theme::STEEL_DIM : theme::PHOS},
-        {"FLR", f1("%3d", w.flares_left),
-         w.flares_left == 0 ? theme::STEEL_DIM : theme::AMBER},
-        {"TREN", sim.controls.gear > 0.5 ? "ABAJO" : "ARRIBA",
-         theme::STEEL},
-        {"FLAPS", sim.controls.flaps > 0.5 ? "DESPLEGADOS" : "LIMPIO",
-         theme::STEEL}};
-    const float col_x = right - 244.0f, col_r = right - 26.0f;
-    float ay = bot - 124.0f;
-    for (const ARow& r : arm) {
-        ui::text(col_x, ay + 1.0f, r.tag, 9.0f, theme::STEEL_DIM, 1.4f,
-                 ui::Weight::SemiBold);
-        ui::text_right(col_r, ay - 2.0f, r.val.c_str(), 14.0f, r.c, 0.8f,
-                       ui::Weight::Medium);
-        ay += 20.0f;
     }
 
-    // --- Avisos RWR de sistemas antiaereos SAM (adaptados a mando o teclado) ---
+    // --- Armamento y configuracion, abajo a la derecha (tarjeta visual) ----
+    const WeaponSystem& w = sim.weapons;
+    const float sx = right - 246.0f;
+    const float sw = 226.0f;
+    const float sh = 114.0f;
+    const float sy = bot - 144.0f;
+    const Rectangle sbox{sx, sy, sw, sh};
+    ui::glass(sbox, 0.66f, 6.0f);
+    ui::outline(sbox, theme::HAIRLINE, 6.0f);
+
+    // Fila 1: Misiles R-77 con icono + pastillas visuales
+    const int max_m = sim.arcade_mode ? 8 : WeaponSystem::MISSILE_COUNT;
+    ui::icon(ui::Icon::Missile, sx + 16.0f, sy + 18.0f, 13.0f,
+             w.missiles_left > 0 ? theme::PHOS : theme::STEEL_DIM);
+    ui::text(sx + 30.0f, sy + 12.0f, "R-77", 9.5f, theme::STEEL, 1.0f, ui::Weight::SemiBold);
+    ui::pips(sx + 74.0f, sy + 14.0f, std::min(w.missiles_left, max_m), max_m,
+             11.0f, 7.0f, theme::PHOS, theme::with_alpha(theme::HAIRLINE, 160), 3.0f);
+    ui::text_right(sx + sw - 12.0f, sy + 11.0f, f1("%d", w.missiles_left).c_str(),
+                   12.0f, w.missiles_left > 0 ? theme::PHOS : theme::STEEL_DIM, 0.6f,
+                   ui::Weight::SemiBold);
+
+    // Fila 2: Canon GSh-30-1 con icono + barra de municion
+    const int max_r = sim.arcade_mode ? WeaponSystem::GUN_ROUNDS_ARCADE : WeaponSystem::GUN_ROUNDS;
+    ui::icon(ui::Icon::Bullet, sx + 16.0f, sy + 42.0f, 13.0f,
+             w.rounds > 0 ? theme::PHOS : theme::STEEL_DIM);
+    ui::text(sx + 30.0f, sy + 36.0f, "30MM", 9.5f, theme::STEEL, 1.0f, ui::Weight::SemiBold);
+    ui::bar(Rectangle{sx + 74.0f, sy + 40.0f, 96.0f, 5.0f},
+            clampd(static_cast<double>(w.rounds) / std::max(max_r, 1), 0.0, 1.0),
+            w.rounds > 25 ? theme::PHOS : theme::AMBER,
+            theme::with_alpha(theme::HAIRLINE, 160));
+    ui::text_right(sx + sw - 12.0f, sy + 35.0f, f1("%d", w.rounds).c_str(),
+                   12.0f, w.rounds > 0 ? theme::BONE : theme::STEEL_DIM, 0.6f,
+                   ui::Weight::Medium);
+
+    // Fila 3: Bengalas con icono + barra ambar
+    const int max_f = sim.arcade_mode ? WeaponSystem::FLARE_COUNT_ARCADE : WeaponSystem::FLARE_COUNT;
+    ui::icon(ui::Icon::Flare, sx + 16.0f, sy + 66.0f, 13.0f,
+             w.flares_left > 0 ? theme::AMBER : theme::STEEL_DIM);
+    ui::text(sx + 30.0f, sy + 60.0f, "FLR", 9.5f, theme::STEEL, 1.0f, ui::Weight::SemiBold);
+    ui::bar(Rectangle{sx + 74.0f, sy + 64.0f, 96.0f, 5.0f},
+            clampd(static_cast<double>(w.flares_left) / std::max(max_f, 1), 0.0, 1.0),
+            theme::AMBER, theme::with_alpha(theme::HAIRLINE, 160));
+    ui::text_right(sx + sw - 12.0f, sy + 59.0f, f1("%d", w.flares_left).c_str(),
+                   12.0f, w.flares_left > 0 ? theme::AMBER : theme::STEEL_DIM, 0.6f,
+                   ui::Weight::Medium);
+
+    // Fila 4: Pildoras visuales de configuracion (TREN / FLAPS / MODO)
+    ui::hline(sx + 10.0f, sx + sw - 10.0f, sy + 82.0f, theme::HAIRLINE);
+    auto pill = [](float px, float py, float pw, const char* lbl, bool active, Color on_c) {
+        const Rectangle r{px, py, pw, 20.0f};
+        DrawRectangleRounded(r, 0.35f, 4,
+                             active ? theme::with_alpha(on_c, 42)
+                                    : theme::with_alpha(theme::VOID_, 110));
+        ui::outline(r, active ? on_c : theme::with_alpha(theme::HAIRLINE, 140), 4.0f);
+        ui::text_center(px + pw * 0.5f, py + 4.5f, lbl, 8.5f,
+                        active ? on_c : theme::STEEL_DIM, 0.9f, ui::Weight::SemiBold);
+    };
+    pill(sx + 10.0f,  sy + 88.0f, 64.0f, "TREN",  sim.controls.gear > 0.5, theme::AMBER);
+    pill(sx + 80.0f,  sy + 88.0f, 64.0f, "FLAPS", sim.controls.flaps > 0.5, theme::CYAN_);
+    pill(sx + 150.0f, sy + 88.0f, 66.0f, sim.arcade_mode ? "ARCADE" : "REAL",
+         sim.arcade_mode, theme::PHOS);
+
+    // --- Avisos RWR (pildora visual con tecla/boton) -----------------------
     const bool has_gp = sim.gamepad_enabled && IsGamepadAvailable(0);
     if (w.rwr_launch) {
         const bool blink = (static_cast<int>(GetTime() * 6.0) % 2) == 0;
         if (blink) {
-            ui::text_center(cx, view.y + 98.0f,
-                            has_gp ? "ALERTA RWR: MISIL SAM ENTRANTE - PULSA [L3] BENGALAS"
-                                   : "ALERTA RWR: MISIL SAM ENTRANTE - PULSA [ESPACIO] BENGALAS",
-                            13.0f, theme::RED_, 1.6f, ui::Weight::SemiBold);
+            const Rectangle rb{cx - 178.0f, view.y + 88.0f, 356.0f, 28.0f};
+            ui::glass(rb, 0.86f, 5.0f);
+            ui::outline(rb, theme::RED_, 5.0f, 1.5f);
+            ui::text(rb.x + 14.0f, rb.y + 7.0f, "MISIL ENTRANTE", 11.5f, theme::RED_,
+                     1.6f, ui::Weight::SemiBold);
+            ui::hint(rb.x + 178.0f, rb.y + 6.0f, has_gp ? "L3" : "ESPACIO",
+                     "BENGALAS", has_gp, theme::AMBER);
         }
     } else if (w.rwr_tracking) {
-        ui::text_center(cx, view.y + 98.0f,
-                        "RWR: RADAR ANTIAEREO SAM RASTREANDO",
-                        11.0f, theme::AMBER, 1.4f, ui::Weight::SemiBold);
+        const Rectangle rb{cx - 135.0f, view.y + 88.0f, 270.0f, 24.0f};
+        ui::glass(rb, 0.72f, 5.0f);
+        ui::outline(rb, theme::with_alpha(theme::AMBER, 180), 5.0f);
+        ui::text_center(cx, rb.y + 6.0f, "RWR · RADAR RASTREANDO", 10.0f,
+                        theme::AMBER, 1.4f, ui::Weight::SemiBold);
     }
 
-    // --- Guia rapida de controles (cambia sola entre GameSir / Teclado) ----
+    // --- Guia rapida visual de controles (centrada exactamente al pixel) ---
     if (!show_panel) {
-        const char* hint = has_gp
-            ? "MANDO: [RT/B] AB   [A] CANON   [X] MISIL   [L3] BENGALAS   [Y] CAM   [START] PAUSA"
-            : "TECLADO: [SHIFT/ARRIBA] AB   [ENT] CANON   [BKSP] MISIL   [ESP] BENGALAS   [F9] GUARDAR   [ESC] PAUSA";
-        ui::text_center(cx, bot - 42.0f, hint, 9.0f, theme::STEEL_DIM, 1.0f);
+        struct HintItem { const char* k; const char* a; };
+        const HintItem gp_h[5] = {{"RT", "AB"}, {"A", "CANON"}, {"X", "MISIL"}, {"L3", "BENGALAS"}, {"Y", "CAM"}};
+        const HintItem kb_h[5] = {{"SHF", "AB"}, {"ENT", "CANON"}, {"BKS", "MISIL"}, {"ESP", "BENGALAS"}, {"C", "CAM"}};
+        const HintItem* list = has_gp ? gp_h : kb_h;
+        // Medir ancho exacto antes de dibujar para centrar sin desfase
+        auto item_w = [&](const HintItem& it) -> float {
+            const bool face = has_gp && it.k[1] == 0
+                && (it.k[0] == 'A' || it.k[0] == 'B' || it.k[0] == 'X' || it.k[0] == 'Y');
+            const float kw = face
+                ? 19.0f
+                : std::max(19.0f, ui::width(it.k, 10.0f, 0.8f, ui::Weight::SemiBold)
+                                  + (has_gp ? 14.0f : 11.0f));
+            return kw + 6.0f + ui::width(it.a, 10.0f, 1.2f, ui::Weight::Medium);
+        };
+        float total_w = 0.0f;
+        for (int i = 0; i < 5; ++i) total_w += item_w(list[i]) + (i < 4 ? 16.0f : 0.0f);
+        float hx = cx - total_w * 0.5f;
+        const float hy = bot - 47.0f;
+        for (int i = 0; i < 5; ++i) {
+            hx += ui::hint(hx, hy, list[i].k, list[i].a, has_gp, theme::STEEL);
+        }
     }
 
-    // --- Estado de las armas y modo de camara ------------------------------
-    if (w.firing)
-        ui::text_center(cx, bot - 134.0f, "DISPARANDO", 10.0f, theme::RED_,
-                        2.0f, ui::Weight::SemiBold);
-    if (w.event_t > 0.0)
-        ui::text_center(cx, bot - 134.0f, w.last_event.c_str(), 10.0f,
+    // --- Estado de las armas y eventos tacticos (en cabina va arriba, sin tapar MFD) ---
+    const float ev_y = (sim.cam.mode == FlightCamera::COCKPIT)
+        ? (view.y + 62.0f) : (bot - 142.0f);
+    if (w.event_t > 0.0) {
+        const float ew = ui::width(w.last_event.c_str(), 10.5f, 1.2f, ui::Weight::SemiBold) + 28.0f;
+        const Rectangle eb{cx - ew * 0.5f, ev_y, ew, 22.0f};
+        ui::glass(eb, 0.76f, 4.0f);
+        ui::outline(eb, theme::with_alpha(theme::AMBER, 175), 4.0f);
+        ui::text_center(cx, eb.y + 5.0f, w.last_event.c_str(), 10.5f,
                         theme::AMBER, 1.2f, ui::Weight::SemiBold);
+    } else if (w.firing) {
+        ui::text_center(cx, ev_y + 4.0f, "FUEGO", 10.0f, theme::RED_,
+                        2.0f, ui::Weight::SemiBold);
+    }
 }
 
 // --------------------------------------------------------------------------

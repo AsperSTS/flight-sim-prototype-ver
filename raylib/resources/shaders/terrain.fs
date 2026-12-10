@@ -13,6 +13,7 @@ in vec2 fragRockSand;
 in vec2 fragSnowDirt;
 in vec3 fragMudStoneLight;
 in vec3 fragTint;
+in vec4 fragMacro;      // macroVar, ridgeVar, bioTemp, bioWeird (por vertice)
 
 uniform sampler2D texture0;   // hierba
 uniform sampler2D texture1;   // roca
@@ -66,15 +67,72 @@ void main()
     float stoneBias = fragMudStoneLight.y;
     float light     = fragMudStoneLight.z;
 
-    // Variacion organica macro + paleta satelital natural (bosque pino + pradera real)
-    float macroVar = vnoise(wp * 0.0022);
-    float ridgeVar = fbm(wp * 0.009, 2);
+    // === BIOMAS EXTREMOS DE LA TIERRA (escala regional ~15-25 km) ===
+    // Dos campos de macro-ruido independientes definen regiones naturales
+    // sin costuras: Fiordos Alpinos, Canones Rojos, Basalto Volcanico con Lava,
+    // Salar de Uyuni, Montanas Arcoiris (Danxia) y Dunas Doradas del Sahara.
+    // Los cuatro campos llegan interpolados desde terrain.vs.
+    float macroVar = fragMacro.x;
+    float ridgeVar = fragMacro.y;
+    float bioTemp  = fragMacro.z;
+    float bioWeird = fragMacro.w;
     float gLum = lum(grassTex);
-    vec3 pineForest = vec3(0.16, 0.31, 0.19) * (0.68 + 0.64 * gLum);
-    vec3 meadowCol  = vec3(0.28, 0.41, 0.23) * (0.70 + 0.60 * gLum);
+    float rLum = lum(rockTex);
+    float sLum = lum(sandTex);
+
+    // 1) Base alpina / fiordo esmeralda
+    vec3 pineForest = vec3(0.14, 0.30, 0.19) * (0.68 + 0.64 * gLum);
+    vec3 meadowCol  = vec3(0.26, 0.41, 0.22) * (0.70 + 0.60 * gLum);
     vec3 ground = mix(pineForest, meadowCol, smoothstep(0.25, 0.78, macroVar));
-    // Mezcla sutil con la textura fotografica original para micro-detalle
-    ground = mix(ground, grassTex * vec3(0.72, 0.86, 0.66), 0.35);
+    ground = mix(ground, grassTex * vec3(0.72, 0.86, 0.66), 0.32);
+
+    // Pesos suaves de cada bioma extremo (transiciones organicas)
+    float wRedRock  = smoothstep(0.56, 0.72, bioTemp) * (1.0 - smoothstep(0.55, 0.72, bioWeird));
+    float wVolcanic = smoothstep(0.62, 0.78, bioWeird) * smoothstep(0.42, 0.62, bioTemp);
+    float wSaltFlat = smoothstep(0.60, 0.76, bioWeird) * (1.0 - smoothstep(0.32, 0.50, bioTemp))
+                    * (1.0 - smoothstep(45.0, 260.0, fragWorldPos.y));
+    float wRainbow  = smoothstep(0.52, 0.70, bioWeird) * smoothstep(0.28, 0.52, bioTemp)
+                    * smoothstep(140.0, 620.0, fragWorldPos.y);
+    float wDesert   = smoothstep(0.62, 0.78, bioTemp) * (1.0 - smoothstep(0.22, 0.42, bioWeird));
+
+    // 2) Canones Rojos (Monument Valley / Gran Canon): estratos horizontales terracota
+    float strata = sin(fragWorldPos.y * 0.055 + ridgeVar * 4.5) * 0.5 + 0.5;
+    vec3 redRockCol = mix(vec3(0.62, 0.23, 0.12), vec3(0.84, 0.44, 0.22), strata)
+                    * (0.72 + 0.52 * rLum);
+    ground = mix(ground, redRockCol, wRedRock * 0.88);
+
+    // 3) Dunas doradas del Sahara con rizos de viento
+    float duneRip = sin(dot(wp, vec2(0.018, 0.011)) + ridgeVar * 3.0) * 0.5 + 0.5;
+    vec3 desertCol = mix(vec3(0.84, 0.64, 0.34), vec3(0.95, 0.78, 0.46), duneRip)
+                   * (0.76 + 0.44 * sLum);
+    ground = mix(ground, desertCol, wDesert * 0.90);
+
+    // 4) Salar de Uyuni: costra blanca cristalina + charcas turquesa de litio
+    vec3 saltCol = mix(vec3(0.88, 0.93, 0.96), vec3(0.26, 0.78, 0.82),
+                       smoothstep(0.62, 0.78, ridgeVar) * 0.65);
+    ground = mix(ground, saltCol, wSaltFlat * 0.92);
+
+    // 5) Montanas Arcoiris (Zhangye Danxia): franjas minerales ocre/carmesi/turquesa
+    float band = fract(fragWorldPos.y * 0.0085 + ridgeVar * 0.9);
+    vec3 danxia = (band < 0.33)
+        ? mix(vec3(0.72, 0.20, 0.16), vec3(0.88, 0.62, 0.20), band * 3.0)
+        : ((band < 0.66)
+            ? mix(vec3(0.88, 0.62, 0.20), vec3(0.24, 0.58, 0.52), (band - 0.33) * 3.0)
+            : mix(vec3(0.24, 0.58, 0.52), vec3(0.72, 0.20, 0.16), (band - 0.66) * 3.0));
+    ground = mix(ground, danxia * (0.74 + 0.46 * rLum), wRainbow * 0.82);
+
+    // 6) Basalto volcanico negro + vetas incandescentes de lava y azufre
+    vec3 basalt = vec3(0.11, 0.11, 0.13) * (0.65 + 0.70 * rLum);
+    // La grieta de lava solo importa dentro de una region volcanica. La rama
+    // es coherente a escala de region, asi que evita el fbm en casi todo el
+    // mundo sin provocar divergencia por pixel.
+    float lavaCrack = 0.0;
+    if (wVolcanic > 0.01) {
+        lavaCrack = smoothstep(0.76, 0.90, fbm(wp * 0.0035 + vec2(ridgeVar * 2.0), 2))
+                  * smoothstep(120.0, 950.0, fragWorldPos.y);
+    }
+    vec3 lavaGlow = vec3(1.65, 0.42, 0.06) * lavaCrack * wVolcanic;
+    ground = mix(ground, basalt, wVolcanic * 0.92);
 
     // Parches detallados SOLO a distancia media/corta (gran ahorro de GPU a 5-40 km)
     if (microFade > 0.01) {
@@ -147,7 +205,7 @@ void main()
     vec3 grade = mix(shadowTint, sunTint, sunFactor);
     // Brillo sutil en nieve y aristas de roca iluminadas
     float ridgeBoost = 1.0 + (snowW * 0.18 + rockW * 0.12) * sunFactor;
-    vec3 lit = ground * finalLight * lightColor * grade * ao * ridgeBoost;
+    vec3 lit = ground * finalLight * lightColor * grade * ao * ridgeBoost + lavaGlow;
     lit = (lit * (2.51 * lit + 0.03)) / (lit * (2.43 * lit + 0.59) + 0.14);
     finalColor = vec4(applyAtmoFog(lit, fragWorldPos, sunDir, sunColor), 1.0);
 }

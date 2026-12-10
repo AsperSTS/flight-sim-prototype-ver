@@ -85,9 +85,12 @@ public:
     void update(double dt, const Vec3& ac_pos, const Quat& ac_quat,
                 const Vec3& vel_ned);
 
-    // Sacudida por factor de carga y por presion dinamica: sin ella no hay
-    // sensacion de G ni de velocidad, y la camara es donde el piloto la sentiria.
-    void set_shake(double nz, double qbar) { shake_nz_ = nz; shake_q_ = qbar; }
+    // Sacudida por factor de carga, presion dinamica y buffet en perdida (alto alfa).
+    void set_shake(double nz, double qbar, double alpha = 0.0) {
+        shake_nz_ = nz;
+        shake_q_ = qbar;
+        shake_alpha_ = alpha;
+    }
 
     // Campo de vision dinamico. Al acelerar, el encuadre se abre unos grados
     // y todo lo periferico barre mas deprisa. Es el truco con el que un
@@ -95,14 +98,17 @@ public:
     // viene del flujo optico en la periferia, no del numero del velocimetro.
     bool fov_effect = true;
     void set_speed(double tas) { tas_ = tas; }
+    // Golpe seco: impacto de bala, explosion cercana. Decae solo.
+    void add_hit_shake(double a) { hit_shake_ = std::max(hit_shake_, a); }
 
 private:
     Vec3 smooth_pos_{0.0};
     bool init_ = false;
     Vec3 flyby_{0.0};
     bool has_flyby_ = false;
-    double shake_nz_ = 1.0, shake_q_ = 0.0, shake_t_ = 0.0;
+    double shake_nz_ = 1.0, shake_q_ = 0.0, shake_alpha_ = 0.0, shake_t_ = 0.0;
     double tas_ = 0.0, fov_smooth_ = 0.0;
+    double hit_shake_ = 0.0;
 
     void look_at(const Vec3& eye, const Vec3& target, const Vec3& up_hint);
 };
