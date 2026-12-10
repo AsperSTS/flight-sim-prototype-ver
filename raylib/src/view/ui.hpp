@@ -110,6 +110,23 @@ float prompt(float x, float y, const char* label, bool pad, float h,
 // antes de dibujarlas.
 float prompt_width(const char* label, bool pad, float size);
 
+// Barra de ayudas: filas de "[icono] [icono] ACCION" para los pies de
+// pantalla. Reemplaza las cadenas tipo "FLECHAS / W S  MOVER", que no se
+// distinguian del resto del texto y obligaban a leer para saber que tecla.
+// Cada ayuda puede llevar varias teclas (p. ej. LB y RB para una accion).
+// Leyendas extra con icono: UP DOWN LEFT RIGHT en teclado; DPAD y DPADH en mando.
+struct Hint {
+    std::vector<const char*> keys;
+    const char* action;
+};
+float hint_bar_width(const std::vector<Hint>& hints, bool pad, float size = 10.0f);
+void hint_bar(float x, float y, const std::vector<Hint>& hints, bool pad,
+              Color action_c = Color{147, 163, 178, 255}, float size = 10.0f);
+void hint_bar_center(float cx, float y, const std::vector<Hint>& hints, bool pad,
+                     Color action_c = Color{147, 163, 178, 255}, float size = 10.0f);
+void hint_bar_right(float right, float y, const std::vector<Hint>& hints, bool pad,
+                    Color action_c = Color{147, 163, 178, 255}, float size = 10.0f);
+
 // Una tecla dibujada como tecla: cuerpo, borde inferior mas claro (da relieve)
 // y la legenda centrada. Devuelve el ancho para encadenar.
 float keycap(float x, float y, const char* label, float size = 10.0f,

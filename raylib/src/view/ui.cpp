@@ -1,5 +1,7 @@
 #include "view/ui.hpp"
 
+#include "view/paths.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -90,6 +92,8 @@ std::string prompt_key(const char* label, bool pad) {
             return "xbox_button_color_" + low(l);
         if (l == "LT" || l == "RT" || l == "LB" || l == "RB" || l == "LS" || l == "RS")
             return "xbox_" + low(l);
+        if (l == "DPAD") return "xbox_dpad_vertical";
+        if (l == "DPADH") return "xbox_dpad_horizontal";
         if (l == "L3") return "xbox_stick_l_press";
         if (l == "R3") return "xbox_stick_r_press";
         if (l == "START" || l == "MENU") return "xbox_button_menu";
@@ -99,6 +103,10 @@ std::string prompt_key(const char* label, bool pad) {
     if (l == "ENT" || l == "ENTER") return "keyboard_enter";
     if (l == "ESC") return "keyboard_escape";
     if (l == "ESPACIO" || l == "SPACE") return "keyboard_space";
+    if (l == "UP") return "keyboard_arrow_up";
+    if (l == "DOWN") return "keyboard_arrow_down";
+    if (l == "LEFT") return "keyboard_arrow_left";
+    if (l == "RIGHT") return "keyboard_arrow_right";
     if (l == "TAB") return "keyboard_tab";
     if (l == "SHIFT") return "keyboard_shift";
     if (l == "CTRL") return "keyboard_ctrl";
@@ -460,6 +468,50 @@ float pad_button(float x, float y, const char* label, float size) {
     text_center(x + w * 0.5f, y + (h - cap_height(size)) * 0.5f - 0.5f, label, size, c, 0.8f,
                 Weight::SemiBold);
     return w;
+}
+
+namespace {
+constexpr float HINT_KEY_GAP = 3.0f;    // entre iconos de una misma ayuda
+constexpr float HINT_GAP = 24.0f;       // entre ayudas distintas
+}  // namespace
+
+float hint_bar_width(const std::vector<Hint>& hints, bool pad, float size) {
+    float w = 0.0f;
+    for (std::size_t i = 0; i < hints.size(); ++i) {
+        const Hint& h = hints[i];
+        for (std::size_t k = 0; k < h.keys.size(); ++k)
+            w += prompt_width(h.keys[k], pad, size) + (k ? HINT_KEY_GAP : 0.0f);
+        w += 7.0f + width(h.action, size, 1.2f, Weight::Medium);
+        if (i + 1 < hints.size()) w += HINT_GAP;
+    }
+    return w;
+}
+
+void hint_bar(float x, float y, const std::vector<Hint>& hints, bool pad, Color action_c,
+              float size) {
+    const float ih = size * 1.9f;
+    for (const Hint& h : hints) {
+        for (std::size_t k = 0; k < h.keys.size(); ++k) {
+            const float kw = pad ? pad_button(x, y, h.keys[k], size)
+                                 : keycap(x, y, h.keys[k], size);
+            x += kw + HINT_KEY_GAP;
+        }
+        x += 7.0f - HINT_KEY_GAP;
+        // -2: el texto se posiciona por su caja de linea, no por la mayuscula.
+        text(x, y + (ih - cap_height(size)) * 0.5f - 2.0f, h.action, size, action_c, 1.2f,
+             Weight::Medium);
+        x += width(h.action, size, 1.2f, Weight::Medium) + HINT_GAP;
+    }
+}
+
+void hint_bar_center(float cx, float y, const std::vector<Hint>& hints, bool pad,
+                     Color action_c, float size) {
+    hint_bar(cx - hint_bar_width(hints, pad, size) * 0.5f, y, hints, pad, action_c, size);
+}
+
+void hint_bar_right(float right, float y, const std::vector<Hint>& hints, bool pad,
+                    Color action_c, float size) {
+    hint_bar(right - hint_bar_width(hints, pad, size), y, hints, pad, action_c, size);
 }
 
 float hint(float x, float y, const char* key, const char* action, bool pad, Color action_c) {

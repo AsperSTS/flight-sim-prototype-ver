@@ -178,10 +178,10 @@ void LoadingScreen::draw(int w, int h) const {
              ui::Weight::SemiBold);
     ui::text(tx, by + 20.0f, "OPERACION: PRUEBA DE VUELO", 25.0f, theme::BONE, 1.2f,
              ui::Weight::Medium);
-    ui::text(tx, by + 58.0f, "Domina el Su-57 en el sector 04.", 14.0f, theme::STEEL, 0.4f);
+    ui::text(tx, by + 58.0f, "Domina tu caza en el sector 04.", 14.0f, theme::STEEL, 0.4f);
     ui::text(tx, by + 78.0f, "Asegura el espacio aereo.", 14.0f, theme::STEEL, 0.4f);
     ui::text(tx, by + 108.0f,
-             "SU-57 FELON   /   DINAMICA 6 GDL   /   FISICA 240 HZ   /   MUNDO 256 KM",
+             "SU-57 / F-22   /   DINAMICA 6 GDL   /   FISICA 240 HZ   /   MUNDO 256 KM",
              9.5f, theme::STEEL, 1.4f);
 
     // --- Consejo de vuelo, arriba a la izquierda ----------------------------
@@ -600,9 +600,14 @@ void Menu::draw(const WireMesh& jet, Su57Model& model, int w, int h) {
     // --- Pie --------------------------------------------------------------
     ui::hline(mx, static_cast<float>(w) - 56.0f,
               static_cast<float>(h) - 52.0f, theme::HAIRLINE);
-    ui::text(mx, static_cast<float>(h) - 38.0f,
-             "FLECHAS / W S  MOVER      IZQ/DER / LB RB  MODO REALISTA/ARCADE      ENTRAR / A  ELEGIR",
-             9.5f, theme::STEEL, 1.4f);
+    {
+        const bool gp = IsGamepadAvailable(0);
+        const std::vector<ui::Hint> hs = gp
+            ? std::vector<ui::Hint>{{{"DPAD"}, "MOVER"}, {{"LB", "RB"}, "MODO"}, {{"A"}, "ELEGIR"}}
+            : std::vector<ui::Hint>{{{"UP", "DOWN"}, "MOVER"}, {{"LEFT", "RIGHT"}, "MODO"},
+                                    {{"ENTER"}, "ELEGIR"}};
+        ui::hint_bar(mx, static_cast<float>(h) - 46.0f, hs, gp);
+    }
     ui::text_right(static_cast<float>(w) - 56.0f,
                    static_cast<float>(h) - 38.0f,
                    (aircraft == 1 ? "v0.7   /   CABINA F-22   /   240 HZ"
@@ -1108,8 +1113,9 @@ void Settings::draw(int w, int h) const {
              ui::Weight::SemiBold);
     ui::text(x, 74.0f, "SE GUARDAN SOLOS EN su57-ajustes.json", 10.0f,
              theme::STEEL_DIM, 1.8f);
-    ui::text_right(x + SET_W, 44.0f, "ESC  VOLVER", 10.0f, theme::STEEL, 1.8f,
-                   ui::Weight::SemiBold);
+    ui::hint_bar_right(x + SET_W, 38.0f,
+                       {{{IsGamepadAvailable(0) ? "B" : "ESC"}, "VOLVER"}},
+                       IsGamepadAvailable(0));
 
     // --- Pestanas ---------------------------------------------------------
     ui::glass(Rectangle{x, static_cast<float>(TAB_Y), static_cast<float>(SET_W),
@@ -1216,10 +1222,15 @@ void Settings::draw(int w, int h) const {
     // --- Pie fijo ---------------------------------------------------------
     const float fy = static_cast<float>(h) - 54.0f;
     ui::hline(x, x + SET_W, fy, theme::HAIRLINE);
-    ui::text_center(static_cast<float>(w) * 0.5f, fy + 14.0f,
-                    "TAB / Q E  SECCION     FLECHAS  MOVER Y CAMBIAR     "
-                    "RATON  CLIC IZQ / DER     ESC  VOLVER",
-                    9.5f, theme::STEEL, 1.6f);
+    {
+        const bool gp = IsGamepadAvailable(0);
+        const std::vector<ui::Hint> hs = gp
+            ? std::vector<ui::Hint>{{{"LB", "RB"}, "SECCION"}, {{"DPAD"}, "MOVER"},
+                                    {{"DPADH"}, "CAMBIAR"}, {{"B"}, "VOLVER"}}
+            : std::vector<ui::Hint>{{{"TAB"}, "SECCION"}, {{"UP", "DOWN"}, "MOVER"},
+                                    {{"LEFT", "RIGHT"}, "CAMBIAR"}, {{"ESC"}, "VOLVER"}};
+        ui::hint_bar_center(static_cast<float>(w) * 0.5f, fy + 10.0f, hs, gp);
+    }
 }
 
 // ==========================================================================
@@ -1323,9 +1334,10 @@ void PauseMenu::draw(const Simulator& sim, int w, int h) const {
         ui::text_center(cx, card.y + card.height - 44.0f, status_msg.c_str(),
                         11.5f, theme::PHOS, 1.6f, ui::Weight::SemiBold);
     } else {
-        ui::text_center(cx, card.y + card.height - 42.0f,
-                        "ESC / B  CONTINUAR      F9  GUARDADO RAPIDO",
-                        9.0f, theme::STEEL_DIM, 1.4f);
+        const bool gp = IsGamepadAvailable(0);
+        ui::hint_bar_center(cx, card.y + card.height - 50.0f,
+                            {{{gp ? "B" : "ESC"}, "CONTINUAR"}, {{"F9"}, "GUARDADO RAPIDO"}},
+                            gp);
     }
 }
 
@@ -1403,8 +1415,9 @@ void MultiplayerScreen::draw(int w, int h) const {
              ui::Weight::SemiBold);
     ui::text(x, 78.0f, "NAVEGADOR DE SERVIDORES (VISTA PREVIA)",
              10.5f, theme::AMBER, 1.8f, ui::Weight::SemiBold);
-    ui::text_right(x + sw, 50.0f, "ESC  VOLVER", 10.5f, theme::STEEL, 1.6f,
-                   ui::Weight::SemiBold);
+    ui::hint_bar_right(x + sw, 44.0f,
+                       {{{IsGamepadAvailable(0) ? "B" : "ESC"}, "VOLVER"}},
+                       IsGamepadAvailable(0));
     ui::hline(x, x + sw, 112.0f, theme::HAIRLINE);
 
     // Cabecera de columnas
@@ -1461,9 +1474,15 @@ void MultiplayerScreen::draw(int w, int h) const {
 
     const float fy = static_cast<float>(h) - 52.0f;
     ui::hline(x, x + sw, fy, theme::HAIRLINE);
-    ui::text_center(static_cast<float>(w) * 0.5f, fy + 14.0f,
-                    "FLECHAS / W S  ELEGIR SERVIDOR      ENTRAR / CLIC  CONECTAR      ESC  VOLVER AL MENU",
-                    9.5f, theme::STEEL, 1.6f);
+    {
+        const bool gp = IsGamepadAvailable(0);
+        const std::vector<ui::Hint> hs = gp
+            ? std::vector<ui::Hint>{{{"DPAD"}, "ELEGIR SERVIDOR"}, {{"A"}, "CONECTAR"},
+                                    {{"B"}, "VOLVER AL MENU"}}
+            : std::vector<ui::Hint>{{{"UP", "DOWN"}, "ELEGIR SERVIDOR"}, {{"ENTER"}, "CONECTAR"},
+                                    {{"ESC"}, "VOLVER AL MENU"}};
+        ui::hint_bar_center(static_cast<float>(w) * 0.5f, fy + 10.0f, hs, gp);
+    }
 
     if (connecting_modal) {
         DrawRectangle(0, 0, w, h, theme::with_alpha(theme::VOID_, 170));
