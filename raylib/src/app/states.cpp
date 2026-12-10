@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "view/paths.hpp"
 #include "view/theme.hpp"
 #include "view/ui.hpp"
 #include "view/videobg.hpp"
@@ -250,6 +251,7 @@ void LoadingScreen::draw(int w, int h) const {
         ui::text_center(W * 0.5f, bar_y - 44.0f,
                         "PULSA UNA TECLA O HAZ CLIC PARA CONTINUAR", 13.0f,
                         theme::PHOS, 2.2f, ui::Weight::SemiBold);
+
 }
 
 // ==========================================================================

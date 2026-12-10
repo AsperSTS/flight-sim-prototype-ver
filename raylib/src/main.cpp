@@ -27,13 +27,6 @@
 // GLFW esta enlazado dentro de raylib. Se declara aqui para usar el area de
 // trabajo del monitor, que descuenta barra de tareas en Windows y menu/Dock
 // en macOS. GetMonitorWidth devuelve el modo de video completo.
-extern "C" {
-struct GLFWmonitor;
-GLFWmonitor** glfwGetMonitors(int* count);
-void glfwGetMonitorWorkarea(GLFWmonitor* monitor, int* xpos, int* ypos,
-                            int* width, int* height);
-}
-
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -49,6 +42,7 @@ void glfwGetMonitorWorkarea(GLFWmonitor* monitor, int* xpos, int* ypos,
 #include "app/save_game.hpp"
 #include "app/sim_loop.hpp"
 #include "app/states.hpp"
+#include "view/paths.hpp"
 #include "view/theme.hpp"
 #include "view/ui.hpp"
 
@@ -193,8 +187,11 @@ int main(int argc, char** argv) {
     // Si no habia archivo, se escribe uno con los predeterminados: asi el
     // usuario tiene algo que mirar y editar a mano desde el primer arranque.
     if (!cfg.load()) cfg.save();
-    if (a.width_set) cfg.width = a.width;
-    if (a.height_set) cfg.height = a.height;
+    // El tamano de --ancho/--alto es solo para esta corrida (capturas,
+    // benchmarks). No se escribe en su57-ajustes.json, o cada captura
+    // cambiaria el tamano de la ventana del juego para siempre.
+    const int win_w = a.width_set ? a.width : cfg.width;
+    const int win_h = a.height_set ? a.height : cfg.height;
 
     unsigned flags = FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_HIGHDPI;
     // El posproceso dibuja la escena en un FBO sin MSAA. Pedir MSAA en la
@@ -206,36 +203,24 @@ int main(int argc, char** argv) {
     // de 28-30 ms. Se mide mejor con vsync apagado y limite 0, y el modo
     // "vsync" se implementa como limite a la frecuencia real del monitor.
     SetConfigFlags(flags);
-    InitWindow(cfg.width, cfg.height, "su57-sim");
-    // En macOS, si InitWindow pide una ventana mas grande que el escritorio util
-    // (barra de menu + Dock), Cocoa la recorta pero el viewport OpenGL queda
-    // desplazado arriba y a la derecha. Ajustamos al monitor actual y centramos.
-    if (!cfg.fullscreen) {
-        const int mon = GetCurrentMonitor();
-        int wx = 0, wy = 0, ww = 0, wh = 0;
-        int mon_count = 0;
-        GLFWmonitor** monitors = glfwGetMonitors(&mon_count);
-        if (monitors && mon_count > 0) {
-            const int idx = (mon >= 0 && mon < mon_count) ? mon : 0;
-            glfwGetMonitorWorkarea(monitors[idx], &wx, &wy, &ww, &wh);
-        }
-        if (ww <= 0 || wh <= 0) {
-            ww = GetMonitorWidth(mon);
-            wh = GetMonitorHeight(mon);
-            wx = wy = 0;
-        }
-        if (ww > 640 && wh > 480) {
-            const int max_w = ww - 24;
-            const int max_h = wh - 48;
-            if (cfg.width > max_w || cfg.height > max_h) {
-                const int fit_w = std::min(cfg.width, max_w);
-                const int fit_h = std::min(cfg.height, max_h);
-                SetWindowSize(fit_w, fit_h);
-                SetWindowPosition(wx + (ww - fit_w) / 2,
-                                  wy + std::max(0, (wh - fit_h) / 2));
+    InitWindow(win_w, win_h, "su57-sim");
+    // Icono de ventana. GLFW solo lo aplica en Windows y Linux: en macOS el
+    // Dock toma el icono del bundle .app (logo.icns, ver compilar.sh final),
+    // asi que aqui no hace nada y tampoco estorba.
+    {
+        const std::string ruta = su57::resource_path("ui/logo.png");
+        if (!ruta.empty()) {
+            Image icono = LoadImage(ruta.c_str());
+            if (icono.data != nullptr) {
+                SetWindowIcon(icono);
+                UnloadImage(icono);
             }
         }
     }
+    // No se llama a SetWindowSize despues de crear la ventana: en macOS
+    // Retina eso deja el viewport desplazado y una banda negra arriba. La
+    // ventana se crea directamente con el tamano de su57-ajustes.json.
+    // El tamano recomendado es 1280x720 puntos, que cabe en el monitor.
     // La tipografia del programa se carga con el contexto de OpenGL ya
     // creado; sin ventana, LoadFontEx no tiene donde subir el atlas.
     su57::ui::load();

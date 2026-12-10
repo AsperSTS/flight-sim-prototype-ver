@@ -1,5 +1,9 @@
 #pragma once
-// Sistema de armas: canon de 30 mm y misiles R-77.
+// Sistema de armas del videojuego: canon de 30 mm y misiles R-77.
+//
+// Modelo de juguete con fines didacticos. Las cifras son estimaciones
+// publicas y simplificaciones burdas: sirven para que el combate respete la
+// fisica del resto del simulador, no para describir nada real.
 //
 // Los proyectiles son objetos fisicos de pleno derecho, no efectos visuales:
 // tienen masa, sufren gravedad y resistencia, y se integran con el MISMO paso

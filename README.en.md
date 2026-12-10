@@ -1,6 +1,9 @@
 # Su-57 · Flight dynamics simulator
 
-A simulator for **understanding the physics of aeronautics**, not for playing.
+An educational flight-sim video game about **understanding the physics of
+aeronautics**. Everything here is a simplified, fictional model: no
+operational material, just a teaching toy you can fly.
+
 It integrates the Newton-Euler equations over 6 degrees of freedom at 240 Hz
 with fourth-order Runge-Kutta, and the tests check the turn and energy
 conservation against the exact analytical identities: the simulator does not
@@ -22,7 +25,15 @@ is included in `raylib/thirdparty/`.
 | `./compilar.sh` | compile |
 | `./compilar.sh volar` | compile and fly (`volar` = fly) |
 | `./compilar.sh pruebas` | run the physics tests (`pruebas` = tests) |
-| `./compilar.sh limpiar` | delete `build/` (`limpiar` = clean) |
+| `./compilar.sh final` | release build, with resources and icon (`final` = release) |
+| `./compilar.sh limpiar` | delete `build/` and `build-final/` (`limpiar` = clean) |
+
+The release build lands in `raylib/build-final/` and is called
+`maz-simulator`: the binary with its `resources/` folder alongside and, on
+macOS, a `maz-simulator.app` carrying its `.icns` so Finder and the Dock show
+the icon. The icon (`resources/ui/logo*.png`, `logo.ico`, `logo.icns`) is a
+generic combat-aviation mark with no text: `./tools/logo.py` generates it and
+it is never edited by hand.
 
 `F1` shows the full controls. Essentials: `W S A D Q E` surfaces, `↑↓` and
 `Shift` throttle, `G V B` gear, flaps and airbrake. To experiment: **`F`**

@@ -64,8 +64,11 @@ void main()
 
     // Mode 3: Translucent HUD Combiner Glass
     if (renderMode == 3) {
-        vec3 hudCol = vec3(0.14, 0.92, 0.64) * (0.42 + 0.65 * fresnel) + envReflection(R) * 0.12;
-        float alpha = clamp(0.10 + 0.24 * fresnel, 0.08, 0.36);
+        vec3 refl = envReflection(R);
+        vec3 hudCol = vec3(0.12, 0.90, 0.62) * (0.36 + 0.78 * fresnel)
+                    + refl * (0.14 + 0.24 * fresnel)
+                    + sunColor * pow(ndh, 160.0) * 0.65;
+        float alpha = clamp(0.09 + 0.28 * fresnel, 0.08, 0.42);
         finalColor = vec4(hudCol, alpha);
         return;
     }
@@ -76,17 +79,32 @@ void main()
     float hemi = N.y * 0.5 + 0.5;
     vec3 ambient = mix(groundColor, skyColor, hemi);
 
-    // Mode 2: 3D Cockpit Interior (AO en huecos + rebote MFD + sol)
+    // Mode 2: 3D Cockpit Interior (PBR por material: metal, optica, pintura mate, AO y IBL)
     if (renderMode == 2) {
         vec3 emi = texture(texture1, fragTexCoord).rgb;
-        float spec = pow(ndh, 42.0) * 0.22;
-        // Oclusion ambiental de cavidades: mas sombra bajo la visera y en el suelo
-        float cavAO = mix(1.0, 0.62 + 0.38 * hemi, aoStrength);
-        vec3 mfdBounce = vec3(0.03, 0.11, 0.09) * (0.45 + 0.55 * (1.0 - hemi));
-        vec3 lit = albedo * (ambient * 0.60 * cavAO + sunColor * ndl * 0.62 + mfdBounce)
-                 + sunColor * spec
-                 + emi * 1.45;
-        finalColor = vec4(lit * tintScale, 1.0);
+        bool isCockpitMetal = (fragTexCoord.x >= 0.50 && fragTexCoord.x < 0.68 && fragTexCoord.y < 0.50);
+        bool isCockpitOptic = (fragTexCoord.x >= 0.84 && fragTexCoord.y < 0.18);
+        bool isCockpitFabric = (fragTexCoord.x >= 0.68 && fragTexCoord.x < 0.84 && fragTexCoord.y >= 0.25 && fragTexCoord.y < 0.50);
+
+        float metallic  = isCockpitMetal ? 0.78 : (isCockpitOptic ? 0.35 : 0.08);
+        float shininess = isCockpitOptic ? 128.0 : (isCockpitMetal ? 68.0 : (isCockpitFabric ? 12.0 : 34.0));
+        float specStr   = isCockpitOptic ? 1.35 : (isCockpitMetal ? 0.92 : (isCockpitFabric ? 0.06 : 0.24));
+
+        // Oclusion ambiental de cavidades: mas sombra bajo la visera, huecos y suelo
+        float cavAO = mix(1.0, 0.56 + 0.44 * smoothstep(-0.25, 0.65, N.y), aoStrength);
+        vec3 mfdBounce = vec3(0.025, 0.115, 0.095) * (0.40 + 0.60 * (1.0 - hemi));
+        vec3 specTint = mix(vec3(1.0), albedo * 1.45, metallic);
+
+        vec3 diff = albedo * (1.0 - 0.38 * metallic) * (ambient * 0.58 * cavAO + sunColor * ndl * 0.78 + mfdBounce);
+        vec3 spec = sunColor * specTint * pow(ndh, shininess) * specStr * (0.25 + 0.75 * ndl);
+        vec3 ibl  = envReflection(R) * specTint * (metallic * 0.48 + fresnel * (0.14 + 0.42 * metallic + (isCockpitOptic ? 0.55 : 0.0))) * iblStrength * cavAO;
+        // Rim sutil en aristas biseladas de botones, arcos y palanca para mayor volumen 3D
+        vec3 rim  = skyColor * pow(1.0 - ndv, 3.6) * (0.06 + 0.12 * hemi) * cavAO;
+
+        vec3 lit = (diff + spec + ibl + rim) * tintScale;
+        // Curva filmica suave sobre la luz reflejada, manteniendo emisivos MFD/LED nitidos
+        lit = (lit * (2.51 * lit + 0.03)) / (lit * (2.43 * lit + 0.59) + 0.14);
+        finalColor = vec4(lit + emi * 1.48 * tintScale, 1.0);
         return;
     }
 

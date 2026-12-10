@@ -1,5 +1,10 @@
 # Volumen 16 — Balística y guiado
 
+> Capítulo del curso de un videojuego educativo. Lo que sigue es la física
+> del juego: trayectorias, pérdida de energía y leyes de persecución tratadas
+> como problemas de mecánica clásica, con parámetros inventados. No es
+> documentación de ningún sistema real.
+>
 > Un cañón y un misil son dos problemas de física distintos y bonitos. El
 > primero es integrar una trayectoria bajo gravedad y resistencia; el segundo es
 > un problema de **persecución óptima**, y su solución —la navegación

@@ -16,8 +16,8 @@ namespace su57 {
 
 struct Config {
     // --- Ventana y rendimiento -------------------------------------------
-    int width = 1600;
-    int height = 900;
+    int width = 1280;
+    int height = 720;
     int fps_limit = 60;          // 0 = sin limite
     bool vsync = true;
     int msaa = 4;                // 0 o 4

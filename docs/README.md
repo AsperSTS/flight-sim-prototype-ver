@@ -1,7 +1,9 @@
 # Física del vuelo — curso completo a partir del simulador
 
-Esta carpeta explica **todo** lo que hay dentro del simulador, desde cero. No
-supone conocimientos de aeronáutica. Sí supone que sabes qué es una derivada y
+Este curso acompaña a un videojuego de simulación aérea con fines educativos.
+Explica **todo** lo que hay dentro del simulador, desde cero, como material de
+aula: los modelos son simplificados, con datos estimados y sin aplicación
+fuera del juego. No supone conocimientos de aeronáutica. Sí supone que sabes qué es una derivada y
 un vector; cuando haga falta algo más, se explica en el momento.
 
 Los volúmenes están ordenados: cada uno usa lo del anterior. Se pueden leer de

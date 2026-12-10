@@ -1,5 +1,7 @@
 #include "view/videobg.hpp"
 
+#include "view/paths.hpp"
+
 // El raylib del proyecto se compila SIN decodificador JPEG, asi que
 // LoadImage("f001.jpg") falla con "Data format not supported". Se usa el
 // stb_image.h que raylib ya lleva vendorizado, restringido a JPEG y con
@@ -18,18 +20,6 @@
 
 namespace su57 {
 namespace {
-
-// Mismas rutas que las fuentes y los iconos: con RESOURCES_PATH en una
-// compilacion normal, y relativas cuando se lanza desde otra carpeta.
-const char* const ROOTS[] = {
-#ifdef RESOURCES_PATH
-    RESOURCES_PATH,
-#endif
-    "raylib/resources/",
-    "resources/",
-    "../resources/",
-    "../../resources/",
-};
 
 std::string frame_path(const std::string& dir, int i) {
     char b[32];
@@ -54,22 +44,21 @@ unsigned char* decode(const std::string& path, int& w, int& h) {
 }  // namespace
 
 Texture2D load_jpeg_texture(const char* rel_path) {
-    for (const char* root : ROOTS) {
-        const std::string path = std::string(root) + rel_path;
-        if (!FileExists(path.c_str())) continue;
-        int w = 0, h = 0;
-        unsigned char* px = decode(path, w, h);
-        if (!px) continue;
-        Image img{px, w, h, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8};
-        Texture2D t = LoadTextureFromImage(img);
-        stbi_image_free(px);
-        if (t.id == 0) continue;
-        // 1920 -> 1280 es una reduccion de 1.5x: con mipmaps no hay escalones.
-        GenTextureMipmaps(&t);
-        SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR);
-        return t;
-    }
-    return Texture2D{};
+    // Una sola ruta valida la elige `resource_path`: ya conoce la carpeta del
+    // ejecutable y las relativas de siempre.
+    const std::string path = resource_path(rel_path);
+    if (path.empty()) return Texture2D{};
+    int w = 0, h = 0;
+    unsigned char* px = decode(path, w, h);
+    if (!px) return Texture2D{};
+    Image img{px, w, h, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8};
+    Texture2D t = LoadTextureFromImage(img);
+    stbi_image_free(px);
+    if (t.id == 0) return Texture2D{};
+    // 1920 -> 1280 es una reduccion de 1.5x: con mipmaps no hay escalones.
+    GenTextureMipmaps(&t);
+    SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR);
+    return t;
 }
 
 void draw_cover(const Texture2D& tex, int w, int h, unsigned char alpha) {
@@ -84,13 +73,10 @@ void draw_cover(const Texture2D& tex, int w, int h, unsigned char alpha) {
 
 bool VideoBg::open(const char* sub) {
     if (count_ > 0) return true;
-    for (const char* root : ROOTS) {
-        const std::string d = std::string(root) + "menu-video/" + sub + "/";
-        if (!FileExists(frame_path(d, 0).c_str())) continue;
-        dir_ = d;
-        break;
-    }
-    if (dir_.empty()) return false;
+    const std::string primero =
+        resource_path(std::string("menu-video/") + sub + "/f001.jpg");
+    if (primero.empty()) return false;
+    dir_ = primero.substr(0, primero.find_last_of('/') + 1);
     int n = 0;
     while (FileExists(frame_path(dir_, n).c_str())) ++n;
     if (n == 0) return false;

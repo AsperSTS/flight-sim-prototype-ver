@@ -1,6 +1,9 @@
 # Су-57 · Simulador de dinámica de vuelo
 
-Un simulador para **entender la física de la aeronáutica**, no para jugar.
+Videojuego de simulación aérea con fines educativos. La idea es **entender la
+física de la aeronáutica** jugando: nada de aquí es material operativo, todo
+son modelos simplificados y de ficción.
+
 Integra las ecuaciones de Newton-Euler en 6 grados de libertad a 240 Hz con
 Runge-Kutta de cuarto orden, y las pruebas verifican el viraje y la
 conservación de energía contra las identidades analíticas exactas: el
@@ -22,7 +25,15 @@ viene incluido en `raylib/thirdparty/`.
 | `./compilar.sh` | compila |
 | `./compilar.sh volar` | compila y vuela |
 | `./compilar.sh pruebas` | pasa las pruebas de física |
-| `./compilar.sh limpiar` | borra `build/` |
+| `./compilar.sh final` | compilación de entrega, con recursos e icono |
+| `./compilar.sh limpiar` | borra `build/` y `build-final/` |
+
+La entrega vive en `raylib/build-final/` y se llama `maz-simulator`: el
+binario con su carpeta `resources/` al lado y, en macOS, un
+`maz-simulator.app` con su `.icns`, para que el Finder y el Dock enseñen el
+icono. El icono (`resources/ui/logo*.png`, `logo.ico`, `logo.icns`) es una
+marca genérica de aviación de combate, sin texto: lo genera `./tools/logo.py`
+y no se toca a mano.
 
 `F1` muestra los controles completos. Esenciales: `W S A D Q E` mandos,
 `↑↓` y `Mayús` gas, `G V B` tren, flaps y aerofreno. Para experimentar:

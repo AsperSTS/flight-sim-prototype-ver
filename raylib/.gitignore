@@ -1,5 +1,6 @@
 # Artefactos de compilacion
 build/
+build-final/
 out/
 cmake-build-*/
 *.o
@@ -15,4 +16,6 @@ logs/
 *.png
 # Excepcion: iconos de teclas y mando (Kenney, CC0) que el juego carga.
 !resources/prompts/*.png
+# Excepcion: logo del simulador, que genera tools/logo.py.
+!resources/ui/logo*.png
 su57-ajustes.json

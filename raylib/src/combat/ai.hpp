@@ -1,6 +1,10 @@
 #pragma once
-// Inteligencia de combate. ESQUELETO: la interfaz y el modelo de decision
-// estan definidos; la ejecucion, no.
+// Inteligencia de combate del videojuego. ESQUELETO: la interfaz y el modelo
+// de decision estan definidos; la ejecucion, no.
+//
+// Los adversarios son rivales de un juego de simulacion: vuelan el mismo
+// modelo de fisica para que el combate enseñe algo, y nada de esto sale de
+// doctrina real.
 //
 // DECISION DE DISENO QUE IMPORTA. Un adversario puede hacerse de dos formas:
 //

@@ -175,10 +175,12 @@ bool Su57Model::ensure_loaded() {
     SetTextureFilter(tex_ext_, TEXTURE_FILTER_TRILINEAR);
 
     tex_cockpit_ = LoadTexture((cdir + "/cockpit_albedo.png").c_str());
-    SetTextureFilter(tex_cockpit_, TEXTURE_FILTER_BILINEAR);
+    GenTextureMipmaps(&tex_cockpit_);
+    SetTextureFilter(tex_cockpit_, TEXTURE_FILTER_TRILINEAR);
 
     tex_cockpit_emi_ = LoadTexture((cdir + "/cockpit_emissive.png").c_str());
-    SetTextureFilter(tex_cockpit_emi_, TEXTURE_FILTER_BILINEAR);
+    GenTextureMipmaps(&tex_cockpit_emi_);
+    SetTextureFilter(tex_cockpit_emi_, TEXTURE_FILTER_TRILINEAR);
 
     auto load_part = [&](const char* name) {
         return LoadModel((dir + "/" + name).c_str());
@@ -581,7 +583,7 @@ void Su57Model::draw_shadow(const Su57Pose& pose, const Camera3D& cam,
 void Su57Model::update_mfds(const Su57Pose& pose) const {
     if (!loaded_ || cockpit_mfds_.meshCount <= 0) return;
     if (!mfd_rt_ready_) {
-        mfd_rt_ = LoadRenderTexture(768, 256);
+        mfd_rt_ = LoadRenderTexture(1536, 512);
         SetTextureFilter(mfd_rt_.texture, TEXTURE_FILTER_BILINEAR);
         mfd_rt_ready_ = true;
         // Enlazar la textura viva a los 3 displays de cabina (difuso + emisivo)
@@ -599,6 +601,8 @@ void Su57Model::update_mfds(const Su57Pose& pose) const {
 
     BeginTextureMode(mfd_rt_);
     ClearBackground(bg);
+    rlPushMatrix();
+    rlScalef(2.0f, 2.0f, 1.0f);
 
     // === MFD IZQUIERDO (0..256): PFD / Horizonte artificial vivo ===
     {
@@ -607,7 +611,7 @@ void Su57Model::update_mfds(const Su57Pose& pose) const {
         const float sr = std::sin(static_cast<float>(pose.roll_rad));
         const float po = static_cast<float>(std::clamp(pose.pitch_rad * 150.0, -90.0, 90.0));
         // Cielo azul oscuro y tierra ocre rotados por alabeo/cabeceo
-        BeginScissorMode(6, 6, 244, 244);
+        BeginScissorMode(12, 12, 488, 488);
         DrawRectangle(6, 6, 244, 244, Color{10, 32, 52, 255});
         const Vector2 h1{cx - cr * 200.0f - sr * po, cy + sr * 200.0f + cr * po};
         const Vector2 h2{cx + cr * 200.0f - sr * po, cy - sr * 200.0f + cr * po};
@@ -726,6 +730,7 @@ void Su57Model::update_mfds(const Su57Pose& pose) const {
         DrawRectangleLines(518, 6, 244, 244, phos);
     }
 
+    rlPopMatrix();
     EndTextureMode();
 }
 

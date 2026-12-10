@@ -31,18 +31,7 @@ const char* const NAMES[WEIGHTS] = {
     "BarlowCondensed-SemiBold.ttf",
 };
 
-const char* const DIRS[] = {
-#ifdef RESOURCES_PATH
-    RESOURCES_PATH "fonts/",
-#endif
-    "raylib/resources/fonts/",
-    "resources/fonts/",
-    "../resources/fonts/",
-    "../../resources/fonts/",
-};
-
-int weight_index(Weight w) {
-    const int i = static_cast<int>(w);
+int weight_index(Weight w) {    const int i = static_cast<int>(w);
     return (i >= 0 && i < WEIGHTS) ? i : 0;
 }
 
@@ -145,8 +134,8 @@ void load() {
 
     for (int wi = 0; wi < WEIGHTS; ++wi) {
         for (int b = 0; b < 2; ++b) {
-            for (const char* dir : DIRS) {
-                const std::string path = std::string(dir) + NAMES[wi];
+            for (const std::string& raiz : resource_roots()) {
+                const std::string path = raiz + "fonts/" + NAMES[wi];
                 if (!FileExists(path.c_str())) continue;
                 Font f = LoadFontEx(path.c_str(), BASES[b], cps, n);
                 if (f.texture.id == 0 || f.glyphCount <= 0) continue;
@@ -165,11 +154,8 @@ void load() {
     // Iconos: la misma busqueda de carpetas que las fuentes, cambiando el
     // ultimo tramo. Si la carpeta no esta, keycap/pad_button siguen
     // dibujandose en vectorial y el juego es igual de usable.
-    for (const char* dir : DIRS) {
-        std::string d(dir);
-        const std::string tail = "fonts/";
-        if (d.size() < tail.size()) continue;
-        d.replace(d.size() - tail.size(), tail.size(), "prompts/");
+    for (const std::string& raiz : resource_roots()) {
+        const std::string d = raiz + "prompts/";
         if (!DirectoryExists(d.c_str())) continue;
         FilePathList fl = LoadDirectoryFilesEx(d.c_str(), ".png", false);
         for (unsigned i = 0; i < fl.count; ++i) {
