@@ -532,12 +532,16 @@ void SoundManager::update(const Telemetry& t, double dt, double throttle,
         if (!t.on_ground && !t.crashed) {
             if (t.agl < 200.0 && t.vs < -8.0)
                 impl_->rita.say("pull_up", Prio::Critical);
+            else if (t.agl < 320.0 && t.vs < -14.0)
+                impl_->rita.say("terrain", Prio::Warning);
             else if (t.agl < 80.0)
                 impl_->rita.say("altitude", Prio::Warning);
             if (std::fabs(t.roll) > 1.30)
                 impl_->rita.say(t.roll > 0.0 ? "bank_right" : "bank_left",
                                 Prio::Info);
-            if (!ear.gear_down && t.agl < 300.0 && t.tas < 130.0)
+            if (!ear.gear_down && t.agl < 180.0 && t.vs < -3.0 && t.tas < 120.0)
+                impl_->rita.say("gear_warning", Prio::Critical);
+            else if (!ear.gear_down && t.agl < 300.0 && t.tas < 130.0)
                 impl_->rita.say("gear_check", Prio::Warning);
             if (ear.gear_down && t.vs < -2.0 && t.agl < 60.0 &&
                 !decision_announced_) {
@@ -546,6 +550,9 @@ void SoundManager::update(const Telemetry& t, double dt, double throttle,
             }
         }
         if (t.agl > 150.0) decision_announced_ = false;
+        // Re-armar avisos de combustible tras reabastecer en base o portaaviones.
+        if (t.fuel > 2000.0)
+            fuel_1500_ = fuel_1000_ = fuel_500_ = fuel_emergency_ = false;
 
         // Anuncios de combustible por umbral, una sola vez cada uno. No son
         // avisos de alarma: son el recuento que Rita da al piloto.
@@ -682,8 +689,29 @@ void SoundManager::crash() {
 }
 
 void SoundManager::warning(const std::string& id) {
-    if (!impl_) return;
+    if (!impl_ || lang_ == 2) return;
     impl_->rita.say(id, Prio::Warning);
+}
+
+void SoundManager::voice_info(const std::string& id) {
+    if (!impl_ || lang_ == 2) return;
+    impl_->rita.say(id, Prio::Info);
+}
+
+void SoundManager::voice_caution(const std::string& id) {
+    if (!impl_ || lang_ == 2) return;
+    impl_->rita.say(id, Prio::Caution);
+}
+
+void SoundManager::voice_critical(const std::string& id) {
+    if (!impl_ || lang_ == 2) return;
+    impl_->rita.say(id, Prio::Critical);
+}
+
+void SoundManager::threat_warning(const std::string& id, int dir, int elev,
+                                  bool critical) {
+    if (!impl_ || lang_ == 2) return;
+    impl_->rita.threat(id, critical ? Prio::Critical : Prio::Warning, dir, elev);
 }
 
 }  // namespace su57

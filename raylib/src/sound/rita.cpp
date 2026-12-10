@@ -20,8 +20,10 @@ double cooldown_for(Prio p) {
 }
 
 const char* dir_id(int dir) {
-    if (dir > 0) return "dir_right";
-    if (dir < 0) return "dir_left";
+    if (dir == 1) return "dir_right";
+    if (dir == -1) return "dir_left";
+    if (dir == 2) return "dir_front";
+    if (dir == -2) return "dir_rear";
     return nullptr;
 }
 

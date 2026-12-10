@@ -94,6 +94,13 @@ public:
     void touchdown(double vs);         // volumen ~ velocidad vertical
     void crash();
     void warning(const std::string& id);   // avisos del HUD, uno por tipo
+    void voice_info(const std::string& id);
+    void voice_caution(const std::string& id);
+    void voice_critical(const std::string& id);
+    // Amenaza direccional concatenada (ej. "missile" + "dir_left" + "dir_high").
+    // dir: -1 izq, +1 der, +2 frente, -2 cola, 0 sin rumbo; elev: +1 alto, -1 bajo.
+    void threat_warning(const std::string& id, int dir = 0, int elev = 0,
+                        bool critical = true);
 
 private:
     struct Impl;

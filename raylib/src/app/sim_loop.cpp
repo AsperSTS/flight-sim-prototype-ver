@@ -85,6 +85,13 @@ void Simulator::start(bool on_runway) {
     weapons.pending_damage = 0.0;
     weapons.hit_flash = 0.0;
     weapons.damage_cause.clear();
+    prev_rwr_track_ = false;
+    prev_locked_ = false;
+    prev_flaps_ = on_runway;
+    prev_eng_fail_[0] = prev_eng_fail_[1] = false;
+    dmg_voice_stage_ = 0;
+    out_ammo_said_ = false;
+    out_msl_said_ = false;
     // Reintentar: la mision en curso vuelve a empezar con el marcador y la
     // municion de antes. Solo si el mundo existe (el constructor llama aqui
     // antes de generar el relieve).
@@ -282,7 +289,7 @@ void Simulator::handle_input(double dt) {
                 if (!dyn.tel.on_ground) {
                     const int f_antes = weapons.flares_left;
                     weapons.deploy_flares(dyn);
-                    if (weapons.flares_left < f_antes) sound.flare();
+                    if (weapons.flares_left < f_antes) { sound.flare(); sound.voice_info("chaff"); }
                 } else {
                     show_wireframe = !show_wireframe;
                     notify(show_wireframe ? "VISTA ALAMBRICA" : "MODELO 3D SOLIDO");
@@ -358,7 +365,7 @@ void Simulator::key_events() {
             // En vuelo: ESPACIO suelta bengalas contra misiles SAM entrantes
             const int f_antes = weapons.flares_left;
             weapons.deploy_flares(dyn);
-            if (weapons.flares_left < f_antes) sound.flare();
+            if (weapons.flares_left < f_antes) { sound.flare(); sound.voice_info("chaff"); }
         } else {
             // En tierra: mantener = freno de rueda, doble pulsacion = estacionamiento
             const double now = GetTime();
@@ -559,6 +566,89 @@ void Simulator::step_once(double h) {
     if (weapons.shots_hit > hits_antes) sound.hit_confirm();
     if (weapons.bullet_hit_player) sound.airframe_hit();
     for (int i = 0; i < weapons.missile_near_miss; ++i) sound.missile_pass();
+
+    // --- Integracion completa de voz Rita (combate, amenazas direccionales y sistemas) ---
+    if (!dyn.crashed) {
+        // 1. Misil entrante con direccion y elevacion relativas al avion
+        if (weapons.rwr_launch) {
+            const SamMissile* closest = nullptr;
+            double best_d = 1e12;
+            for (const SamMissile& sm : weapons.sam_missiles) {
+                if (!sm.alive || sm.decoyed) continue;
+                const bool for_me = weapons.passive ? sm.at_peer : !sm.at_peer;
+                if (!for_me) continue;
+                const double d = glm::length(sm.pos - dyn.pos);
+                if (d < best_d) { best_d = d; closest = &sm; }
+            }
+            if (closest != nullptr && best_d < 16000.0) {
+                const Vec3 loc = dcm_mul(quat_to_dcm(dyn.quat), closest->pos - dyn.pos);
+                int dir = 0;
+                if (std::fabs(loc.y) > std::fabs(loc.x) * 0.45)
+                    dir = (loc.y > 0.0) ? 1 : -1;
+                else
+                    dir = (loc.x >= 0.0) ? 2 : -2;
+                int elev = 0;
+                if (loc.z < -best_d * 0.22) elev = 1;
+                else if (loc.z > best_d * 0.22) elev = -1;
+                sound.threat_warning(closest->from_air ? "missile" : "sam_attack",
+                                     dir, elev, true);
+            } else {
+                sound.voice_critical("rwr_launch");
+            }
+        } else if (weapons.rwr_tracking && !prev_rwr_track_) {
+            sound.voice_caution("rwr_lock");
+        }
+        prev_rwr_track_ = weapons.rwr_tracking;
+
+        // 2. Enganche de blanco propio / autorizacion de lanzamiento
+        if (weapons.locked && !prev_locked_) {
+            if (weapons.missiles_left > 0 && weapons.lock_range < 18000.0)
+                sound.voice_info("launch_authorized");
+            else
+                sound.voice_info("target_locked");
+        }
+        prev_locked_ = weapons.locked;
+
+        // 3. Agotamiento de municion / misiles
+        if (weapons.missiles_left <= 0 && !out_msl_said_) {
+            sound.voice_caution("out_of_missiles");
+            out_msl_said_ = true;
+        } else if (weapons.missiles_left > 0) {
+            out_msl_said_ = false;
+        }
+        if (weapons.rounds <= 0 && !out_ammo_said_) {
+            sound.voice_caution("out_of_ammo");
+            out_ammo_said_ = true;
+        } else if (weapons.rounds > 0) {
+            out_ammo_said_ = false;
+        }
+
+        // 4. Sistemas de a bordo: flaps, cizalladura, fallo de motor y danos
+        const bool flaps_now = controls.flaps > 0.5;
+        if (flaps_now != prev_flaps_) sound.voice_info("flaps");
+        prev_flaps_ = flaps_now;
+
+        if (env.storm > 0.65 && !dyn.tel.on_ground)
+            sound.voice_caution("windshear");
+
+        if (dyn.prop.failed[0] && !prev_eng_fail_[0]) sound.voice_critical("engine_left_fail");
+        if (dyn.prop.failed[1] && !prev_eng_fail_[1]) sound.voice_critical("engine_right_fail");
+        prev_eng_fail_[0] = dyn.prop.failed[0];
+        prev_eng_fail_[1] = dyn.prop.failed[1];
+
+        if (weapons.hull > 75.0) {
+            dmg_voice_stage_ = 0;
+        } else if (weapons.hull <= 25.0 && dmg_voice_stage_ < 3) {
+            dmg_voice_stage_ = 3;
+            sound.voice_critical("fire");
+        } else if (weapons.hull <= 45.0 && dmg_voice_stage_ < 2) {
+            dmg_voice_stage_ = 2;
+            sound.warning("generator");
+        } else if (weapons.hull <= 65.0 && dmg_voice_stage_ < 1) {
+            dmg_voice_stage_ = 1;
+            sound.voice_caution("hydraulic");
+        }
+    }
     // Cada explosion nueva suena una vez, con fuerza y brillo segun la
     // distancia: lejos es un trueno grave, cerca es un golpe seco + onda de choque.
     for (const Blast& b : weapons.new_blasts) {

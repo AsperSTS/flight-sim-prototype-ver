@@ -155,6 +155,13 @@ private:
     int loc_blast_prog_ = -1;
     std::size_t prev_blasts_ = 0;
     bool was_supersonic_ = false;
+    bool prev_rwr_track_ = false;
+    bool prev_locked_ = false;
+    bool prev_flaps_ = false;
+    bool prev_eng_fail_[2] = {false, false};
+    int dmg_voice_stage_ = 0;        // 0 sano, 1 <65%, 2 <45%, 3 <25%
+    bool out_ammo_said_ = false;
+    bool out_msl_said_ = false;
     double rearm_cd_ = 0.0;
     double death_t_ = 0.0;
     double debrief_t_ = 0.0;
