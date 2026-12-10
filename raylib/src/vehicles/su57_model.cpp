@@ -146,6 +146,7 @@ bool Su57Model::ensure_loaded() {
 
     shader_ = pw::assets::loadShader("aircraft");
     shader_.locs[SHADER_LOC_MAP_METALNESS] = GetShaderLocation(shader_, "texture1");
+    shadow_shader_ = pw::assets::loadShader("shadow");
 
     loc_view_pos_    = GetShaderLocation(shader_, "viewPos");
     loc_fog_color_   = GetShaderLocation(shader_, "fogColor");
@@ -388,7 +389,11 @@ void Su57Model::draw_exterior(const Su57Pose& pose, const Camera3D& cam,
                               const TimeOfDay& tod, float fog_start, float fog_end) const {
     if (!loaded_) return;
 
-    const Matrix W = aircraft_world_matrix(pose.pos_ned, pose.quat);
+    Matrix W = aircraft_world_matrix(pose.pos_ned, pose.quat);
+    // En la pasada de sombra, el mundo se aplana sobre el suelo con una
+    // matriz de proyeccion. Todo lo que sigue (partes articuladas, tren,
+    // toberas) hereda el aplanado sin codigo extra.
+    if (shadow_pass_) W = MatrixMultiply(W, shadow_proj_);
     const float ab_glow = static_cast<float>(
         std::max(std::clamp(pose.afterburner, 0.0, 1.0),
                  std::max(0.0, (pose.throttle - 0.55) / 0.45) * 0.45));
@@ -517,6 +522,60 @@ void Su57Model::draw_exterior(const Su57Pose& pose, const Camera3D& cam,
             EndBlendMode();
         }
     }
+}
+
+void Su57Model::set_exterior_materials(Shader s) {
+    auto set = [s](Model& m) {
+        for (int i = 0; i < m.materialCount; ++i) m.materials[i].shader = s;
+    };
+    set(airframe_);
+    set(canopy_glass_);
+    set(stab_L_); set(stab_R_);
+    set(vtail_L_); set(vtail_R_);
+    set(elevon_L_); set(elevon_R_);
+    set(levcon_L_); set(levcon_R_);
+    set(nozzle_L_); set(nozzle_R_);
+    set(gear_nose_); set(gear_main_L_); set(gear_main_R_);
+}
+
+void Su57Model::draw_shadow(const Su57Pose& pose, const Camera3D& cam,
+                            const TimeOfDay& tod, double ground_y) {
+    if (!loaded_ || shadow_shader_.id == 0) return;
+    // El mundo del modelo esta en coordenadas de raylib (Y arriba), no en NED.
+    const Vector3 L = to_rl(tod.sun_dir());
+    // Con el sol casi en el horizonte la proyeccion se va al infinito.
+    if (L.y < 0.08f) return;
+
+    const float fx = L.x / L.y;
+    const float fz = L.z / L.y;
+    const float gy = static_cast<float>(ground_y);
+
+    // Plano y = gy:  x' = x - fx*(y-gy),  z' = z - fz*(y-gy)
+    Matrix F = MatrixIdentity();
+    F.m4 = -fx;
+    F.m5 = 0.0f;
+    F.m6 = -fz;
+    F.m12 = fx * gy;
+    F.m13 = gy;
+    F.m14 = fz * gy;
+
+    shadow_proj_ = F;
+    shadow_pass_ = true;
+    set_exterior_materials(shadow_shader_);
+
+    Su57Pose p = pose;
+    p.afterburner = 0.0;   // sin plumas ni cono de vapor en la sombra
+    p.throttle = 0.0;
+    p.flight_fx = false;
+
+    rlDisableDepthMask();
+    BeginBlendMode(BLEND_ALPHA);
+    draw_exterior(p, cam, tod, 0.0f, 0.0f);
+    EndBlendMode();
+    rlEnableDepthMask();
+
+    set_exterior_materials(shader_);
+    shadow_pass_ = false;
 }
 
 void Su57Model::update_mfds(const Su57Pose& pose) const {

@@ -1090,45 +1090,6 @@ void Simulator::draw_horizon() {
 // entre su posicion anterior y la actual, no como un punto: a 900 m/s un
 // punto por fotograma seria una sucesion de motas inconexas, mientras que el
 // segmento es la estela que el ojo ve de verdad.
-// Sombra de contacto del avion: un disco suave proyectado sobre el suelo.
-// No es una sombra CSM, pero aterriza visualmente el caza y cuesta un quad.
-void Simulator::draw_contact_shadow() {
-    if (!puff_ready_) return;
-    const double alt = dyn.tel.altitude;
-    // Solo cerca del suelo: es una sombra de aterrizaje, no una CSM. A mas
-    // altura el quad horizontal se cruzaria con las laderas.
-    if (alt < 8.0 || alt > 600.0) return;
-    if (env.terrain.is_sea(dyn.pos.x, dyn.pos.y)) return;
-    const double ground = env.terrain.deck_height(dyn.pos.x, dyn.pos.y);
-    if (ground < 0.5) return;
-
-    const double fade = 1.0 - clampd((alt - 250.0) / 350.0, 0.0, 1.0);
-    if (fade <= 0.01) return;
-
-    const double size = 16.0 + alt * 0.012;
-    const double day = clampd(tod.daylight(), 0.0, 1.0);
-    const Vec3 c{dyn.pos.x, dyn.pos.y, -ground - 0.15};
-    const Vec3 a{size, 0.0, 0.0};
-    const Vec3 b{0.0, size, 0.0};
-    const Vector3 p0 = to_rl(c - a - b), p1 = to_rl(c + a - b);
-    const Vector3 p2 = to_rl(c + a + b), p3 = to_rl(c - a + b);
-    const unsigned char alpha = static_cast<unsigned char>(70.0 * fade * day);
-
-    rlDisableDepthMask();
-    BeginBlendMode(BLEND_ALPHA);
-    rlSetTexture(puff_tex_.id);
-    rlBegin(RL_QUADS);
-    rlColor4ub(0, 0, 0, alpha);
-    rlTexCoord2f(0.0f, 0.0f); rlVertex3f(p0.x, p0.y, p0.z);
-    rlTexCoord2f(0.0f, 1.0f); rlVertex3f(p3.x, p3.y, p3.z);
-    rlTexCoord2f(1.0f, 1.0f); rlVertex3f(p2.x, p2.y, p2.z);
-    rlTexCoord2f(1.0f, 0.0f); rlVertex3f(p1.x, p1.y, p1.z);
-    rlEnd();
-    rlSetTexture(0);
-    EndBlendMode();
-    rlEnableDepthMask();
-}
-
 void Simulator::draw_scene(Rectangle view) {
     // El plano lejano tiene que cubrir la malla entera y algo mas, o el
     // terreno se recortaria justo donde se disuelve en la bruma.
@@ -1141,7 +1102,6 @@ void Simulator::draw_scene(Rectangle view) {
     terrain_mesh.draw(dyn.pos, tod, &cam.cam);
     draw_carrier();
     airfields.draw(dyn.pos, tod, terrain_mesh.view_distance(), cam.cam);
-    draw_contact_shadow();
 
     if (show_trail && trail_.size() > 1) {
         // La traza se apaga hacia el pasado: el presente es el mas brillante
@@ -1209,6 +1169,14 @@ void Simulator::draw_scene(Rectangle view) {
     const bool in_cockpit = (cam.mode == FlightCamera::COCKPIT);
     if (!in_cockpit) {
         if (use_solid) {
+            // Sombra de silueta sobre el suelo, solo cerca y en tierra seca.
+            const double alt = dyn.tel.altitude;
+            if (alt < 600.0) {
+                const double ground = env.terrain.deck_height(dyn.pos.x, dyn.pos.y);
+                const double water = env.terrain.water_level(dyn.pos.x, dyn.pos.y);
+                if (ground > 0.5 && water <= ground + 0.2)
+                    model_su57.draw_shadow(pose, cam.cam, tod, ground + 0.12);
+            }
             const float vd = static_cast<float>(terrain_mesh.view_distance());
             model_su57.draw_exterior(pose, cam.cam, tod, vd * 0.45f, vd * 1.15f);
         } else {

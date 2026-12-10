@@ -89,6 +89,12 @@ public:
     void draw_exterior(const Su57Pose& pose, const Camera3D& cam,
                        const TimeOfDay& tod, float fog_start, float fog_end) const;
 
+    // Sombra plana: aplana el modelo sobre el plano z = ground_z (NED) en la
+    // direccion del sol y lo pinta negro translucido. Es una sombra de
+    // silueta, no una CSM; no incluye arboles ni terreno.
+    void draw_shadow(const Su57Pose& pose, const Camera3D& cam,
+                     const TimeOfDay& tod, double ground_y);
+
     // Actualiza la textura viva de las 3 pantallas MFD (llamar FUERA de BeginMode3D)
     void update_mfds(const Su57Pose& pose) const;
 
@@ -103,6 +109,9 @@ private:
     int aircraft_idx_ = 0;   // 0 = Su-57 Felon, 1 = F-22 Raptor
 
     Shader shader_{};
+    Shader shadow_shader_{};
+    mutable bool shadow_pass_ = false;
+    mutable Matrix shadow_proj_{};
     int loc_view_pos_    = -1;
     int loc_fog_color_   = -1;
     int loc_fog_start_   = -1;
@@ -160,6 +169,7 @@ private:
                    const Matrix& local_mat) const;
     void draw_afterburners(const Su57Pose& pose, const Camera3D& cam,
                            const Matrix& world_mat) const;
+    void set_exterior_materials(Shader s);
 };
 
 }  // namespace su57
