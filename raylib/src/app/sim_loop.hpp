@@ -175,6 +175,7 @@ private:
     bool gp_lt_seen_neg_ = false;
 
     void draw_scene(Rectangle view);
+    void draw_contact_shadow();
     void draw_status_bar(Rectangle view, int screen_h);
     void draw_crash_banner(Rectangle view);
     void draw_forces();
