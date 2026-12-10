@@ -27,15 +27,15 @@
 
 #include "view/pw/pw_biome.hpp"
 #include "view/pw/pw_config.hpp"
+#include "view/pw/pw_props.hpp"
 #include "view/pw/pw_view.hpp"
 #include "view/pw/pw_world.hpp"
-#include "view/pw/pw_world.hpp"
-#include "view/pw/pw_biome.hpp"
 
 #include "raylib.h"
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <unordered_map>
 #include <vector>
 
@@ -114,6 +114,12 @@ private:
         std::vector<Surface> propSurfaces;
         float propSize = 0.0f;
         bool propsPending = false;
+
+        // Reparto reanudable: el builder y el cursor viven aqui mientras el
+        // nodo se completa entre fotogramas. Antes un nodo de césped costaba
+        // hasta 25 ms en un solo frame.
+        std::shared_ptr<MeshBuilder> propBuilder;
+        ScatterState propScatter;
     };
 
     using NodeId = std::array<int, 3>;   // nivel, ix, iz
@@ -125,7 +131,7 @@ private:
     void select(int level, int ix, int iz, Vector3 camPos);
     bool shouldSplit(int level, int ix, int iz, const Node& n, Vector3 camPos) const;
     Node generate(int level, int ix, int iz) const;
-    void buildProps(uint64_t k, Node& n) const;
+    void buildProps(uint64_t k, Node& n, bool unlimited) const;
     void unload(Node& n) const;
     void evict();
 

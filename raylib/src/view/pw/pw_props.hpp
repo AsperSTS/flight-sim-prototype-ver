@@ -58,12 +58,29 @@ struct NodeGrid {
     int nearest(float x, float z) const;
 };
 
+// Estado reanudable del reparto de props. Un nodo puede tener miles de celdas
+// (el césped solo son 80x80); construirlas de golpe costaba hasta 25 ms y se
+// notaba como tirón. Con este cursor se procesan por tandas entre fotogramas.
+struct ScatterState {
+    int rule = 0;
+    int ci = 0;
+    int cj = 0;
+    bool started = false;
+    bool done = false;
+};
+
 // Coloca los props de un nodo de lado "size" en el builder.
 // Cada tipo tiene un tamaño máximo de nodo: lo pequeño (césped, rocas, arbustos) solo va
 // en los nodos cercanos; los árboles llegan más lejos.
 // detailScale multiplica esos máximos (ViewSettings::propsScale):
 //   0.5 = pocos props (sin césped), 1 = normal, 2 = árboles hasta el doble de lejos.
 void scatterProps(MeshBuilder& b, const World& world, const NodeGrid& grid, float size, float detailScale);
+
+// Igual, pero procesa como máximo `maxCells` celdas y guarda el avance en
+// `state`. Devuelve true cuando el nodo está completo.
+bool scatterPropsChunk(MeshBuilder& b, const World& world, const NodeGrid& grid,
+                       float size, float detailScale, ScatterState& state,
+                       int maxCells);
 
 // Un modelo de cada tipo, más el material compartido por todos los props.
 class PropLibrary {

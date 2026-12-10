@@ -781,13 +781,84 @@ int NodeGrid::nearest(float x, float z) const
     return j * count + i;
 }
 
-void scatterProps(MeshBuilder& b, const World& world, const NodeGrid& grid, float size, float detailScale)
+bool scatterPropsChunk(MeshBuilder& b, const World& world, const NodeGrid& grid,
+                       float size, float detailScale, ScatterState& state,
+                       int maxCells)
 {
+    if (state.done) return true;
     const uint32_t seed = world.seed();
-
     const auto rules = scatterRules();
-    for (const ScatterRule& rule : rules) {
-        if (size > rule.maxNode * detailScale) continue;
+    int processed = 0;
+
+    // Emite una celda. Los antiguos `continue` del bucle se convierten en
+    // `return` de este lambda; el cursor avanza siempre fuera de el.
+    const auto emitCell = [&](const ScatterRule& rule, int ci, int cj) {
+        // Posición dentro de la celda, fija para esta celda.
+        const float px = (static_cast<float>(ci) + hash01(ci, cj, rule.salt + 1u)) * rule.cell;
+        const float pz = (static_cast<float>(cj) + hash01(ci, cj, rule.salt + 2u)) * rule.cell;
+
+        const int k = grid.nearest(px, pz);
+        const TerrainSample& s = (*grid.samples)[static_cast<size_t>(k)];
+        const Surface& surf = (*grid.surfaces)[static_cast<size_t>(k)];
+
+        // Descarte rápido antes de evaluar el ruido de agrupamiento (fbm).
+        const float dens = surf.*rule.density;
+        if (dens <= 0.001f) return;
+        const float h3 = hash01(ci, cj, rule.salt + 3u);
+        if (h3 >= dens * 1.45f) return;
+
+        // Probabilidad: densidad del bioma por agrupamiento.
+        // El agrupamiento es un ruido grande: alto en los bosquecillos, bajo en los claros.
+        // La base 0.55 evita claros del todo pelados: siempre queda algo de hierba.
+        const float group = 0.55f + 0.9f * smoothstep(0.3f, 0.7f,
+            noise::fbm(px / rule.cluster, pz / rule.cluster, seed + rule.salt, 2));
+        if (h3 >= dens * group) return;
+
+        // Agua: los nenúfares solo en agua poco profunda. El resto, solo en tierra seca.
+        float y;
+        if (rule.type == PropType::LilyPad) {
+            if (!s.underwater()) return;
+            const float depth = s.water - s.height;
+            if (depth < 0.3f || depth > 3.0f) return;
+            y = s.water + 0.02f;
+        } else {
+            if (s.underwater() || s.riverBank > 0.4f) return;
+            y = grid.heightAt(px, pz) - rule.sink;
+        }
+
+        Xform xf;
+        xf.pos = {px, y, pz};
+        xf.yaw = hash01(ci, cj, rule.salt + 4u) * 2.0f * PI;
+        const float sRand = hash01(ci, cj, rule.salt + 5u);
+        xf.scale = 0.68f + 0.62f * sRand;
+        if (rule.type == PropType::Grass) {
+            xf.scale = 0.7f + 0.5f * sRand;
+        } else if (rule.type == PropType::Bush) {
+            xf.scale = 0.5f + 0.4f * sRand;
+            if (surf.jungle > 0.5f) xf.scale *= 1.8f;   // selva: más grandes
+        } else if (rule.type == PropType::Baobab) {
+            xf.scale = 0.85f + 0.40f * sRand;           // siempre monumentales
+        } else if (rule.type == PropType::Palm) {
+            xf.scale = 0.78f + 0.48f * sRand;
+        }
+
+        b.setTransform(xf);
+        // El césped no se apaga del todo en la sombra: a esta resolución se
+        // vería como motas negras. El resto de props sí lleva la sombra completa.
+        float sun = world.shadowAt(px, pz);
+        if (rule.type == PropType::Grass) sun = std::max(sun, 0.6f);
+        b.setLight(sun, 1.0f - cfg::AO_STRENGTH * (1.0f - world.aoAt(px, pz)));
+        const auto variant = static_cast<uint32_t>(hash01(ci, cj, rule.salt + 6u) * 1.0e6f);
+        buildProp(b, rule.type, variant, surf.grassTint);
+    };
+
+    while (state.rule < static_cast<int>(rules.size())) {
+        const ScatterRule& rule = rules[state.rule];
+        if (size > rule.maxNode * detailScale) {
+            ++state.rule;
+            state.started = false;
+            continue;
+        }
 
         // Celdas cuya esquina cae dentro del nodo. Así cada celda pertenece a un solo nodo.
         const int ci0 = static_cast<int>(std::ceil(grid.x0 / rule.cell));
@@ -795,67 +866,33 @@ void scatterProps(MeshBuilder& b, const World& world, const NodeGrid& grid, floa
         const int cj0 = static_cast<int>(std::ceil(grid.z0 / rule.cell));
         const int cj1 = static_cast<int>(std::ceil((grid.z0 + size) / rule.cell)) - 1;
 
-        for (int cj = cj0; cj <= cj1; ++cj)
-            for (int ci = ci0; ci <= ci1; ++ci) {
-                // Posición dentro de la celda, fija para esta celda.
-                const float px = (static_cast<float>(ci) + hash01(ci, cj, rule.salt + 1u)) * rule.cell;
-                const float pz = (static_cast<float>(cj) + hash01(ci, cj, rule.salt + 2u)) * rule.cell;
-
-                const int k = grid.nearest(px, pz);
-                const TerrainSample& s = (*grid.samples)[static_cast<size_t>(k)];
-                const Surface& surf = (*grid.surfaces)[static_cast<size_t>(k)];
-
-                // Descarte rápido antes de evaluar el ruido de agrupamiento (fbm).
-                const float dens = surf.*rule.density;
-                if (dens <= 0.001f) continue;
-                const float h3 = hash01(ci, cj, rule.salt + 3u);
-                if (h3 >= dens * 1.45f) continue;
-
-                // Probabilidad: densidad del bioma por agrupamiento.
-                // El agrupamiento es un ruido grande: alto en los bosquecillos, bajo en los claros.
-                // La base 0.55 evita claros del todo pelados: siempre queda algo de hierba.
-                const float group = 0.55f + 0.9f * smoothstep(0.3f, 0.7f,
-                    noise::fbm(px / rule.cluster, pz / rule.cluster, seed + rule.salt, 2));
-                if (h3 >= dens * group) continue;
-
-                // Agua: los nenúfares solo en agua poco profunda. El resto, solo en tierra seca.
-                float y;
-                if (rule.type == PropType::LilyPad) {
-                    if (!s.underwater()) continue;
-                    const float depth = s.water - s.height;
-                    if (depth < 0.3f || depth > 3.0f) continue;
-                    y = s.water + 0.02f;
-                } else {
-                    if (s.underwater() || s.riverBank > 0.4f) continue;
-                    y = grid.heightAt(px, pz) - rule.sink;
-                }
-
-                Xform xf;
-                xf.pos = {px, y, pz};
-                xf.yaw = hash01(ci, cj, rule.salt + 4u) * 2.0f * PI;
-                const float sRand = hash01(ci, cj, rule.salt + 5u);
-                xf.scale = 0.68f + 0.62f * sRand;
-                if (rule.type == PropType::Grass) {
-                    xf.scale = 0.7f + 0.5f * sRand;
-                } else if (rule.type == PropType::Bush) {
-                    xf.scale = 0.5f + 0.4f * sRand;
-                    if (surf.jungle > 0.5f) xf.scale *= 1.8f;   // selva: más grandes
-                } else if (rule.type == PropType::Baobab) {
-                    xf.scale = 0.85f + 0.40f * sRand;           // siempre monumentales
-                } else if (rule.type == PropType::Palm) {
-                    xf.scale = 0.78f + 0.48f * sRand;
-                }
-
-                b.setTransform(xf);
-                // El césped no se apaga del todo en la sombra: a esta resolución se
-                // vería como motas negras. El resto de props sí lleva la sombra completa.
-                float sun = world.shadowAt(px, pz);
-                if (rule.type == PropType::Grass) sun = std::max(sun, 0.6f);
-                b.setLight(sun, 1.0f - cfg::AO_STRENGTH * (1.0f - world.aoAt(px, pz)));
-                const auto variant = static_cast<uint32_t>(hash01(ci, cj, rule.salt + 6u) * 1.0e6f);
-                buildProp(b, rule.type, variant, surf.grassTint);
+        if (!state.started) {
+            state.ci = ci0;
+            state.cj = cj0;
+            state.started = true;
+        }
+        while (state.cj <= cj1) {
+            while (state.ci <= ci1) {
+                emitCell(rule, state.ci, state.cj);
+                ++state.ci;
+                if (++processed >= maxCells) return false;
             }
+            state.ci = ci0;
+            ++state.cj;
+        }
+        ++state.rule;
+        state.started = false;
     }
+
+    state.done = true;
+    return true;
+}
+
+void scatterProps(MeshBuilder& b, const World& world, const NodeGrid& grid,
+                  float size, float detailScale)
+{
+    ScatterState state;
+    scatterPropsChunk(b, world, grid, size, detailScale, state, 1 << 30);
 }
 
 // ---------------------------------------------------------------- biblioteca

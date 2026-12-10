@@ -290,7 +290,7 @@ void Terrain::step(Vector3 camPos, bool unlimited)
         const double budget = unlimited ? 1.0e9 : 1.5;
         for (uint64_t k : pending) {
             if ((GetTime() - p0) * 1000.0 > budget) break;
-            buildProps(k, nodes_.at(k));
+            buildProps(k, nodes_.at(k), unlimited);
         }
     }
 
@@ -405,13 +405,21 @@ void Terrain::evict()
 
 // Cose la vegetación de un nodo ya muestreado. Los datos vienen del propio
 // nodo, así que no se vuelve a consultar el mundo.
-void Terrain::buildProps(uint64_t k, Node& n) const
+void Terrain::buildProps(uint64_t k, Node& n, bool unlimited) const
 {
     if (n.propSamples.empty()) {
         n.propsPending = false;
+        n.propBuilder.reset();
         return;
     }
-    n.propsPending = false;
+
+    // El builder y el cursor viven en el nodo hasta que termina. Cada llamada
+    // procesa una tanda de celdas; asi un nodo de cesped no bloquea el frame.
+    if (!n.propBuilder) {
+        n.propBuilder = std::make_shared<MeshBuilder>();
+        n.propBuilder->setSun(world_.sun());
+        n.propScatter = ScatterState{};
+    }
 
     const int level = static_cast<int>(k >> 48);
     const int ix = static_cast<int>((k >> 24) & 0xFFFFFF);
@@ -419,8 +427,6 @@ void Terrain::buildProps(uint64_t k, Node& n) const
     const float size = nodeSize(level);
     const int R = cfg::CHUNK_RES;
 
-    MeshBuilder builder;
-    builder.setSun(world_.sun());
     NodeGrid ng;
     ng.x0 = world_.minX() + static_cast<float>(ix) * size;
     ng.z0 = world_.minZ() + static_cast<float>(iz) * size;
@@ -428,21 +434,31 @@ void Terrain::buildProps(uint64_t k, Node& n) const
     ng.count = R + 1;
     ng.samples = &n.propSamples;
     ng.surfaces = &n.propSurfaces;
-    scatterProps(builder, world_, ng, size, propsScale_);
-    if (!builder.empty()) {
-        n.props = builder.upload();
+
+    const int budget = unlimited ? (1 << 30) : 256;
+    const bool done = scatterPropsChunk(*n.propBuilder, world_, ng, size,
+                                        n.propsScale, n.propScatter, budget);
+    if (!done) return;
+
+    if (!n.propBuilder->empty()) {
+        n.props = n.propBuilder->upload();
         n.hasProps = true;
     }
+    n.propBuilder.reset();
+    n.propScatter = ScatterState{};
     n.propSamples.clear();
     n.propSamples.shrink_to_fit();
     n.propSurfaces.clear();
     n.propSurfaces.shrink_to_fit();
+    n.propsPending = false;
 }
 
 void Terrain::unload(Node& n) const
 {
     n.propSamples.clear();
     n.propSurfaces.clear();
+    n.propBuilder.reset();
+    n.propScatter = ScatterState{};
     UnloadMesh(n.terrain);
     if (n.hasWater) UnloadMesh(n.water);
     if (n.hasProps) UnloadMesh(n.props);
