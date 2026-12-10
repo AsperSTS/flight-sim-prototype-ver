@@ -31,6 +31,10 @@
 // programa. Con una sola funcion no merece la pena arrastrarla.
 #if defined(_WIN32)
 extern "C" __declspec(dllimport) int __stdcall SetConsoleOutputCP(unsigned int cp);
+// Codigo de pagina UTF-8 de Windows. Esta en <windows.h> como CP_UTF8.
+#ifndef CP_UTF8
+#define CP_UTF8 65001u
+#endif
 #endif
 
 #include "app/config.hpp"
