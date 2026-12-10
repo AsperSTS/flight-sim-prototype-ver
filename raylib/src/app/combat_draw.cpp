@@ -282,18 +282,32 @@ void Simulator::draw_ground_targets() {
 }
 
 // --------------------------------------------------------------------------
+void Simulator::prepare_puff() {
+    if (puff_ready_) return;
+    // Disco suave: opaco en el centro y transparente en el borde. De el
+    // salen el humo, el fuego y los destellos; solo cambian color y mezcla.
+    Image img = GenImageGradientRadial(96, 96, 0.35f, WHITE, Color{255, 255, 255, 0});
+    puff_tex_ = LoadTextureFromImage(img);
+    UnloadImage(img);
+    SetTextureFilter(puff_tex_, TEXTURE_FILTER_BILINEAR);
+    puff_ready_ = true;
+}
+
+void Simulator::prepare_blast() {
+    if (blast_gfx_ready_) return;
+    blast_shader_ = pw::assets::loadShader("explosion");
+    loc_blast_view_ = GetShaderLocation(blast_shader_, "viewPos");
+    loc_blast_time_ = GetShaderLocation(blast_shader_, "time");
+    loc_blast_prog_ = GetShaderLocation(blast_shader_, "progress");
+    blast_sphere_ = LoadModelFromMesh(GenMeshSphere(1.0f, 16, 20));
+    blast_sphere_.materials[0].shader = blast_shader_;
+    blast_gfx_ready_ = true;
+}
+
 void Simulator::draw_particles() {
     FxSystem& F = weapons.fx;
     if (F.parts.empty()) return;
-    if (!puff_ready_) {
-        // Disco suave: opaco en el centro y transparente en el borde. De el
-        // salen el humo, el fuego y los destellos; solo cambian color y mezcla.
-        Image img = GenImageGradientRadial(96, 96, 0.35f, WHITE, Color{255, 255, 255, 0});
-        puff_tex_ = LoadTextureFromImage(img);
-        UnloadImage(img);
-        SetTextureFilter(puff_tex_, TEXTURE_FILTER_BILINEAR);
-        puff_ready_ = true;
-    }
+    if (!puff_ready_) prepare_puff();
     const Vec3 eye = from_rl(cam.cam.position);
     struct Item { const Particle* p; double d; };
     static std::vector<Item> smoke, light;
@@ -640,15 +654,7 @@ void Simulator::draw_weapons() {
     draw_particles();
 
     // --- Explosiones: bola volumetrica (shader de cuerpo negro) + onda ----
-    if (!weapons.blasts.empty() && !blast_gfx_ready_) {
-        blast_shader_ = pw::assets::loadShader("explosion");
-        loc_blast_view_ = GetShaderLocation(blast_shader_, "viewPos");
-        loc_blast_time_ = GetShaderLocation(blast_shader_, "time");
-        loc_blast_prog_ = GetShaderLocation(blast_shader_, "progress");
-        blast_sphere_ = LoadModelFromMesh(GenMeshSphere(1.0f, 16, 20));
-        blast_sphere_.materials[0].shader = blast_shader_;
-        blast_gfx_ready_ = true;
-    }
+    if (!weapons.blasts.empty() && !blast_gfx_ready_) prepare_blast();
     // Una pasada alfa para todas las bolas y una aditiva para todos los
     // destellos. Antes cada explosion abria y cerraba la mezcla dos veces.
     if (blast_gfx_ready_ && blast_shader_.id != 0) {

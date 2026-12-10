@@ -298,6 +298,7 @@ int main(int argc, char** argv) {
     loading.add("TERRENO · MALLAS DE DETALLE",
                 [&sim] { sim.terrain_mesh.prepare(sim.dyn.pos, sim.tod); });
     loading.add("SISTEMA DE ARMAS", [&sim] { sim.weapons.reload(); });
+    loading.add("SHADERS, POSPROCESO Y EFECTOS", [&sim] { sim.prepare_effects(); });
     loading.add("LISTO PARA VOLAR", [] {});
 
     // Con argumentos de escenario se salta el menu: quien los escribe ya

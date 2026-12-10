@@ -97,6 +97,11 @@ public:
     // Se llama desde la carga, cuando el relieve ya existe.
     void prepare_contacts();
 
+    // Compila shaders y crea texturas de efectos antes del primer vuelo. Sin
+    // esto, el primer disparo o el primer fotograma con post compilan en
+    // mitad de la accion y se nota como un tiron.
+    void prepare_effects();
+
     void start(bool on_runway);
     void handle_input(double dt);
     void update(double frame_dt);
@@ -147,6 +152,8 @@ private:
     void draw_death_screen(Rectangle view);
     void draw_debrief(Rectangle view);
     void ensure_post(int w, int h);
+    void prepare_blast();
+    void prepare_puff();
 
     std::vector<Vec3> trail_;
     double trail_acc_ = 0.0;

@@ -1292,6 +1292,14 @@ void Simulator::draw_crash_banner(Rectangle view) {
                     1.6f, ui::Weight::SemiBold);
 }
 
+void Simulator::prepare_effects() {
+    // El FBO se crea con el tamano actual; si luego cambia, ensure_post lo
+    // recrea. Lo caro de verdad es compilar el shader de post y el de explosion.
+    ensure_post(GetScreenWidth(), GetScreenHeight());
+    prepare_blast();
+    prepare_puff();
+}
+
 void Simulator::ensure_post(int w, int h) {
     if (w <= 0 || h <= 0) return;
     if (!scene_ready_ || scene_tex_.texture.width != w
