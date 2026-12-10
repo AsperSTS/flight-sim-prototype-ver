@@ -38,6 +38,41 @@ void txt_right(int right, int y, const char* s, int size, Color c,
     ui::text_right(static_cast<float>(right), static_cast<float>(y), s,
                    static_cast<float>(size + g_fs), c, tr);
 }
+
+// Colocador de etiquetas del fotograma. Con varios blancos en pantalla las
+// etiquetas se montaban unas sobre otras ("SECTOR... J20-2... MIG..." en un
+// solo borron). Cada etiqueta se coloca en el primer hueco libre hacia abajo;
+// si no hay hueco en 5 intentos se omite, porque una etiqueta ilegible es
+// peor que ninguna.
+std::vector<Rectangle> g_labels;
+bool place_label(int x, int y, const char* s, int size, Color c) {
+    const float w = ui::width(s, static_cast<float>(size + g_fs)) + 4.0f;
+    const float h = static_cast<float>(size + g_fs) + 3.0f;
+    Rectangle r{static_cast<float>(x), static_cast<float>(y), w, h};
+    for (int k = 0; k < 5; ++k) {
+        bool hit = false;
+        for (const Rectangle& u : g_labels)
+            if (CheckCollisionRecs(r, u)) { hit = true; r.y = u.y + u.height; break; }
+        if (!hit) {
+            g_labels.push_back(r);
+            txt(static_cast<int>(r.x), static_cast<int>(r.y), s, size, c);
+            return true;
+        }
+    }
+    return false;
+}
+void reserve_label(float x, float y, const char* s, int size) {
+    g_labels.push_back(Rectangle{x, y, ui::width(s, static_cast<float>(size + g_fs)) + 4.0f,
+                                 static_cast<float>(size + g_fs) + 3.0f});
+}
+constexpr Color SAM_C{255, 120, 210, 255};      // SAM: magenta, no se confunde con el rojo hostil
+constexpr Color MSL_C{255, 245, 200, 255};      // misil propio: blanco calido
+
+// Hexagono hueco: la forma de "hostil" en los HUD de Ace Combat.
+void hex_marker(float x, float y, float r, Color c, float th = 1.6f) {
+    DrawPolyLinesEx(Vector2{x, y}, 6, r, 0.0f, th, c);
+}
+
 // Formateo con comprobacion del compilador.
 //
 // Antes eran f1(fmt, double) y f2(fmt, double, double): todo argumento se
@@ -802,6 +837,8 @@ void Hud::symbology(const Simulator& sim, Rectangle view) {
     const Camera3D& c = sim.cam.cam;
     const Vec3 O = from_rl(c.position);      // el ojo, en NED
 
+    g_labels.clear();
+
     // --- Escalera de cabeceo ---------------------------------------------
     // Cada barra se construye proyectando dos puntos a 12 km en la direccion
     // (rumbo actual, angulo de la barra). Al pasarlos por la misma camara que
@@ -912,6 +949,12 @@ void Hud::symbology(const Simulator& sim, Rectangle view) {
                            col);
             }
             const std::string d = f1("%.1f km", sim.weapons.lock_range / 1000.0);
+            // El blanco fijado manda: sus etiquetas se reservan primero y las
+            // demas se acomodan a su alrededor.
+            reserve_label(p.x - s - 26.0f, p.y - s - 2.0f, "TGT", 9);
+            reserve_label(p.x + s + 6.0f, p.y - s - 12.0f, d.c_str(), 11);
+            reserve_label(p.x + s + 6.0f, p.y + s + 2.0f, sim.weapons.lock_label.c_str(), 10);
+            reserve_label(p.x - s, p.y + s + 16.0f, "FIJADO [BKSP] LANZAR", 10);
             txt(static_cast<int>(p.x - s) - 26, static_cast<int>(p.y - s) - 2,
                 "TGT", 9, theme::RED_);
             txt(static_cast<int>(p.x + s) + 6, static_cast<int>(p.y - s) - 12,
@@ -1009,55 +1052,75 @@ void Hud::symbology(const Simulator& sim, Rectangle view) {
             DrawLineEx(Vector2{p.x, p.y + r}, Vector2{p.x - r, p.y}, 2.0f, oc);
             DrawLineEx(Vector2{p.x - r, p.y}, Vector2{p.x, p.y - r}, 2.0f, oc);
             const double dist = glm::length(op - sim.dyn.pos);
-            txt(static_cast<int>(p.x + r) + 6, static_cast<int>(p.y) - 9,
-                f1("%s %.1fkm", sim.weapons.mission.objective_name.c_str(), dist / 1000.0).c_str(),
-                10, oc);
+            place_label(static_cast<int>(p.x + r) + 6, static_cast<int>(p.y) - 9,
+                        f1("%s %.1fkm", sim.weapons.mission.objective_name.c_str(), dist / 1000.0).c_str(),
+                        10, oc);
         }
     }
 
     // --- Marcadores 3D en HUD de bandidos, ala aliada, misiles y SAM -------
-    for (const Bandit& bd : sim.weapons.bandits) {
-        if (!bd.alive) continue;
-        const Proj p = project(bd.pos, c);
-        if (!p.vis || !CheckCollisionPointRec(Vector2{p.x, p.y}, view)) continue;
-        const float r = 8.0f;
-        const bool is_friend = bd.ally || bd.friendly;
-        const Color bc = is_friend ? theme::CYAN_ : theme::RED_;
-        if (is_friend) {
-            DrawCircleLines(static_cast<int>(p.x), static_cast<int>(p.y), r, theme::with_alpha(bc, 215));
-        } else {
-            DrawRectangleLines(static_cast<int>(p.x - r), static_cast<int>(p.y - r),
-                               static_cast<int>(r * 2), static_cast<int>(r * 2),
-                               theme::with_alpha(bc, 215));
+    // Forma por tipo (hexagono = hostil, circulo = aliado, rombo = misil/SAM) y
+    // atenuacion por distancia: lo lejano queda como una marca discreta y solo
+    // los 4 blancos mas cercanos llevan etiqueta.
+    {
+        struct Draw { const Bandit* b; double dist; Proj p; };
+        std::vector<Draw> list;
+        for (const Bandit& bd : sim.weapons.bandits) {
+            if (!bd.alive) continue;
+            const Proj p = project(bd.pos, c);
+            if (!p.vis || !CheckCollisionPointRec(Vector2{p.x, p.y}, view)) continue;
+            list.push_back({&bd, glm::length(bd.pos - sim.dyn.pos), p});
         }
-        const double dist = glm::length(bd.pos - sim.dyn.pos);
-        txt(static_cast<int>(p.x + r) + 5, static_cast<int>(p.y - r) - 2,
-            f1("%s %.1fkm", bd.label.c_str(), dist / 1000.0).c_str(), 9, bc);
-        // Barra de integridad del blanco cuando ya recibio dano: evita disparar
-        // a ciegas sin saber cuanto le falta para caer.
-        if (!is_friend && bd.hp < 99.5) {
-            const float bw = 34.0f;
-            const float bx = p.x - bw * 0.5f;
-            const float by = p.y + r + 4.0f;
-            const double frac = clampd(bd.hp / 100.0, 0.0, 1.0);
-            const Color hcol = (frac > 0.5) ? theme::AMBER : theme::RED_;
-            DrawRectangle(static_cast<int>(bx), static_cast<int>(by),
-                          static_cast<int>(bw), 3, theme::with_alpha(theme::VOID_, 180));
-            DrawRectangle(static_cast<int>(bx), static_cast<int>(by),
-                          static_cast<int>(bw * frac), 3, hcol);
+        std::sort(list.begin(), list.end(),
+                  [](const Draw& a, const Draw& b) { return a.dist < b.dist; });
+        int labeled = 0;
+        for (const Draw& d : list) {
+            const Bandit& bd = *d.b;
+            const Proj& p = d.p;
+            const bool is_friend = bd.ally || bd.friendly;
+            const double near_k = 1.0 - clampd((d.dist - 3000.0) / 17000.0, 0.0, 1.0);
+            const float r = static_cast<float>(5.0 + 4.0 * near_k);
+            const unsigned char al = static_cast<unsigned char>(90.0 + 150.0 * near_k);
+            const Color bc = theme::with_alpha(is_friend ? theme::CYAN_ : theme::RED_, al);
+            if (is_friend)
+                DrawCircleLines(static_cast<int>(p.x), static_cast<int>(p.y), r, bc);
+            else
+                hex_marker(p.x, p.y, r + 1.0f, bc);
+            // Solo los cercanos (o el aliado cercano) se etiquetan.
+            const bool is_locked = sim.weapons.locked && sim.weapons.lock_bandit >= 0
+                && &bd == &sim.weapons.bandits[static_cast<std::size_t>(sim.weapons.lock_bandit)];
+            if (!is_locked && labeled < 4 && d.dist < 16000.0) {
+                ++labeled;
+                place_label(static_cast<int>(p.x + r) + 6, static_cast<int>(p.y - r) - 2,
+                            f1("%s %.1fkm", bd.label.c_str(), d.dist / 1000.0).c_str(), 9,
+                            theme::with_alpha(is_friend ? theme::CYAN_ : theme::RED_, 235));
+            }
+            // Barra de integridad del blanco cuando ya recibio dano: evita disparar
+            // a ciegas sin saber cuanto le falta para caer.
+            if (!is_friend && bd.hp < 99.5 && d.dist < 9000.0) {
+                const float bw = 34.0f;
+                const float bx = p.x - bw * 0.5f;
+                const float by = p.y + r + 4.0f;
+                const double frac = clampd(bd.hp / 100.0, 0.0, 1.0);
+                const Color hcol = (frac > 0.5) ? theme::AMBER : theme::RED_;
+                DrawRectangle(static_cast<int>(bx), static_cast<int>(by),
+                              static_cast<int>(bw), 3, theme::with_alpha(theme::VOID_, 180));
+                DrawRectangle(static_cast<int>(bx), static_cast<int>(by),
+                              static_cast<int>(bw * frac), 3, hcol);
+            }
         }
     }
     for (const Missile& m : sim.weapons.missiles) {
         const Proj p = project(m.pos, c);
         if (!p.vis || !CheckCollisionPointRec(Vector2{p.x, p.y}, view)) continue;
-        const float r = 7.0f;
-        DrawLineEx(Vector2{p.x, p.y - r}, Vector2{p.x + r, p.y}, 1.6f, theme::CYAN_);
-        DrawLineEx(Vector2{p.x + r, p.y}, Vector2{p.x, p.y + r}, 1.6f, theme::CYAN_);
-        DrawLineEx(Vector2{p.x, p.y + r}, Vector2{p.x - r, p.y}, 1.6f, theme::CYAN_);
-        DrawLineEx(Vector2{p.x - r, p.y}, Vector2{p.x, p.y - r}, 1.6f, theme::CYAN_);
+        const float r = 6.0f;
+        DrawLineEx(Vector2{p.x, p.y - r}, Vector2{p.x + r, p.y}, 1.6f, MSL_C);
+        DrawLineEx(Vector2{p.x + r, p.y}, Vector2{p.x, p.y + r}, 1.6f, MSL_C);
+        DrawLineEx(Vector2{p.x, p.y + r}, Vector2{p.x - r, p.y}, 1.6f, MSL_C);
+        DrawLineEx(Vector2{p.x - r, p.y}, Vector2{p.x, p.y - r}, 1.6f, MSL_C);
         const double dist = glm::length(m.pos - sim.dyn.pos);
-        txt(static_cast<int>(p.x) + 10, static_cast<int>(p.y) - 6,
-            f1("R-77 %.1fkm", dist / 1000.0).c_str(), 9, theme::CYAN_);
+        place_label(static_cast<int>(p.x) + 10, static_cast<int>(p.y) - 6,
+                    f1("R-77 %.1fkm", dist / 1000.0).c_str(), 9, MSL_C);
     }
     for (const SamMissile& sm : sim.weapons.sam_missiles) {
         const Proj p = project(sm.pos, c);
@@ -1065,13 +1128,13 @@ void Hud::symbology(const Simulator& sim, Rectangle view) {
         const float px = static_cast<float>(clampd(p.x, view.x + 28.0, view.x + view.width - 28.0));
         const float py = static_cast<float>(clampd(p.y, view.y + 28.0, view.y + view.height - 28.0));
         const float r = 9.0f;
-        DrawLineEx(Vector2{px, py - r}, Vector2{px + r, py}, 2.0f, theme::RED_);
-        DrawLineEx(Vector2{px + r, py}, Vector2{px, py + r}, 2.0f, theme::RED_);
-        DrawLineEx(Vector2{px, py + r}, Vector2{px - r, py}, 2.0f, theme::RED_);
-        DrawLineEx(Vector2{px - r, py}, Vector2{px, py - r}, 2.0f, theme::RED_);
+        DrawLineEx(Vector2{px, py - r}, Vector2{px + r, py}, 2.0f, SAM_C);
+        DrawLineEx(Vector2{px + r, py}, Vector2{px, py + r}, 2.0f, SAM_C);
+        DrawLineEx(Vector2{px, py + r}, Vector2{px - r, py}, 2.0f, SAM_C);
+        DrawLineEx(Vector2{px - r, py}, Vector2{px, py - r}, 2.0f, SAM_C);
         const double dist = glm::length(sm.pos - sim.dyn.pos);
-        txt(static_cast<int>(px) + 12, static_cast<int>(py) - 6,
-            f1("SAM %.1fkm", dist / 1000.0).c_str(), 10, theme::RED_);
+        place_label(static_cast<int>(px) + 12, static_cast<int>(py) - 6,
+                    f1("SAM %.1fkm", dist / 1000.0).c_str(), 10, SAM_C);
     }
 
     // --- Vector velocidad: hacia donde VA de verdad ------------------------

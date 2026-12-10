@@ -34,9 +34,12 @@ Vector3 TerrainMesh::light_color(const TimeOfDay& tod) {
     const SkyColor sun = sun_disc_color(tod);
     // De noche no es negro: queda la luz del cielo. El azul del canal bajo es
     // lo que hace que un paisaje nocturno se lea como noche y no como apagon.
-    const double r = (0.09 + 0.91 * day) * (0.55 + 0.45 * sun.r / 255.0);
-    const double g = (0.11 + 0.89 * day) * (0.55 + 0.45 * sun.g / 255.0);
-    const double b = (0.20 + 0.80 * day) * (0.55 + 0.45 * sun.b / 255.0);
+    // La luna alta sube el suelo nocturno a un azul plateado legible.
+    const double moon = clampd(std::sin(std::max(tod.moon_elevation(), 0.0)), 0.0, 1.0);
+    const double nr = 0.16 + 0.14 * moon, ng = 0.21 + 0.18 * moon, nb = 0.38 + 0.26 * moon;
+    const double r = (nr + (1.0 - nr) * day) * (0.55 + 0.45 * sun.r / 255.0 * day + 0.45 * (1.0 - day));
+    const double g = (ng + (1.0 - ng) * day) * (0.55 + 0.45 * sun.g / 255.0 * day + 0.45 * (1.0 - day));
+    const double b = (nb + (1.0 - nb) * day) * (0.55 + 0.45 * sun.b / 255.0 * day + 0.45 * (1.0 - day));
     return Vector3{static_cast<float>(clampd(r, 0.0, 1.4)),
                    static_cast<float>(clampd(g, 0.0, 1.4)),
                    static_cast<float>(clampd(b, 0.0, 1.4))};

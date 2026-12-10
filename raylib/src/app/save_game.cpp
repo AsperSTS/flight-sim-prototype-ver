@@ -163,8 +163,9 @@ bool load_flight(Simulator& sim, const std::string& path) {
 
     if (find_num(src, "hour", v)) sim.tod.hour = clampd(v, 0.0, 24.0);
     if (find_num(src, "weather", v)) sim.env.set_weather(static_cast<int>(v));
-    if (find_num(src, "camera", v))
-        sim.cam.mode = static_cast<FlightCamera::Mode>(static_cast<int>(v) % 4);
+    // La camara NO se restaura: se vuela siempre desde la cabina al aparecer.
+    sim.cam.mode = FlightCamera::COCKPIT;
+    sim.cam.center_look();
     if (find_num(src, "rounds", v))
         sim.weapons.rounds = static_cast<int>(clampd(v, 0.0, WeaponSystem::GUN_ROUNDS));
     if (find_num(src, "missiles", v))

@@ -131,6 +131,22 @@ void Su57Model::set_aircraft(int idx) {
     aircraft_idx_ = clamped;
 }
 
+namespace {
+// Si falta el PNG (entrega incompleta) el modelo salia blanco liso y sin
+// relieve. Un gris metalico con su aviso al menos deja ver las formas y
+// avisa en el log de que falta el archivo.
+Texture2D cargar_textura_o_gris(const std::string& ruta, Color gris) {
+    Texture2D t = LoadTexture(ruta.c_str());
+    if (t.id != 0) return t;
+    TraceLog(LOG_WARNING, "AIRCRAFT: falta la textura %s; se usa un gris liso.",
+             ruta.c_str());
+    Image img = GenImageColor(4, 4, gris);
+    t = LoadTextureFromImage(img);
+    UnloadImage(img);
+    return t;
+}
+}  // namespace
+
 bool Su57Model::ensure_loaded() {
     if (attempted_) return loaded_;
     attempted_ = true;
@@ -168,17 +184,17 @@ bool Su57Model::ensure_loaded() {
     loc_ab_intensity_ = GetShaderLocation(ab_shader_, "intensity");
     loc_ab_layer_     = GetShaderLocation(ab_shader_, "layer");
 
-    tex_ext_ = LoadTexture((dir + (is_f22 ? "/f22_albedo.png" : "/su57_albedo.png")).c_str());
+    tex_ext_ = cargar_textura_o_gris(dir + (is_f22 ? "/f22_albedo.png" : "/su57_albedo.png"), Color{120, 126, 134, 255});
     // Los mipmaps primero: poner el filtro trilineal antes hace que raylib
     // avise de que la textura todavia no tiene mipmaps.
     GenTextureMipmaps(&tex_ext_);
     SetTextureFilter(tex_ext_, TEXTURE_FILTER_TRILINEAR);
 
-    tex_cockpit_ = LoadTexture((cdir + "/cockpit_albedo.png").c_str());
+    tex_cockpit_ = cargar_textura_o_gris(cdir + "/cockpit_albedo.png", Color{58, 62, 68, 255});
     GenTextureMipmaps(&tex_cockpit_);
     SetTextureFilter(tex_cockpit_, TEXTURE_FILTER_TRILINEAR);
 
-    tex_cockpit_emi_ = LoadTexture((cdir + "/cockpit_emissive.png").c_str());
+    tex_cockpit_emi_ = cargar_textura_o_gris(cdir + "/cockpit_emissive.png", BLACK);
     GenTextureMipmaps(&tex_cockpit_emi_);
     SetTextureFilter(tex_cockpit_emi_, TEXTURE_FILTER_TRILINEAR);
 
@@ -264,9 +280,9 @@ void Su57Model::set_lighting_uniforms(const Camera3D& cam, const TimeOfDay& tod,
     const SkyColor sun_c = sun_disc_color(tod);
     const float sun_gain = static_cast<float>(0.25 + 0.90 * dl);
     const float sc[3] = {
-        static_cast<float>((sun_c.r / 255.0) * sun_gain + 0.14 * (1.0 - dl)),
-        static_cast<float>((sun_c.g / 255.0) * sun_gain + 0.17 * (1.0 - dl)),
-        static_cast<float>((sun_c.b / 255.0) * sun_gain + 0.24 * (1.0 - dl)),
+        static_cast<float>((sun_c.r / 255.0) * sun_gain + 0.30 * (1.0 - dl)),
+        static_cast<float>((sun_c.g / 255.0) * sun_gain + 0.38 * (1.0 - dl)),
+        static_cast<float>((sun_c.b / 255.0) * sun_gain + 0.58 * (1.0 - dl)),
     };
     SetShaderValue(shader_, loc_sun_color_, sc, SHADER_UNIFORM_VEC3);
 

@@ -63,6 +63,8 @@ void text_right_vmid(float right, float cy, const char* s, float size, Color c,
 // sobre un cielo claro desaparece. La sombra de un pixel devuelve el
 // contraste sin encerrar cada dato en una caja.
 void set_text_shadow(bool on);
+// Resplandor leve del color del texto (HUD estilo Ace Combat).
+void set_text_glow(bool on);
 
 // Parte un texto en lineas que quepan en `max_w`. Respeta los '\n' literales.
 std::vector<std::string> wrap(const char* s, float size, float max_w,

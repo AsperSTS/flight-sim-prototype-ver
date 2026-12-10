@@ -1,4 +1,5 @@
 #include "app/user_dir.hpp"
+#include <algorithm>
 #include "app/config.hpp"
 
 #include <raylib.h>
@@ -71,7 +72,7 @@ void Config::apply_quality() {
     case 1:   // medio
         terrain_rings = 5; terrain_cell = 36.0; msaa = 0;
         forest = true; haze = true; ambient_occlusion = true;
-        ibl_reflections = true; flight_fx = true; aa = false;
+        ibl_reflections = true; flight_fx = true; aa = true;
         texture_bits = 32;
         break;
     case 2:   // alto
@@ -128,6 +129,8 @@ bool Config::load(const std::string& file) {
 
     find_bool(src, "hud_panel", hud_panel);
     if (find_num(src, "panel_alpha", v)) panel_alpha = v;
+    if (find_num(src, "fov", v)) fov = std::clamp(v, 40.0, 110.0);
+    if (find_num(src, "cockpit_shift", v)) cockpit_shift = std::clamp(v, -0.8, 0.8);
     if (find_num(src, "font_scale", v)) font_scale = static_cast<int>(v);
     find_bool(src, "show_radar", show_radar);
     find_bool(src, "show_forces", show_forces);
@@ -186,6 +189,8 @@ bool Config::save(const std::string& file) const {
 
     put_bool(f, "hud_panel", hud_panel);
     put_num(f, "panel_alpha", panel_alpha, 2, false);
+    put_num(f, "fov", fov, 0, false);
+    put_num(f, "cockpit_shift", cockpit_shift, 2, false);
     put_int(f, "font_scale", font_scale);
     put_bool(f, "show_radar", show_radar);
     put_bool(f, "show_forces", show_forces);

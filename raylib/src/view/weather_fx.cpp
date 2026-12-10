@@ -146,6 +146,7 @@ void CloudLayer::draw(const Vec3& ac_pos, double cover,
 void RainField::update(double dt, const Vec3& eye, const Vec3& vel_ned,
                        const Vec3& wind_ned, double intensity) {
     if (intensity <= 0.01) { init_ = false; return; }
+    eye_ = eye;
     if (!init_ || drops_.size() != static_cast<std::size_t>(count)) {
         drops_.clear();
         drops_.reserve(count);
@@ -185,9 +186,29 @@ void RainField::draw(double intensity, const Vec3& vel_ned,
         static_cast<unsigned char>(clampd(70.0 + 130.0 * intensity, 0, 255));
     const Color col{168, 190, 214, a};
     const int shown = static_cast<int>(drops_.size() * clampd(intensity, 0, 1));
+    // Cada gota es una tira fina que mira a la camara, no una linea GL: una
+    // linea mide 1 px sea cual sea la resolucion y en Windows con pantallas
+    // de 1080p o mas la lluvia quedaba casi invisible.
     rlDisableDepthMask();
-    for (int i = 0; i < shown; ++i)
-        DrawLine3D(to_rl(drops_[i]), to_rl(drops_[i] + rel * len), col);
+    rlDisableBackfaceCulling();
+    const double half_w = 0.045;
+    for (int i = 0; i < shown; ++i) {
+        const Vec3 a0 = drops_[i];
+        const Vec3 to_eye = a0 - eye_;
+        Vec3 side = glm::cross(rel, to_eye);
+        const double sl = glm::length(side);
+        if (sl < 1e-6) continue;
+        side *= half_w / sl;
+        // Mas ancha cuanto mas lejos, para que no desaparezca a 30 m
+        const double dist = glm::length(to_eye);
+        side *= (1.0 + dist * 0.06);
+        const Vec3 b0 = a0 + rel * len;
+        const Vector3 p0 = to_rl(a0 - side), p1 = to_rl(a0 + side);
+        const Vector3 p2 = to_rl(b0 + side), p3 = to_rl(b0 - side);
+        DrawTriangle3D(p0, p1, p2, col);
+        DrawTriangle3D(p0, p2, p3, col);
+    }
+    rlEnableBackfaceCulling();
     rlEnableDepthMask();
 }
 

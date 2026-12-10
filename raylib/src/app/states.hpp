@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "app/config.hpp"
+#include "app/osk.hpp"
 #include "app/save_game.hpp"
 #include "app/sim_loop.hpp"
 #include "net/net.hpp"
@@ -133,11 +134,13 @@ class MultiplayerScreen {
 public:
     NetSession* net = nullptr;   // la sesion la posee el simulador
 
-    int sel = 0;                 // 0 crear, 1 unirse, 2 modo, 3 despegar, 4 volver
+    // Una fila = una sola cosa. Antes IP y puerto compartian fila con UNIRSE
+    // y el nombre con CREAR SALA, y nadie encontraba donde escribir.
+    enum Row { R_NAME, R_HOST, R_IP, R_PORT, R_JOIN, R_MODE, R_FLY, R_BACK, ROWS };
+
+    int sel = R_HOST;
     NetMode mode = NetMode::COOP;
     std::string name = "PILOTO";
-    bool editing_name = false;
-    int field = 0;               // 0 ninguno, 1 IP, 2 puerto
     std::string ip;              // vacia hasta que se escriba la del anfitrion
     std::string port_text = "45871";
     bool close = false;
@@ -148,21 +151,29 @@ public:
     void reset();
     void update(double dt);
     void handle_keys();
-    void draw(int w, int h) const;
+    void draw(int w, int h);
 
 private:
     double t_ = 0.0;
     double scan_acc_ = 0.0;
     bool permiso_visto_ = false;   // el aviso de permisos sale una vez
     std::vector<DiscoveredSession> found_;
+    Osk osk_;
+    int osk_row_ = -1;             // fila a la que pertenece el teclado abierto
+    std::string msg_;              // ultimo aviso local (IP vacia, etc.)
+    double wait_t_ = 0.0;          // segundos intentando unirse sin respuesta
     bool ready() const { return net != nullptr && net->connected(); }
+    bool offline() const { return net == nullptr || net->role() == NetRole::OFFLINE; }
+    bool row_enabled(int i) const;
+    bool is_text_row(int i) const { return i == R_NAME || i == R_IP || i == R_PORT; }
     std::uint16_t current_port() const;
     void join_session(const DiscoveredSession& s);
-    Rectangle row_rect(int i, int w) const;
-    Rectangle field_rect(int i, int w) const;
+    void activate(int row, bool by_mouse);
+    void open_editor(int row, int first_char = 0);
+    Rectangle row_rect(int i, int w, int h) const;
+    Rectangle side_rect(int w, int h) const;
     Rectangle session_rect(int i, int w, int h) const;
     int visible_sessions(int h) const;
-    float panel_top() const;
     void cycle_mode(int dir);
     void begin_host();
     void begin_flight_if_host();

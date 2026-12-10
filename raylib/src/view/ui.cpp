@@ -23,6 +23,7 @@ Font g_font[WEIGHTS][2]{};
 bool g_ok[WEIGHTS][2]{};
 bool g_loaded = false;
 bool g_shadow = false;
+bool g_glow = false;
 Font g_fallback{};
 
 const char* const NAMES[WEIGHTS] = {
@@ -91,7 +92,19 @@ std::string prompt_key(const char* label, bool pad) {
     }
     if (l == "ENT" || l == "ENTER") return "keyboard_enter";
     if (l == "ESC") return "keyboard_escape";
-    if (l == "ESPACIO" || l == "SPACE") return "keyboard_space";
+    if (l == "ESPACIO" || l == "SPACE" || l == "ESP") return "keyboard_space";
+    if (l == "SHF") return "keyboard_shift";
+    if (l == "BKS" || l == "BKSP" || l == "BACKSPACE" || l == "RETROCESO")
+        return "keyboard_backspace";
+    if (l == "DEL" || l == "SUPR") return "keyboard_delete";
+    if (l == "INS") return "keyboard_insert";
+    if (l == "HOME") return "keyboard_home";
+    if (l == "END" || l == "FIN") return "keyboard_end";
+    if (l == "PGUP") return "keyboard_page_up";
+    if (l == "PGDN") return "keyboard_page_down";
+    if (l == "CAPS") return "keyboard_capslock";
+    if (l == ".") return "keyboard_period";
+    if (l == ",") return "keyboard_comma";
     if (l == "UP") return "keyboard_arrow_up";
     if (l == "DOWN") return "keyboard_arrow_down";
     if (l == "LEFT") return "keyboard_arrow_left";
@@ -209,10 +222,27 @@ void text(float x, float y, const char* s, float size, Color c, float tracking,
     if (g_shadow)
         DrawTextEx(f, s, Vector2{px + 1.0f, py + 1.0f}, sz, tracking,
                    Color{0, 0, 0, static_cast<unsigned char>(c.a * 0.55f)});
+    // Resplandor suave del color del propio texto, como los HUD de Ace
+    // Combat: dos anillos de copias desplazadas y muy translucidas. No se
+    // aplica a texto casi negro ni a lo ya muy transparente, y se limita a
+    // tamanos de HUD (un parrafo largo de ayuda no necesita brillo).
+    if (g_glow && c.a > 40 && (c.r + c.g + c.b) > 200 && sz < 40.0f) {
+        const unsigned char a1 = static_cast<unsigned char>(c.a * 0.20f);
+        const unsigned char a2 = static_cast<unsigned char>(c.a * 0.07f);
+        const Color g1{c.r, c.g, c.b, a1}, g2{c.r, c.g, c.b, a2};
+        const float d1 = 1.1f, d2 = 2.3f;
+        const float o1[4][2] = {{d1, 0}, {-d1, 0}, {0, d1}, {0, -d1}};
+        const float o2[4][2] = {{d2, d2}, {-d2, d2}, {d2, -d2}, {-d2, -d2}};
+        for (const auto& o : o2)
+            DrawTextEx(f, s, Vector2{px + o[0], py + o[1]}, sz, tracking, g2);
+        for (const auto& o : o1)
+            DrawTextEx(f, s, Vector2{px + o[0], py + o[1]}, sz, tracking, g1);
+    }
     DrawTextEx(f, s, Vector2{px, py}, sz, tracking, c);
 }
 
 void set_text_shadow(bool on) { g_shadow = on; }
+void set_text_glow(bool on) { g_glow = on; }
 
 void text_right(float right, float y, const char* s, float size, Color c,
                 float tracking, Weight w) {
@@ -281,6 +311,14 @@ void glass(Rectangle r, float alpha, float radius) {
     DrawRectangleRounded(r, round, 8,
                          theme::with_alpha(theme::INK,
                                            static_cast<unsigned char>(a * 255.0f)));
+    // Cuerpo con degradado vertical: arriba un poco mas claro y azulado,
+    // abajo mas oscuro. Una caja de un solo tono se lee como terminal.
+    if (r.height > 14.0f && r.width > 2.0f * radius)
+        DrawRectangleGradientV(static_cast<int>(r.x + 1.0f), static_cast<int>(r.y + radius * 0.5f),
+                               static_cast<int>(r.width - 2.0f),
+                               static_cast<int>(r.height - radius),
+                               Color{70, 110, 140, static_cast<unsigned char>(22.0f * a)},
+                               Color{0, 0, 0, static_cast<unsigned char>(40.0f * a)});
     // Brillo superior: degradado de 12 px dentro del radio, de blanco tenue a
     // nada. Simula la luz cayendo sobre el cristal sin dibujar otro borde.
     // Se omite en cajas bajas, donde el degradado ocuparia todo el panel.

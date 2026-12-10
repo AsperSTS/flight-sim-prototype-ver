@@ -47,6 +47,8 @@ struct Config {
     // --- Interfaz ----------------------------------------------------------
     bool hud_panel = false;      // panel lateral visible al entrar en vuelo
     double panel_alpha = 0.62;   // opacidad del panel [0,1]
+    double fov = 65.0;           // campo de vision base [grados]
+    double cockpit_shift = 0.0;  // ojo en cabina: + adelante, - atras [m]
     int font_scale = 3;          // puntos anadidos a cada texto del HUD
     bool show_radar = true;
     bool show_forces = true;

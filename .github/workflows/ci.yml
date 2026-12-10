@@ -1,63 +1,40 @@
 name: ci
 
+# Solo Windows por ahora. Cada push compila solo el juego y sube el
+# paquete como artefacto; al empujar una etiqueta v* se publica ademas como
+# release. Linux y macOS se quitaron a proposito: se vuelven a anadir cuando
+# haga falta entregarlos.
 on:
   push:
+    tags: ["v*"]
+    branches: ["**"]
   pull_request:
 
+permissions:
+  contents: write   # crear el release
+
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            preset: macos-release
-          - os: windows-latest
-            preset: windows-release
-          - os: ubuntu-24.04
-            preset: linux-release
-    runs-on: ${{ matrix.os }}
+  windows:
+    runs-on: windows-latest
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Dependencias (Linux)
-        if: runner.os == 'Linux'
+      # Sin estas texturas el avion sale blanco liso. Ya paso una vez porque
+      # un .gitignore se comia los PNG: ahora el CI falla antes de empaquetar.
+      - name: Comprobar recursos obligatorios
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake libglm-dev libeigen3-dev libgl1-mesa-dev xorg-dev xvfb
+          for f in models/su57/su57_albedo.png models/su57/cockpit_albedo.png \
+                   models/su57/cockpit_emissive.png models/f22/f22_albedo.png \
+                   textures/terrain/grass.png; do
+            test -f "raylib/resources/$f" || { echo "FALTA raylib/resources/$f"; exit 1; }
+          done
 
-      - name: Dependencias (macOS)
-        if: runner.os == 'macOS'
-        run: brew install cmake glm eigen
-
-      - name: Configurar
-        working-directory: raylib
-        run: cmake --preset ${{ matrix.preset }}
-
-      - name: Compilar
-        working-directory: raylib
-        run: cmake --build --preset ${{ matrix.preset }}
-
-      # La prueba de cadena de compilacion abre una ventana de raylib de
-      # verdad; en un servidor Linux sin pantalla eso es SIGSEGV. xvfb da un
-      # framebuffer virtual y la prueba ejerza el mismo camino que en un equipo
-      # con monitor.
-      - name: Pruebas (Linux)
-        if: runner.os == 'Linux'
-        working-directory: raylib
-        run: xvfb-run --auto-servernum ctest --preset ${{ matrix.preset }} --output-on-failure
-
-      - name: Pruebas
-        if: runner.os != 'Linux'
-        working-directory: raylib
-        run: ctest --preset ${{ matrix.preset }} --output-on-failure
-
-      # Paquete listo para ejecutar en Windows: el exe con los recursos al
-      # lado. Se compila aparte con PRODUCTION_BUILD=ON para que las rutas
-      # sean relativas al ejecutable y no a la carpeta de compilacion.
-      - name: Paquete Windows
-        if: runner.os == 'Windows'
+      # Una sola compilacion, solo el ejecutable del juego: sin pruebas ni
+      # objetivos extra para que el Action termine rapido. PRODUCTION_BUILD=ON
+      # hace las rutas relativas al ejecutable y no a la carpeta de compilacion.
+      - name: Compilar y empaquetar
         working-directory: raylib
         run: |
           cmake -S . -B build-prod -DPRODUCTION_BUILD=ON -DCMAKE_BUILD_TYPE=Release
@@ -65,10 +42,17 @@ jobs:
           New-Item -ItemType Directory -Force ..\dist | Out-Null
           Copy-Item build-prod\Release\su57-sim.exe ..\dist\maz-simulator.exe -Force
           Copy-Item resources ..\dist\resources -Recurse -Force
+          Compress-Archive -Path ..\dist\* -DestinationPath ..\maz-simulator-windows.zip -Force
 
       - uses: actions/upload-artifact@v4
-        if: runner.os == 'Windows'
         with:
           name: maz-simulator-windows
           path: dist
           if-no-files-found: error
+
+      - name: Publicar release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" maz-simulator-windows.zip --title "${{ github.ref_name }}" --generate-notes

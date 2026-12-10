@@ -18,39 +18,83 @@ uniform float uAA;          // 1 = FXAA activo (el MSAA no aplica al FBO)
 
 out vec4 finalColor;
 
-// FXAA compacto. Se aplica al color base antes del bloom y del tone mapping:
-// suaviza los bordes geometricos sin tocar el HUD, que se dibuja despues.
+// FXAA de calidad (basado en FXAA 3.11): busca el borde en ambos sentidos
+// y reparte el pixel segun su posicion sobre el escalon, ademas de suavizar el
+// subpixel (cables, alas finas). Es mucho mas limpio que el filtro de 5 puntos
+// anterior, que dejaba escalones en bordes casi horizontales. Se usa
+// textureLod para que el control de flujo no dependa de derivadas (algunos
+// drivers de Windows lo exigen).
+float lumaOf(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+vec3 fetch(vec2 uv) { return textureLod(texture0, uv, 0.0).rgb; }
+
 vec3 fxaa(vec2 uv)
 {
-    vec3 luma = vec3(0.299, 0.587, 0.114);
-    vec3 m  = texture(texture0, uv).rgb;
-    vec3 nw = texture(texture0, uv + vec2(-1.0, -1.0) * uTexel).rgb;
-    vec3 ne = texture(texture0, uv + vec2( 1.0, -1.0) * uTexel).rgb;
-    vec3 sw = texture(texture0, uv + vec2(-1.0,  1.0) * uTexel).rgb;
-    vec3 se = texture(texture0, uv + vec2( 1.0,  1.0) * uTexel).rgb;
+    vec3 cM = fetch(uv);
+    float lM = lumaOf(cM);
+    float lN = lumaOf(fetch(uv + vec2( 0.0, -1.0) * uTexel));
+    float lS = lumaOf(fetch(uv + vec2( 0.0,  1.0) * uTexel));
+    float lW = lumaOf(fetch(uv + vec2(-1.0,  0.0) * uTexel));
+    float lE = lumaOf(fetch(uv + vec2( 1.0,  0.0) * uTexel));
+    float lmin = min(lM, min(min(lN, lS), min(lW, lE)));
+    float lmax = max(lM, max(max(lN, lS), max(lW, lE)));
+    float range = lmax - lmin;
+    if (range < max(0.0312, lmax * 0.125)) return cM;
 
-    float lm  = dot(m, luma);
-    float lnw = dot(nw, luma);
-    float lne = dot(ne, luma);
-    float lsw = dot(sw, luma);
-    float lse = dot(se, luma);
+    float lNW = lumaOf(fetch(uv + vec2(-1.0, -1.0) * uTexel));
+    float lNE = lumaOf(fetch(uv + vec2( 1.0, -1.0) * uTexel));
+    float lSW = lumaOf(fetch(uv + vec2(-1.0,  1.0) * uTexel));
+    float lSE = lumaOf(fetch(uv + vec2( 1.0,  1.0) * uTexel));
 
-    float lmin = min(lm, min(min(lnw, lne), min(lsw, lse)));
-    float lmax = max(lm, max(max(lnw, lne), max(lsw, lse)));
-    if (lmax - lmin < max(0.0312, lmax * 0.125)) return m;
+    // Suavizado subpixel
+    float lAvg = (lN + lS + lW + lE) * 0.25;
+    float sub = clamp(abs(lAvg - lM) / range, 0.0, 1.0);
+    sub = smoothstep(0.0, 1.0, sub);
+    sub = sub * sub * 0.75;
 
-    vec2 dir = vec2(-((lnw + lne) - (lsw + lse)),
-                     ((lnw + lsw) - (lne + lse)));
-    float reduce = max((lnw + lne + lsw + lse) * 0.03125, 1.0 / 128.0);
-    float rcp = 1.0 / (min(abs(dir.x), abs(dir.y)) + reduce);
-    dir = clamp(dir * rcp, vec2(-8.0), vec2(8.0)) * uTexel;
+    // Orientacion del borde
+    float edgeH = abs(-2.0 * lW + lNW + lSW) + abs(-2.0 * lM + lN + lS) * 2.0
+                + abs(-2.0 * lE + lNE + lSE);
+    float edgeV = abs(-2.0 * lN + lNW + lNE) + abs(-2.0 * lM + lW + lE) * 2.0
+                + abs(-2.0 * lS + lSW + lSE);
+    bool horiz = edgeH >= edgeV;
 
-    vec3 a = 0.5 * (texture(texture0, uv + dir * (1.0 / 3.0 - 0.5)).rgb +
-                    texture(texture0, uv + dir * (2.0 / 3.0 - 0.5)).rgb);
-    vec3 b = a * 0.5 + 0.25 * (texture(texture0, uv + dir * -0.5).rgb +
-                               texture(texture0, uv + dir *  0.5).rgb);
-    float lb = dot(b, luma);
-    return (lb < lmin || lb > lmax) ? a : b;
+    float stepLen = horiz ? uTexel.y : uTexel.x;
+    float l1 = horiz ? lN : lW;
+    float l2 = horiz ? lS : lE;
+    float g1 = l1 - lM, g2 = l2 - lM;
+    bool steep1 = abs(g1) >= abs(g2);
+    float gradScaled = 0.25 * max(abs(g1), abs(g2));
+    if (steep1) stepLen = -stepLen;
+    float lAvgEdge = steep1 ? 0.5 * (l1 + lM) : 0.5 * (l2 + lM);
+
+    vec2 pos = uv;
+    if (horiz) pos.y += stepLen * 0.5; else pos.x += stepLen * 0.5;
+    vec2 off = horiz ? vec2(uTexel.x, 0.0) : vec2(0.0, uTexel.y);
+    vec2 uv1 = pos - off;
+    vec2 uv2 = pos + off;
+    float e1 = lumaOf(fetch(uv1)) - lAvgEdge;
+    float e2 = lumaOf(fetch(uv2)) - lAvgEdge;
+    bool r1 = abs(e1) >= gradScaled;
+    bool r2 = abs(e2) >= gradScaled;
+    if (!r1) uv1 -= off;
+    if (!r2) uv2 += off;
+    for (int i = 2; i < 12 && !(r1 && r2); ++i) {
+        float q = (i < 6) ? 1.0 : ((i < 10) ? 2.0 : 4.0);
+        if (!r1) { e1 = lumaOf(fetch(uv1)) - lAvgEdge; r1 = abs(e1) >= gradScaled; if (!r1) uv1 -= off * q; }
+        if (!r2) { e2 = lumaOf(fetch(uv2)) - lAvgEdge; r2 = abs(e2) >= gradScaled; if (!r2) uv2 += off * q; }
+    }
+    float d1 = horiz ? (uv.x - uv1.x) : (uv.y - uv1.y);
+    float d2 = horiz ? (uv2.x - uv.x) : (uv2.y - uv.y);
+    bool dir1 = d1 < d2;
+    float dFinal = min(d1, d2);
+    float thick = max(d1 + d2, 1e-6);
+    float pixOff = -dFinal / thick + 0.5;
+    bool centerSmaller = lM < lAvgEdge;
+    bool correct = ((dir1 ? e1 : e2) < 0.0) != centerSmaller;
+    float finalOff = max(correct ? pixOff : 0.0, sub);
+    vec2 fuv = uv;
+    if (horiz) fuv.y += finalOff * stepLen; else fuv.x += finalOff * stepLen;
+    return fetch(fuv);
 }
 
 vec3 aces(vec3 x)
@@ -79,6 +123,17 @@ void main()
         col.b = texture(texture0, clamp(uv - ca, 0.001, 0.999)).b;
     } else {
         col = (uAA > 0.5) ? fxaa(uv) : texture(texture0, uv).rgb;
+    }
+
+    // 1b. Nitidez adaptativa tras el AA: la escena se escala (bilineal) y
+    // pierde filo. Un unsharp muy leve lo devuelve sin reintroducir escalones.
+    if (uAA > 0.5) {
+        vec3 nb = texture(texture0, uv + vec2( uTexel.x, 0.0)).rgb
+                + texture(texture0, uv + vec2(-uTexel.x, 0.0)).rgb
+                + texture(texture0, uv + vec2(0.0,  uTexel.y)).rgb
+                + texture(texture0, uv + vec2(0.0, -uTexel.y)).rgb;
+        vec3 detail = col - nb * 0.25;
+        col = clamp(col + detail * 0.28, 0.0, 1.0);
     }
 
     // 2. Speed radial motion blur (periphery only, keeps center/reticle sharp)

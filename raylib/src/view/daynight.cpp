@@ -128,7 +128,11 @@ std::array<SkyColor, 72> sky_column(const TimeOfDay& tod, double altitude) {
     const double hg = (0.45 + 0.55 * tg / tmax) * 152.0 * day * thin;
     const double hb = (0.45 + 0.55 * tb / tmax) * 178.0 * day * thin;
 
-    const double night = (1.0 - day) * thin;
+    // De noche el cielo NO es negro: hay resplandor de luna y de estrellas.
+    // Antes eran 2-6 sobre 255, un negro que en cualquier monitor se lee como
+    // pantalla apagada. La luna alta lo sube a un azul marino legible.
+    const double moon_up = clampd(std::sin(std::max(tod.moon_elevation(), 0.0)), 0.0, 1.0);
+    const double night = (1.0 - day) * thin * (1.0 + 2.2 * moon_up);
     std::array<SkyColor, 72> out{};
     for (int i = 0; i < 72; ++i) {
         const double f = i / 71.0;      // 0 = cenit, 1 = horizonte
@@ -136,9 +140,9 @@ std::array<SkyColor, 72> sky_column(const TimeOfDay& tod, double altitude) {
         // canales y deja el horizonte en blanco puro, que es lo que hacia
         // que a mediodia todo pareciese niebla.
         const double m = f * f * f;
-        out[i].r = clampd(zr * (1.0 - m) + hr * m + 2.0 * night * (0.4 + 0.8 * f), 0, 255);
-        out[i].g = clampd(zg * (1.0 - m) + hg * m + 3.0 * night * (0.4 + 0.8 * f), 0, 255);
-        out[i].b = clampd(zb * (1.0 - m) + hb * m + 6.0 * night * (0.4 + 0.8 * f), 0, 255);
+        out[i].r = clampd(zr * (1.0 - m) + hr * m + 7.0 * night * (0.4 + 0.8 * f), 0, 255);
+        out[i].g = clampd(zg * (1.0 - m) + hg * m + 10.0 * night * (0.4 + 0.8 * f), 0, 255);
+        out[i].b = clampd(zb * (1.0 - m) + hb * m + 20.0 * night * (0.4 + 0.8 * f), 0, 255);
     }
     return out;
 }
@@ -163,7 +167,8 @@ SkyColor light_surface(const SkyColor& base, const TimeOfDay& tod) {
     // De noche el terreno no desaparece: se ve en azul muy oscuro. Es una
     // licencia deliberada (sin ella el vuelo nocturno seria injugable) pero
     // responde a algo real: la luz de la luna y el resplandor del cielo.
-    const double n = (1.0 - day) * 0.16;
+    const double moon_up = clampd(std::sin(std::max(tod.moon_elevation(), 0.0)), 0.0, 1.0);
+    const double n = (1.0 - day) * (0.30 + 0.30 * moon_up);
     return SkyColor{
         clampd(base.r * diffuse * wr * day + base.r * n * 0.55, 0, 255),
         clampd(base.g * diffuse * wg * day + base.g * n * 0.75, 0, 255),

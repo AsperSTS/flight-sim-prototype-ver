@@ -18,4 +18,8 @@ logs/
 !resources/prompts/*.png
 # Excepcion: logo del simulador, que genera tools/logo.py.
 !resources/ui/logo*.png
+# Excepcion: texturas del avion, la cabina y el terreno. Sin ellas el juego
+# arranca con todo blanco (paso en la entrega de Windows).
+!resources/models/**/*.png
+!resources/textures/**/*.png
 su57-ajustes.json

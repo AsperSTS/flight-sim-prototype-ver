@@ -56,8 +56,12 @@ public:
     // Mirilla / vista libre controlada con el trackpad
     double look_yaw = 0.0, look_pitch = 0.0;
     double orbit_yaw = 148.0 * D2R, orbit_pitch = 16.0 * D2R;
-    double orbit_dist = 32.0, chase_dist = 24.0;
-    Vec3 eye_offset{5.38, 0.0, -0.78};   // ojo del piloto (vista clara sobre visera)
+    // Distancias de 3.a persona: 30 % mas cerca que antes (32 / 24 m).
+    double orbit_dist = 22.4, chase_dist = 16.8;
+    // Ojo del piloto. Estaba en x = 5.38; se retrasa 0.30 m para que la cabina
+    // se vea ~30 % mas lejos y quepa el tablero entero en pantalla.
+    static constexpr double EYE_X_BASE = 5.08;
+    Vec3 eye_offset{EYE_X_BASE, 0.0, -0.78};
 
     Camera3D cam{};
 
@@ -106,6 +110,9 @@ private:
     Vec3 smooth_pos_{0.0};
     bool init_ = false;
     Vec3 flyby_{0.0};
+    // Orientacion suavizada de la camara de persecucion (ver update()).
+    Quat chase_q_{};
+    bool chase_init_ = false;
     bool has_flyby_ = false;
     double shake_nz_ = 1.0, shake_q_ = 0.0, shake_alpha_ = 0.0, shake_t_ = 0.0;
     double tas_ = 0.0, fov_smooth_ = 0.0;

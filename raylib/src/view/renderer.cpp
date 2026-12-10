@@ -71,6 +71,7 @@ void FlightCamera::look_at(const Vec3& eye, const Vec3& target,
 void FlightCamera::update(double dt, const Vec3& ac_pos, const Quat& ac_quat,
                           const Vec3& vel_ned) {
     const Mat3 C = quat_to_dcm(ac_quat);      // NED -> cuerpo
+    if (mode != CHASE) chase_init_ = false;
     if (!init_) { smooth_pos_ = ac_pos; init_ = true; }
 
     // El campo de vision se abre con la velocidad para transmitir sensacion
@@ -108,16 +109,31 @@ void FlightCamera::update(double dt, const Vec3& ac_pos, const Quat& ac_quat,
         look_at(eye, eye + dcm_mul_T(C, fwd_b) * 100.0, dcm_mul_T(C, up_b));
 
     } else if (mode == CHASE) {
-        // Camara cinematografica en 3ra persona: mas cerca (24 m), se estira al
-        // acelerar a Mach 1+ y apunta ligeramente por delante del caza.
-        const double speed_pull = clampd((tas_ - 180.0) / 340.0, 0.0, 1.0) * 5.0;
+        // La camara cuelga de un marco que sigue la ORIENTACION del avion con
+        // un retardo corto, no de una posicion suavizada en el mundo. Suavizar
+        // la posicion hacia atras dejaba al caza girado y ladeado respecto al
+        // encuadre en cada viraje ("vuela chueco"): la camara se quedaba
+        // atras y miraba de refilon. Con el marco corporal el jet siempre
+        // aparece centrado y alineado; el retardo angular solo da inercia.
+        if (!chase_init_) { chase_q_ = ac_quat; chase_init_ = true; }
+        {
+            const double k = 1.0 - std::exp(-dt * 16.0);
+            Quat t = ac_quat;
+            const double d = chase_q_.w * t.w + chase_q_.x * t.x
+                           + chase_q_.y * t.y + chase_q_.z * t.z;
+            if (d < 0.0) t = Quat{-t.w, -t.x, -t.y, -t.z};
+            chase_q_ = quat_normalize(Quat{
+                chase_q_.w + (t.w - chase_q_.w) * k,
+                chase_q_.x + (t.x - chase_q_.x) * k,
+                chase_q_.y + (t.y - chase_q_.y) * k,
+                chase_q_.z + (t.z - chase_q_.z) * k});
+        }
+        const Mat3 Cc = quat_to_dcm(chase_q_);
+        const double speed_pull = clampd((tas_ - 180.0) / 340.0, 0.0, 1.0) * 3.5;
         const double d = chase_dist + speed_pull;
-        const Vec3 target =
-            ac_pos + dcm_mul_T(C, Vec3{-d, 0.0, -d * 0.21});
-        smooth_pos_ += (target - smooth_pos_) * (1.0 - std::exp(-dt * 8.5));
-        const Vec3 aim = ac_pos + dcm_mul_T(C, Vec3{4.5, 0.0, -1.4});
-        look_at(smooth_pos_ + jitter, aim,
-                dcm_mul_T(C, Vec3{0.0, 0.0, -1.0}));
+        const Vec3 pos = ac_pos + dcm_mul_T(Cc, Vec3{-d, 0.0, -d * 0.21});
+        const Vec3 aim = ac_pos + dcm_mul_T(Cc, Vec3{4.5, 0.0, -1.4});
+        look_at(pos + jitter, aim, dcm_mul_T(Cc, Vec3{0.0, 0.0, -1.0}));
 
     } else if (mode == ORBIT) {
         const double cy = std::cos(orbit_yaw), sy = std::sin(orbit_yaw);

@@ -327,7 +327,23 @@ bool NetSession::join(const std::string& ip, std::uint16_t port) {
 // volver al menu.
 void NetSession::scan(std::uint16_t port, bool include_local) {
     if (role_ == NetRole::HOST || role_ == NetRole::CLIENT) return;
+    const bool fresh = !active();
     if (!open_socket()) return;
+    // El socket del sondeo se ata al puerto de juego (compartido) para oir los
+    // anuncios que el anfitrion difunde solo: si el cortafuegos del anfitrion
+    // frena los sondeos entrantes pero deja salir, la sala aparece igual. Solo
+    // se puede atar antes del primer envio; si el puerto esta ocupado (dos
+    // instancias en un mismo equipo) se sigue con puerto efimero.
+    if (fresh) {
+        auto s = static_cast<decltype(socket(AF_INET, SOCK_DGRAM, 0))>(sock_);
+        int one = 1;
+        setsockopt(s, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&one), sizeof(one));
+        sockaddr_in any{};
+        any.sin_family = AF_INET;
+        any.sin_addr.s_addr = htonl(INADDR_ANY);
+        any.sin_port = htons(port);
+        (void)bind(s, reinterpret_cast<sockaddr*>(&any), sizeof(any));
+    }
     scanning_ = true;
     scan_port_ = port;
 
@@ -473,6 +489,27 @@ bool NetSession::poll() {
         p.stamp = static_cast<std::uint32_t>(now * 1000.0);
         send_raw(&p, static_cast<int>(sizeof(p)));
         last_ping_ = now;
+    }
+
+    // Anuncio periodico del anfitrion: difunde su sala una vez por segundo a
+    // cada red local, asi los clientes la ven aunque ellos no logren sondear.
+    if (role_ == NetRole::HOST && now - last_announce_ >= 1.0) {
+        last_announce_ = now;
+        if (bcast_.empty() || now - bcast_at_ > 5.0) {
+            bcast_ = broadcast_targets();
+            bcast_at_ = now;
+        }
+        PktAnnounce a{};
+        a.h.magic = MAGIC;
+        a.h.version = VERSION;
+        a.h.type = PKT_ANNOUNCE;
+        a.h.seq = ++seq_;
+        a.port = htons(port_);
+        a.in_game = (connected_ || in_game_) ? 1u : 0u;
+        a.mode = static_cast<std::uint8_t>(mode_);
+        std::snprintf(a.name, sizeof(a.name), "%s", name_.c_str());
+        for (std::uint32_t t : bcast_)
+            send_to(t, htons(port_), &a, static_cast<int>(sizeof(a)));
     }
 
     bool fresh = false;

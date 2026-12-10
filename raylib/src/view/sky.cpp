@@ -172,8 +172,10 @@ void draw_celestial(const TimeOfDay& tod, const Camera3D& cam,
             // Se atenua de dia: sigue ahi, pero el cielo brilla mas que ella
             const double vis_m = clampd(1.0 - tod.daylight() * 0.72, 0.2, 1.0);
             const unsigned char a = static_cast<unsigned char>(255.0 * vis_m);
-            const float r = 17.0f;
-            disc_glow(p.x, p.y, r, Color{226, 230, 220, a}, 4);
+            const float r = 24.0f;
+            // Halo amplio: la luna ilumina el cielo a su alrededor.
+            disc_glow(p.x, p.y, r * 3.2f, Color{120, 140, 190, static_cast<unsigned char>(a / 6)}, 6);
+            disc_glow(p.x, p.y, r, Color{236, 238, 228, a}, 4);
             // La fase se dibuja tapando con el color del cielo un circulo
             // desplazado: es exactamente lo que hace la sombra de la Tierra
             // sobre el disco, y sale con una sola primitiva.

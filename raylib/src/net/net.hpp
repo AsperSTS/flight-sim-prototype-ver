@@ -257,6 +257,7 @@ private:
     double last_scan_ = 0.0;
     std::vector<std::uint32_t> bcast_;   // broadcast dirigido por interfaz
     double bcast_at_ = 0.0;
+    double last_announce_ = 0.0;         // ultimo anuncio periodico del anfitrion
 };
 
 }  // namespace su57

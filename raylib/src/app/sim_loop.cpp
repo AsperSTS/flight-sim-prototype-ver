@@ -75,6 +75,9 @@ void Simulator::set_arcade_mode(bool on) {
 
 void Simulator::start(bool on_runway) {
     dyn.reset(!on_runway);
+    // Siempre se aparece en primera persona (cabina), venga de donde venga.
+    cam.mode = FlightCamera::COCKPIT;
+    cam.center_look();
     fbw.reset();
     tvc.reset();
     trail_.clear();
@@ -485,7 +488,8 @@ void Simulator::key_events() {
             hud.panel_scroll = 0.0f;
         }
 
-    // FOV con +/- y con la rueda (o dos dedos en el trackpad)
+    // FOV con +/- . La rueda YA NO hace zoom: se ajusta en AJUSTES (FOV y
+    // posicion de cabina) y asi no se mueve sin querer con el trackpad.
     if (IsKeyDown(KEY_EQUAL) || IsKeyDown(KEY_KP_ADD)) cam.zoom_fov(-0.6);
     if (IsKeyDown(KEY_MINUS) || IsKeyDown(KEY_KP_SUBTRACT)) cam.zoom_fov(0.6);
     const float wheel = GetMouseWheelMove();
@@ -495,8 +499,6 @@ void Simulator::key_events() {
         // Con el panel lateral delante, la rueda lo recorre (lo hace el HUD).
         if (map.open) map.zoom(wheel);
         else if (hud.show_panel) { /* el HUD la consume */ }
-        else if (IsKeyDown(KEY_LEFT_CONTROL)) cam.zoom(wheel * 0.5);
-        else cam.zoom_fov(-wheel * 0.5);
     }
     // Ajustes en marcha: F2 u O, o el boton de arriba a la derecha.
     if (IsKeyPressed(KEY_O) || IsKeyPressed(KEY_F2)) open_settings = true;
@@ -1728,9 +1730,12 @@ void Simulator::draw(int screen_w, int screen_h) {
         if (show_radar && !hud.show_panel)
             radar.draw(view, dyn.tel, dyn.pos, env.terrain, contacts,
                        weapons.locked, weapons.lock_pos, &weapons);
+        // Resplandor leve en todo el texto del HUD y de la interfaz de combate.
+        ui::set_text_glow(true);
         hud.draw(*this, screen_w, screen_h);
         if (!dyn.tel.crashed && weapons.mission.phase != MissionPhase::DEBRIEF)
             draw_combat_ui(view);
+        ui::set_text_glow(false);
     }
     // El mapa va por encima de TODO, incluido el HUD: mientras se consulta,
     // es lo unico que importa.

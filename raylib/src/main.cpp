@@ -38,6 +38,8 @@ extern "C" __declspec(dllimport) int __stdcall SetConsoleOutputCP(unsigned int c
 #endif
 
 #include "app/config.hpp"
+#include "app/display.hpp"
+#include "app/uinput.hpp"
 #include "app/gamepad_fix.hpp"
 #include "app/save_game.hpp"
 #include "app/sim_loop.hpp"
@@ -200,7 +202,7 @@ int main(int argc, char** argv) {
     const int win_w = a.width_set ? a.width : cfg.width;
     const int win_h = a.height_set ? a.height : cfg.height;
 
-    unsigned flags = FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_HIGHDPI;
+    unsigned flags = su57::display::platform_flags();
     // El posproceso dibuja la escena en un FBO sin MSAA. Pedir MSAA en la
     // ventana no da antialiasing en ese camino y solo cuesta memoria y ancho
     // de banda. Se deja para cuando el post esta apagado.
@@ -210,7 +212,16 @@ int main(int argc, char** argv) {
     // de 28-30 ms. Se mide mejor con vsync apagado y limite 0, y el modo
     // "vsync" se implementa como limite a la frecuencia real del monitor.
     SetConfigFlags(flags);
-    InitWindow(win_w, win_h, "su57-sim");
+    int init_w = win_w, init_h = win_h;
+    // Una resolucion guardada en otro monitor mas grande dejaba la ventana
+    // fuera de pantalla. InitWindow aun no conoce el monitor: se recorta
+    // justo despues, con el monitor ya detectado.
+    InitWindow(init_w, init_h, "su57-sim");
+    {
+        int cw = win_w, ch = win_h;
+        su57::display::clamp_to_monitor(cw, ch);
+        if (cw != win_w || ch != win_h) SetWindowSize(cw, ch);
+    }
     // Icono de ventana. GLFW solo lo aplica en Windows y Linux: en macOS el
     // Dock toma el icono del bundle .app (logo.icns, ver compilar.sh final),
     // asi que aqui no hace nada y tampoco estorba.
@@ -377,6 +388,7 @@ int main(int argc, char** argv) {
         // se duerme, GetFrameTime devuelve segundos enteros y la fisica
         // intentaria recuperarlos de golpe.
         const double dt = std::min(static_cast<double>(GetFrameTime()), 0.10);
+        su57::uin::poll(dt);
         gp_poll_acc += dt;
         if (gp_poll_acc >= 1.0) {
             gp_poll_acc = 0.0;
@@ -569,6 +581,7 @@ int main(int argc, char** argv) {
         // sonando en el menu porque nadie vuelve a llamar a `update`.
         sim.sound.set_active(state == su57::AppState::FLIGHT);
 
+        su57::display::watcher().update();
         BeginDrawing();
         ClearBackground(su57::theme::VOID_);
         switch (state) {
