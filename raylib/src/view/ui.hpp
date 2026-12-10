@@ -81,6 +81,12 @@ void brackets(Rectangle r, float len, Color c, float thickness = 1.0f);
 void hline(float x0, float x1, float y, Color c);
 void vline(float x, float y0, float y1, Color c);
 
+// Fila de menu seleccionada o bajo el raton: relleno en degradado que nace en
+// la barra de acento y se apaga hacia la derecha, barra con halo y filo
+// inferior. Una sola definicion para menu, pausa, ajustes y servidores.
+void row_highlight(Rectangle r, bool active, bool hover,
+                   Color accent = Color{233, 180, 90, 255});
+
 // Barra fina con carril. Es la sustitucion del vumetro de diodos: misma
 // lectura de un golpe, sin fingir una resolucion que el dato no tiene.
 void bar(Rectangle r, double frac, Color fill, Color track);
@@ -93,6 +99,17 @@ void label_rule(float x, float y, float right, const char* s, Color c,
                 Color rule_c);
 
 // --- Controles y simbolos ---------------------------------------------------
+// Iconos de teclas y mandos (Kenney Input Prompts, CC0), cargados de
+// resources/prompts/. `label` es la leyenda del juego ("A", "RT", "ESC",
+// "5"...). Si no hay icono para esa leyenda se cae al dibujo vectorial de
+// keycap/pad_button, asi que una leyenda nueva nunca deja un hueco.
+// Devuelve el ancho dibujado, o 0 si no habia icono y no se dibujo nada.
+float prompt(float x, float y, const char* label, bool pad, float h,
+             Color tint = Color{233, 242, 244, 255});
+// Ancho que ocuparia keycap/pad_button con esa leyenda, para centrar filas
+// antes de dibujarlas.
+float prompt_width(const char* label, bool pad, float size);
+
 // Una tecla dibujada como tecla: cuerpo, borde inferior mas claro (da relieve)
 // y la legenda centrada. Devuelve el ancho para encadenar.
 float keycap(float x, float y, const char* label, float size = 10.0f,

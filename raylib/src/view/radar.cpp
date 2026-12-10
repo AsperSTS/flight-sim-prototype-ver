@@ -131,7 +131,7 @@ void Radar::draw(Rectangle view, const Telemetry& tel, const Vec3& pos,
     // de la referencia y ademas fija un borde estable que el ojo puede usar.
     const Rectangle frame{cx - R - 18.0f, cy - R - 26.0f, 2.0f * R + 36.0f,
                           2.0f * R + 56.0f};
-    ui::glass(frame, 0.50f, 5.0f);
+    ui::glass(frame, 0.50f, theme::R_PANEL);
     ui::brackets(frame, 10.0f, theme::with_alpha(theme::PHOS, 100));
     ui::text(frame.x + 12.0f, frame.y + 8.0f, "RADAR", 8.0f, theme::PHOS_DIM,
              1.6f, ui::Weight::SemiBold);
@@ -337,9 +337,11 @@ void Radar::draw(Rectangle view, const Telemetry& tel, const Vec3& pos,
     const double hdg = std::fmod(tel.yaw * R2D + 360.0, 360.0);
     const std::string hdg_s = TextFormat("%03.0f", hdg);
     const Rectangle hb{cx - 30.0f, cy + R + 8.0f, 60.0f, 17.0f};
-    ui::glass(hb, 0.55f, 3.0f);
-    ui::outline(hb, theme::with_alpha(theme::PHOS_DIM, 170), 3.0f);
-    ui::text_center(cx, hb.y + 3.0f, hdg_s.c_str(), 11.0f, theme::PHOS, 0.8f,
+    // Repite el rumbo del arco superior, que es el primario: aqui va mas
+    // apagado para que el ojo no tenga dos "356" igual de brillantes.
+    ui::glass(hb, theme::A_READOUT, theme::R_READOUT);
+    ui::outline(hb, theme::HAIRLINE_HI, theme::R_READOUT);
+    ui::text_center(cx, hb.y + 3.0f, hdg_s.c_str(), 11.0f, theme::PHOS_MID, 0.8f,
                     ui::Weight::Medium);
 }
 

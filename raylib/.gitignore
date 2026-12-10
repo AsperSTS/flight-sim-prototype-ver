@@ -13,4 +13,6 @@ logs/
 
 # Capturas de pantalla de comprobacion (--captura)
 *.png
+# Excepcion: iconos de teclas y mando (Kenney, CC0) que el juego carga.
+!resources/prompts/*.png
 su57-ajustes.json

@@ -734,9 +734,12 @@ void Simulator::draw_combat_ui(Rectangle view) {
         // Tarjeta de Mision
         const bool rtb = (w.mission.phase == MissionPhase::RTB);
         const Rectangle mbox{lx, ly, lw, 56.0f};
-        ui::glass(mbox, 0.66f, 6.0f);
+        // with_alpha(HAIRLINE, 190) era blanco casi opaco: el borde mas
+        // brillante de la cabina estaba en una tarjeta que no cambia. Pasa a
+        // HAIRLINE_HI; el realce queda para RTB, que si pide accion.
+        ui::glass(mbox, theme::A_PANEL, theme::R_PANEL);
         ui::outline(mbox, rtb ? theme::with_alpha(theme::PHOS, 175)
-                              : theme::with_alpha(theme::HAIRLINE, 190), 6.0f);
+                              : theme::HAIRLINE_HI, theme::R_PANEL);
         ui::icon(rtb ? ui::Icon::Check : ui::Icon::Target,
                  lx + 16.0f, ly + 18.0f, 13.0f, rtb ? theme::PHOS : theme::AMBER);
         ui::text(lx + 30.0f, ly + 9.0f,
@@ -764,10 +767,11 @@ void Simulator::draw_combat_ui(Rectangle view) {
         const Color hcol = (hf > 0.65) ? theme::PHOS
                          : ((hf > 0.30) ? theme::AMBER : theme::RED_);
         const Rectangle hbox{lx, ly, lw, 32.0f};
-        ui::glass(hbox, 0.66f, 5.0f);
-        ui::outline(hbox, (hf <= 0.30) ? theme::RED_ : theme::HAIRLINE, 5.0f);
+        ui::glass(hbox, theme::A_PANEL, theme::R_PANEL);
+        ui::outline(hbox, (hf <= 0.30) ? theme::RED_ : theme::HAIRLINE, theme::R_PANEL);
         ui::icon(ui::Icon::Hull, lx + 15.0f, ly + 16.0f, 12.0f, hcol);
-        ui::text(lx + 28.0f, ly + 5.0f, "CASCO", 8.5f, theme::STEEL_DIM, 1.0f, ui::Weight::SemiBold);
+        // STEEL y no STEEL_DIM: la etiqueta casi no se veia sobre cristal.
+        ui::text(lx + 28.0f, ly + 5.0f, "CASCO", 8.5f, theme::STEEL, 1.0f, ui::Weight::SemiBold);
         ui::text_right(lx + lw - 10.0f, ly + 4.0f,
                        TextFormat("%.0f%%", w.hull), 10.0f, hcol, 0.6f, ui::Weight::SemiBold);
         ui::bar(Rectangle{lx + 28.0f, ly + 20.0f, lw - 38.0f, 4.5f},
@@ -776,15 +780,15 @@ void Simulator::draw_combat_ui(Rectangle view) {
         // Radio del punto de ala (wingman)
         ly += 38.0f;
         const Rectangle wbox{lx, ly, lw, 46.0f};
-        ui::glass(wbox, 0.64f, 5.0f);
-        ui::outline(wbox, theme::HAIRLINE, 5.0f);
+        ui::glass(wbox, theme::A_PANEL, theme::R_PANEL);
+        ui::outline(wbox, theme::HAIRLINE, theme::R_PANEL);
         ui::icon(ui::Icon::Wing, lx + 15.0f, ly + 13.0f, 12.0f,
                  w.wing_alive ? theme::CYAN_ : theme::STEEL_DIM);
         const char* wstate = !w.wing_alive ? "CAIDO"
                            : (w.wing_cmd == WingCmd::FORMATION ? "FORMACION"
                            : (w.wing_cmd == WingCmd::ATTACK ? "ATACAR"
                            : (w.wing_cmd == WingCmd::COVER ? "CUBRIR" : "RTB")));
-        ui::text(lx + 28.0f, ly + 6.0f, "ALA-1", 8.5f, theme::STEEL_DIM, 1.0f, ui::Weight::SemiBold);
+        ui::text(lx + 28.0f, ly + 6.0f, "ALA-1", 8.5f, theme::STEEL, 1.0f, ui::Weight::SemiBold);
         ui::text_right(lx + lw - 10.0f, ly + 6.0f, wstate, 9.0f,
                        w.wing_alive ? theme::CYAN_ : theme::RED_DIM, 0.9f, ui::Weight::SemiBold);
         if (w.wing_alive) {
@@ -946,7 +950,7 @@ void Simulator::draw_death_screen(Rectangle view) {
         const bool hov = CheckCollisionPointRec(mp, r);
         ui::glass(r, hov ? 0.90f : 0.68f, 5.0f);
         ui::outline(r, hov ? accent : theme::HAIRLINE, 5.0f, hov ? 1.5f : 1.0f);
-        const float kw = has_gp ? 22.0f : ui::width(key, 9.0f, 0.5f) + 12.0f;
+        const float kw = ui::prompt_width(key, has_gp, 9.0f);
         const float lw = ui::width(label, 9.5f, 1.0f, ui::Weight::SemiBold);
         const float sx = r.x + (r.width - (kw + lw + 6.0f)) * 0.5f;
         if (has_gp) ui::pad_button(sx, r.y + 10.0f, key, 9.0f);

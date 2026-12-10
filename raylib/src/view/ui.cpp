@@ -1,8 +1,11 @@
 #include "view/ui.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <string>
+#include <unordered_map>
 
 namespace su57 {
 namespace ui {
@@ -66,6 +69,55 @@ float optical_size(float size) {
 
 float cap_height(float size) { return optical_size(size) * 0.72f; }
 
+// --- Iconos de teclas y mandos -----------------------------------------
+// Se cargan todos al arrancar (la carpeta es de ~90 PNG de 128 px) y no bajo
+// demanda: una carga a mitad de cuadro seria un tiron visible justo cuando
+// aparece un aviso, que es cuando el jugador mas mira la pantalla.
+std::unordered_map<std::string, Texture2D> g_prompts;
+
+// Leyenda del juego -> nombre de archivo, sin extension. Vacio si no hay.
+// En mando las cuatro caras llevan su color de consola; el resto son
+// siluetas blancas que se tiñen con la paleta del HUD.
+std::string prompt_key(const char* label, bool pad) {
+    std::string l(label);
+    for (char& c : l) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    auto low = [](std::string t) {
+        for (char& c : t) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return t;
+    };
+    if (pad) {
+        if (l == "A" || l == "B" || l == "X" || l == "Y")
+            return "xbox_button_color_" + low(l);
+        if (l == "LT" || l == "RT" || l == "LB" || l == "RB" || l == "LS" || l == "RS")
+            return "xbox_" + low(l);
+        if (l == "L3") return "xbox_stick_l_press";
+        if (l == "R3") return "xbox_stick_r_press";
+        if (l == "START" || l == "MENU") return "xbox_button_menu";
+        if (l == "BACK" || l == "VIEW") return "xbox_button_view";
+        return "";
+    }
+    if (l == "ENT" || l == "ENTER") return "keyboard_enter";
+    if (l == "ESC") return "keyboard_escape";
+    if (l == "ESPACIO" || l == "SPACE") return "keyboard_space";
+    if (l == "TAB") return "keyboard_tab";
+    if (l == "SHIFT") return "keyboard_shift";
+    if (l == "CTRL") return "keyboard_ctrl";
+    if (l == "+") return "keyboard_plus";
+    if (l == "-") return "keyboard_minus";
+    if (l.size() == 1 && std::isalnum(static_cast<unsigned char>(l[0])))
+        return "keyboard_" + low(l);
+    if (l.size() >= 2 && l[0] == 'F' && std::isdigit(static_cast<unsigned char>(l[1])))
+        return "keyboard_" + low(l);
+    return "";
+}
+
+const Texture2D* prompt_tex(const char* label, bool pad) {
+    const std::string k = prompt_key(label, pad);
+    if (k.empty()) return nullptr;
+    const auto it = g_prompts.find(k);
+    return it == g_prompts.end() ? nullptr : &it->second;
+}
+
 // Rango Latin-1 completo: el texto del programa usa acentos, grados y el
 // punto medio heredado, y una fuente solo ASCII los convertiria en '?'.
 void build_codepoints(int* cps, int& n) {
@@ -90,18 +142,47 @@ void load() {
                 if (!FileExists(path.c_str())) continue;
                 Font f = LoadFontEx(path.c_str(), BASES[b], cps, n);
                 if (f.texture.id == 0 || f.glyphCount <= 0) continue;
-                SetTextureFilter(f.texture, TEXTURE_FILTER_BILINEAR);
+                // El atlas de 36 px se dibuja a 12-14 px en 720p: reducir
+                // casi tres veces con bilineal salta texeles y la letra sale
+                // dentada, como de mapa de bits. Con mipmaps la GPU muestrea
+                // del nivel mas cercano y el coste es nulo por cuadro.
+                GenTextureMipmaps(&f.texture);
+                SetTextureFilter(f.texture, TEXTURE_FILTER_TRILINEAR);
                 g_font[wi][b] = f;
                 g_ok[wi][b] = true;
                 break;
             }
         }
     }
+    // Iconos: la misma busqueda de carpetas que las fuentes, cambiando el
+    // ultimo tramo. Si la carpeta no esta, keycap/pad_button siguen
+    // dibujandose en vectorial y el juego es igual de usable.
+    for (const char* dir : DIRS) {
+        std::string d(dir);
+        const std::string tail = "fonts/";
+        if (d.size() < tail.size()) continue;
+        d.replace(d.size() - tail.size(), tail.size(), "prompts/");
+        if (!DirectoryExists(d.c_str())) continue;
+        FilePathList fl = LoadDirectoryFilesEx(d.c_str(), ".png", false);
+        for (unsigned i = 0; i < fl.count; ++i) {
+            Texture2D t = LoadTexture(fl.paths[i]);
+            if (t.id == 0) continue;
+            // Se dibujan a 18-22 px desde 128: sin mipmaps saldrian con
+            // escalones, igual que la tipografia pequena.
+            GenTextureMipmaps(&t);
+            SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR);
+            g_prompts[GetFileNameWithoutExt(fl.paths[i])] = t;
+        }
+        UnloadDirectoryFiles(fl);
+        if (!g_prompts.empty()) break;
+    }
     g_loaded = true;
 }
 
 void unload() {
     if (!g_loaded) return;
+    for (auto& kv : g_prompts) UnloadTexture(kv.second);
+    g_prompts.clear();
     for (int wi = 0; wi < WEIGHTS; ++wi)
         for (int b = 0; b < 2; ++b)
             if (g_ok[wi][b]) {
@@ -125,10 +206,16 @@ void text(float x, float y, const char* s, float size, Color c, float tracking,
     if (!s || !*s || size <= 0.0f) return;
     const float sz = optical_size(size);
     Font& f = pick(sz, w);
+    // Origen en pixel entero: con coordenadas fraccionarias el filtro reparte
+    // cada trazo entre dos columnas y la letra pequena pierde el borde.
+    const float px = std::round(x), py = std::round(y);
+    // Sombra a un pixel exacto y menos opaca. A 1.2 px caia entre pixeles y,
+    // escalada en HiDPI, se leia como un contorno negro que ensuciaba la
+    // letra en vez de separarla del cielo.
     if (g_shadow)
-        DrawTextEx(f, s, Vector2{x + 1.2f, y + 1.2f}, sz, tracking,
-                   Color{0, 0, 0, 165});
-    DrawTextEx(f, s, Vector2{x, y}, sz, tracking, c);
+        DrawTextEx(f, s, Vector2{px + 1.0f, py + 1.0f}, sz, tracking,
+                   Color{0, 0, 0, static_cast<unsigned char>(c.a * 0.55f)});
+    DrawTextEx(f, s, Vector2{px, py}, sz, tracking, c);
 }
 
 void set_text_shadow(bool on) { g_shadow = on; }
@@ -188,18 +275,37 @@ std::vector<std::string> wrap(const char* s, float size, float max_w,
 // --------------------------------------------------------------------------
 void glass(Rectangle r, float alpha, float radius) {
     if (r.width <= 0.0f || r.height <= 0.0f) return;
+    radius = theme::snap_radius(radius);
     const float half = std::min(r.width, r.height) * 0.5f;
     const float round = (half > 0.0f) ? std::min(1.0f, radius / half) : 0.0f;
+    const float a = std::clamp(alpha, 0.0f, 1.0f);
+    // Sombra de caida: un rectangulo mas, desplazado 2 px, separa el panel
+    // del mundo y le da el relieve de una capa flotante. Es lo que distingue
+    // un panel actual de una caja plana pintada sobre la imagen.
+    DrawRectangleRounded(Rectangle{r.x, r.y + 2.0f, r.width, r.height}, round, 8,
+                         Color{0, 0, 0, static_cast<unsigned char>(70.0f * a)});
     DrawRectangleRounded(r, round, 8,
                          theme::with_alpha(theme::INK,
-                                           static_cast<unsigned char>(
-                                               std::clamp(alpha, 0.0f, 1.0f)
-                                               * 255.0f)));
+                                           static_cast<unsigned char>(a * 255.0f)));
+    // Brillo superior: degradado de 12 px dentro del radio, de blanco tenue a
+    // nada. Simula la luz cayendo sobre el cristal sin dibujar otro borde.
+    // Se omite en cajas bajas, donde el degradado ocuparia todo el panel.
+    const float gh = std::min(12.0f, r.height * 0.4f);
+    if (r.width > 2.0f * radius && gh > 3.0f)
+        DrawRectangleGradientV(static_cast<int>(r.x + radius),
+                               static_cast<int>(r.y + 1.0f),
+                               static_cast<int>(r.width - 2.0f * radius),
+                               static_cast<int>(gh),
+                               Color{255, 255, 255, 16}, Color{255, 255, 255, 0});
     DrawRectangleRoundedLines(r, round, 8, 1.0f, theme::HAIRLINE);
+    // Filo superior mas claro que el resto del borde: acento de una linea.
+    if (r.width > 2.0f * radius)
+        hline(r.x + radius, r.x + r.width - radius, r.y, theme::HAIRLINE_HI);
 }
 
 void outline(Rectangle r, Color c, float radius, float thickness) {
     if (r.width <= 0.0f || r.height <= 0.0f) return;
+    radius = theme::snap_radius(radius);
     const float half = std::min(r.width, r.height) * 0.5f;
     const float round = (half > 0.0f) ? std::min(1.0f, radius / half) : 0.0f;
     DrawRectangleRoundedLines(r, round, 8, thickness, c);
@@ -239,6 +345,27 @@ void brackets(Rectangle r, float len, Color c, float thickness) {
     box(r.x + r.width - t, r.y + r.height - l, t, l);
 }
 
+void row_highlight(Rectangle r, bool active, bool hover, Color accent) {
+    if (!active && !hover) return;
+    const int x = static_cast<int>(r.x), y = static_cast<int>(r.y);
+    const int w = static_cast<int>(r.width), h = static_cast<int>(r.height);
+    if (active) {
+        // El degradado muere hacia la derecha: la fila se lee como una luz
+        // que sale de la barra, no como una caja encendida.
+        DrawRectangleGradientH(x, y, w, h, theme::with_alpha(accent, 46),
+                               theme::with_alpha(accent, 0));
+        // Halo de la barra (mas ancho y tenue) y barra solida encima.
+        DrawRectangle(x, y + 3, 7, h - 6, theme::with_alpha(accent, 38));
+        DrawRectangle(x, y + 3, 3, h - 6, accent);
+        // Filo inferior que se desvanece, como la linea de la referencia.
+        DrawRectangleGradientH(x, y + h - 1, w, 1, theme::with_alpha(accent, 190),
+                               theme::with_alpha(accent, 0));
+    } else {
+        DrawRectangle(x, y, w, h, Color{255, 255, 255, 8});
+        DrawRectangle(x, y + 4, 2, h - 8, theme::with_alpha(accent, 90));
+    }
+}
+
 void bar(Rectangle r, double frac, Color fill, Color track) {
     const float round = std::min(1.0f, r.height * 0.5f / (r.height * 0.5f + 0.001f));
     DrawRectangleRounded(r, round, 6, track);
@@ -265,7 +392,32 @@ void label_rule(float x, float y, float right, const char* s, Color c,
     if (right > end) hline(end, right, y + 6.5f, rule_c);
 }
 
+float prompt(float x, float y, const char* label, bool pad, float h, Color tint) {
+    const Texture2D* t = prompt_tex(label, pad);
+    if (!t) return 0.0f;
+    // Las cuatro caras del mando ya traen su color: teñirlas lo estropearia.
+    const bool colored = pad && std::string(label).size() == 1;
+    const Rectangle src{0, 0, static_cast<float>(t->width), static_cast<float>(t->height)};
+    // Sombra de un pixel: una silueta blanca sobre cielo claro desaparece.
+    DrawTexturePro(*t, src, Rectangle{std::round(x) + 1.0f, std::round(y) + 1.0f, h, h},
+                   Vector2{0, 0}, 0.0f, Color{0, 0, 0, 120});
+    DrawTexturePro(*t, src, Rectangle{std::round(x), std::round(y), h, h},
+                   Vector2{0, 0}, 0.0f, colored ? WHITE : tint);
+    return h;
+}
+
+float prompt_width(const char* label, bool pad, float size) {
+    if (prompt_tex(label, pad)) return size * 1.9f;
+    if (pad) {
+        const bool face = label[1] == 0 &&
+            (label[0] == 'A' || label[0] == 'B' || label[0] == 'X' || label[0] == 'Y');
+        return face ? size * 1.9f : width(label, size, 0.8f, Weight::SemiBold) + size * 1.4f;
+    }
+    return std::max(size * 1.9f, width(label, size, 0.8f, Weight::SemiBold) + size * 1.1f);
+}
+
 float keycap(float x, float y, const char* label, float size, Color tint) {
+    if (const float w = prompt(x, y, label, false, size * 1.9f, tint)) return w;
     const float tw = width(label, size, 0.8f, Weight::SemiBold);
     const float w = std::max(size * 1.9f, tw + size * 1.1f);
     const float h = size * 1.9f;
@@ -282,6 +434,7 @@ float keycap(float x, float y, const char* label, float size, Color tint) {
 }
 
 float pad_button(float x, float y, const char* label, float size) {
+    if (const float w = prompt(x, y, label, true, size * 1.9f, theme::BONE)) return w;
     const float h = size * 1.9f;
     Color c{233, 242, 244, 255};
     const char l = label[0];
@@ -312,7 +465,9 @@ float pad_button(float x, float y, const char* label, float size) {
 float hint(float x, float y, const char* key, const char* action, bool pad, Color action_c) {
     const float w = pad ? pad_button(x, y, key) : keycap(x, y, key);
     const float h = 19.0f;
-    text(x + w + 6.0f, y + (h - cap_height(10.0f)) * 0.5f, action, 10.0f, action_c, 1.2f,
+    // -2: el texto se posiciona por su caja de linea y no por la mayuscula;
+    // sin el ajuste el rotulo queda ~3 px por debajo del centro del icono.
+    text(x + w + 6.0f, y + (h - cap_height(10.0f)) * 0.5f - 2.0f, action, 10.0f, action_c, 1.2f,
          Weight::Medium);
     return w + 6.0f + width(action, 10.0f, 1.2f, Weight::Medium) + 16.0f;
 }

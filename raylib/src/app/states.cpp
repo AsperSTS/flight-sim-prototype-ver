@@ -9,6 +9,7 @@
 
 #include "view/theme.hpp"
 #include "view/ui.hpp"
+#include "view/videobg.hpp"
 #include "view/units.hpp"
 
 namespace su57 {
@@ -35,6 +36,19 @@ int nearest(const double (&table)[N], double v) {
 
 int wrap(int i, int n) { return ((i % n) + n) % n; }
 
+// Los ajustes guardan el valor como texto ("SI", "APAGADOS"...). Para dibujar
+// un interruptor hace falta saber si es booleano y en que estado; se deduce
+// del propio texto en vez de anadir un tipo a cada fila de Settings::Row, que
+// obligaria a tocar app/states.hpp y los ~40 constructores de filas.
+bool bool_state(const std::string& v, bool& on) {
+    static const char* const ON[] = {"SI", "ACTIVA", "ACTIVO", "ACTIVOS"};
+    static const char* const OFF[] = {"NO", "DESACTIVADA", "APAGADA", "APAGADO",
+                                      "APAGADOS", "SIN BRUMA"};
+    for (const char* t : ON)  if (v == t) { on = true;  return true; }
+    for (const char* t : OFF) if (v == t) { on = false; return true; }
+    return false;
+}
+
 }  // namespace
 
 // ==========================================================================
@@ -57,6 +71,18 @@ void LoadingScreen::run_all() {
 }
 
 namespace {
+// Video del menu principal. Estatico de archivo y no miembro de Menu para no
+// tocar app/states.hpp por un detalle de presentacion; solo el menu lo usa.
+// Un video por aparato; al cambiar de jet se funde del anterior al nuevo.
+VideoBg g_menu_video[2];       // 0 = Su-57, 1 = F-22
+bool g_menu_video_tried = false;
+int g_vid_cur = 0, g_vid_prev = 0;
+float g_vid_fade = 1.0f;       // 0 = solo el anterior, 1 = solo el actual
+// Foto de la pantalla de carga (se carga en el primer cuadro y no se libera:
+// 4 MB de VRAM durante toda la sesion no justifican la logica de descarga).
+Texture2D g_loading_bg{};
+bool g_loading_bg_tried = false;
+
 // Fondo de las pantallas de aplicacion: gradiente casi negro, una rejilla
 // apenas visible y un halo frio. El negro plano se lee como un fallo de
 // video; el degradado da profundidad sin competir con el contenido.
@@ -81,7 +107,7 @@ void screen_bg(int w, int h) {
 // Silueta del aparato vista desde arriba, en lineas. Es el unico dibujo
 // "tecnico" de la interfaz y sirve para llenar la pantalla de carga sin una
 // foto: un plano de tres cuartos, como la referencia.
-void jet_top_view(float cx, float cy, float length, Color c) {
+void jet_top_view(float cx, float cy, float length, Color c, bool vertical = false) {
     // Mitad de estribor, de morro a tobera. x hacia delante, y hacia fuera.
     static const float HALF[][2] = {
         {11.8f, 0.00f}, {8.0f, 0.50f},  {5.2f, 0.85f},  {1.6f, 1.15f},
@@ -91,101 +117,137 @@ void jet_top_view(float cx, float cy, float length, Color c) {
     constexpr int N = sizeof(HALF) / sizeof(HALF[0]);
     constexpr float SPAN_UNITS = 20.6f;
     const float k = length / SPAN_UNITS;
+    // (x adelante, y lateral) -> pantalla. Horizontal: morro a la derecha.
+    // Vertical: morro arriba, como el icono de la referencia de carga.
+    auto P = [&](float x, float y) {
+        return vertical ? Vector2{cx + y * k, cy - x * k}
+                        : Vector2{cx + x * k, cy + y * k};
+    };
     std::vector<Vector2> pts;
     pts.reserve(2 * N + 1);
-    for (int i = 0; i < N; ++i)
-        pts.push_back(Vector2{cx + HALF[i][0] * k, cy - HALF[i][1] * k});
-    for (int i = N - 1; i >= 0; --i)
-        pts.push_back(Vector2{cx + HALF[i][0] * k, cy + HALF[i][1] * k});
+    for (int i = 0; i < N; ++i) pts.push_back(P(HALF[i][0], -HALF[i][1]));
+    for (int i = N - 1; i >= 0; --i) pts.push_back(P(HALF[i][0], HALF[i][1]));
     pts.push_back(pts.front());
     DrawLineStrip(pts.data(), static_cast<int>(pts.size()), c);
-    DrawLineEx(Vector2{cx + 13.0f * k, cy}, Vector2{cx - 9.2f * k, cy}, 1.0f, c);
+    DrawLineEx(P(13.0f, 0.0f), P(-9.2f, 0.0f), 1.0f, c);
     // Cabina: una elipse de lineas sobre el morro
-    const float ax = cx + 4.4f * k, ay = cy, rx = 1.6f * k, ry = 0.55f * k;
+    const float ax = 4.4f, rx = 1.6f, ry = 0.55f;
     for (int i = 0; i < 24; ++i) {
         const float a0 = 2.0f * PI * i / 24.0f, a1 = 2.0f * PI * (i + 1) / 24.0f;
-        DrawLineEx(Vector2{ax + rx * std::cos(a0), ay + ry * std::sin(a0)},
-                   Vector2{ax + rx * std::cos(a1), ay + ry * std::sin(a1)}, 1.0f,
-                   c);
+        DrawLineEx(P(ax + rx * std::cos(a0), ry * std::sin(a0)),
+                   P(ax + rx * std::cos(a1), ry * std::sin(a1)), 1.0f, c);
     }
 }
 }  // namespace
 
 void LoadingScreen::draw(int w, int h) const {
-    screen_bg(w, h);
-    const float x0 = 56.0f, x1 = static_cast<float>(w) - 56.0f;
+    if (!g_loading_bg_tried) {
+        g_loading_bg_tried = true;
+        g_loading_bg = load_jpeg_texture("ui/loading-bg.jpg");
+    }
+    const float W = static_cast<float>(w), H = static_cast<float>(h);
+    const bool photo = g_loading_bg.id != 0;
+    if (photo) {
+        draw_cover(g_loading_bg, w, h);
+        // Cielo: un velo leve arriba. Suelo: degradado largo hacia casi negro,
+        // que es donde viven el briefing y la barra. Sin el degradado el texto
+        // blanco competiria con la nieve iluminada de la pista.
+        DrawRectangleGradientV(0, 0, w, static_cast<int>(H * 0.22f),
+                               Color{4, 6, 10, 120}, Color{4, 6, 10, 0});
+        DrawRectangleGradientV(0, static_cast<int>(H * 0.50f), w,
+                               static_cast<int>(H * 0.50f),
+                               Color{4, 6, 10, 0}, Color{4, 6, 10, 238});
+    } else {
+        screen_bg(w, h);
+    }
+    const float x0 = std::max(48.0f, W * 0.052f), x1 = W - x0;
 
-    // --- Plano del aparato, al fondo --------------------------------------
-    // Silueta de tres cuartos entre el centro y la derecha, muy tenue: da
-    // materia a la pantalla sin competir con los datos.
-    jet_top_view(static_cast<float>(w) * 0.58f, static_cast<float>(h) * 0.47f,
-                 static_cast<float>(h) * 0.56f,
-                 theme::with_alpha(theme::PHOS, 20));
-    ui::text(static_cast<float>(w) * 0.58f - ui::width("VISTA SUPERIOR", 10.0f, 2.0f) * 0.5f,
-             static_cast<float>(h) * 0.47f + static_cast<float>(h) * 0.36f,
-             "VISTA SUPERIOR", 10.0f, theme::with_alpha(theme::PHOS, 55),
-             2.0f, ui::Weight::SemiBold);
-
-    // --- Bloque de mision, arriba a la izquierda ---------------------------
-    const Rectangle head{x0, 40.0f, 640.0f, 96.0f};
-    ui::glass(head, 0.34f, 4.0f);
-    ui::brackets(head, 14.0f, theme::with_alpha(theme::PHOS, 100));
-    ui::text(x0 + 22.0f, 54.0f, "OPERACION: PRUEBA DE VUELO // SECTOR 04",
-             18.0f, theme::BONE, 1.6f, ui::Weight::SemiBold);
-    ui::hline(x0 + 22.0f, x0 + 618.0f, 80.0f, theme::HAIRLINE);
-    ui::text(x0 + 22.0f, 87.0f,
-             "SU-57 FELON   /   DINAMICA 6 GDL   /   FISICA 240 HZ   /   "
-             "MUNDO 256 KM",
-             11.0f, theme::STEEL_DIM, 1.2f);
-
-    // --- Progreso ----------------------------------------------------------
     const double frac = tasks_.empty()
                         ? 1.0
                         : static_cast<double>(done_) / tasks_.size();
-    const float bar_y = static_cast<float>(h) - 118.0f;
+    const float bar_y = H - 78.0f;
 
-    // Ultimas tareas: solo las que caben, de la mas vieja a la actual.
-    const int shown = 5;
-    const std::size_t last = tasks_.empty() ? 0 : done_;
-    const std::size_t first = (last > static_cast<std::size_t>(shown))
-                              ? last - shown : 0;
-    float ty = bar_y - 30.0f - 20.0f * static_cast<float>(last - first);
-    for (std::size_t i = first; i < last; ++i) {
-        const bool current = (i + 1 == done_) && !finished_;
-        const Color c = current ? theme::AMBER : theme::STEEL;
-        ui::text(x0, ty, current ? ">>" : "+", 10.5f, c, 1.2f,
-                 ui::Weight::SemiBold);
-        ui::text(x0 + 30.0f, ty, tasks_[i].label.c_str(), 10.5f, c, 0.8f);
-        ty += 20.0f;
+    // --- Briefing, abajo a la izquierda ------------------------------------
+    // Icono vertical del aparato + titulo + objetivos, como la referencia.
+    // Los datos tecnicos (fisica, mundo) bajan a una linea tenue: son
+    // informacion de ingenieria, no de mision, y no deben ganar al titulo.
+    const float by = bar_y - 150.0f;
+    jet_top_view(x0 + 44.0f, by + 62.0f, 112.0f, theme::with_alpha(theme::BONE, 225), true);
+    const float tx = x0 + 120.0f;
+    ui::text(tx, by + 2.0f, "BRIEFING OPERATIVO", 10.0f, theme::PHOS_MID, 3.0f,
+             ui::Weight::SemiBold);
+    ui::text(tx, by + 20.0f, "OPERACION: PRUEBA DE VUELO", 25.0f, theme::BONE, 1.2f,
+             ui::Weight::Medium);
+    ui::text(tx, by + 58.0f, "Domina el Su-57 en el sector 04.", 14.0f, theme::STEEL, 0.4f);
+    ui::text(tx, by + 78.0f, "Asegura el espacio aereo.", 14.0f, theme::STEEL, 0.4f);
+    ui::text(tx, by + 108.0f,
+             "SU-57 FELON   /   DINAMICA 6 GDL   /   FISICA 240 HZ   /   MUNDO 256 KM",
+             9.5f, theme::STEEL, 1.4f);
+
+    // --- Consejo de vuelo, arriba a la izquierda ----------------------------
+    // El juego es didactico: la espera es el mejor momento para una idea de
+    // fisica de vuelo. Se elige uno por carga (no por cuadro, o cambiaria
+    // cada fraccion de segundo y no daria tiempo a leerlo).
+    static const char* const TIPS[] = {
+        "La sustentacion depende del angulo de ataque, no solo de la velocidad: "
+        "pasado el angulo critico el ala entra en perdida aunque vueles rapido.",
+        "El empuje vectorial da control a baja velocidad, cuando las superficies "
+        "aerodinamicas casi no tienen aire que desviar.",
+        "Energia = altura + velocidad. Cambiar una por otra sin perderla es la "
+        "base de toda maniobra de combate.",
+        "Un giro cerrado multiplica tu peso aparente (factor de carga, en g). "
+        "Cuanto mas cierras, mas sufre la estructura y el piloto.",
+        "A mayor altitud el aire es menos denso: la velocidad indicada baja "
+        "aunque la velocidad verdadera siga subiendo.",
+        "La postcombustion gasta combustible muy deprisa. Usala para ganar "
+        "energia, no para el crucero.",
+    };
+    static const int tip_idx = static_cast<int>(
+        static_cast<long long>(GetTime() * 1000.0) % (sizeof(TIPS) / sizeof(TIPS[0])));
+    {
+        const float tw = std::min(540.0f, W * 0.42f);
+        const auto lines = ui::wrap(TIPS[tip_idx], 13.0f, tw - 44.0f, 0.3f);
+        const float th = 44.0f + 19.0f * static_cast<float>(lines.size());
+        const Rectangle tb{x0, 40.0f, tw, th};
+        ui::glass(tb, 0.50f, theme::R_PANEL);
+        ui::brackets(tb, 12.0f, theme::with_alpha(theme::PHOS, 110));
+        ui::text(tb.x + 22.0f, tb.y + 16.0f, "CONSEJO DE VUELO", 9.5f, theme::AMBER,
+                 2.6f, ui::Weight::SemiBold);
+        float ly = tb.y + 38.0f;
+        for (const std::string& ln : lines) {
+            ui::text(tb.x + 22.0f, ly, ln.c_str(), 13.0f, theme::BONE, 0.3f);
+            ly += 19.0f;
+        }
     }
 
-    // Carril y relleno. El punto del extremo es el cursor de carga, no un
-    // adorno: marca exactamente hasta donde ha llegado el trabajo.
-    const Rectangle track{x0, bar_y, x1 - x0, 3.0f};
-    ui::bar(track, frac, theme::PHOS, theme::with_alpha(theme::PHOS_LOW, 170));
-    const float px = x0 + static_cast<float>(frac) * track.width;
-    DrawCircleV(Vector2{px, bar_y + 1.5f}, 4.0f, theme::BONE);
+    // --- Barra de progreso --------------------------------------------------
+    // Halo ancho y tenue debajo de la linea y un punto luminoso en la cabeza:
+    // la barra "emite" luz como el resto de la interfaz, y la cabeza marca
+    // exactamente hasta donde llego el trabajo.
+    const float bw = x1 - x0;
+    const float fx = x0 + static_cast<float>(frac) * bw;
+    ui::bar(Rectangle{x0, bar_y, bw, 3.0f}, 1.0, theme::with_alpha(theme::PHOS_LOW, 170),
+            theme::with_alpha(theme::PHOS_LOW, 170));
+    DrawRectangle(static_cast<int>(x0), static_cast<int>(bar_y) - 3,
+                  static_cast<int>(fx - x0), 9, theme::with_alpha(theme::PHOS, 30));
+    DrawRectangle(static_cast<int>(x0), static_cast<int>(bar_y),
+                  static_cast<int>(fx - x0), 3, theme::PHOS);
+    DrawCircleGradient(static_cast<int>(fx), static_cast<int>(bar_y) + 1, 14.0f,
+                       theme::with_alpha(theme::PHOS, 110), BLANK);
+    DrawCircleV(Vector2{fx, bar_y + 1.5f}, 3.0f, theme::BONE);
 
-    ui::text(x0, bar_y + 18.0f, "CARGANDO DATOS DE MISION", 12.0f,
-             theme::STEEL, 2.4f, ui::Weight::SemiBold);
-    ui::text_right(x1, bar_y + 8.0f, TextFormat("%3.0f %%", frac * 100.0),
-                   24.0f, theme::BONE, 1.0f, ui::Weight::Medium);
-
-    // --- Indicador radial, abajo a la derecha ------------------------------
-    const Vector2 rc{x1 - 52.0f, bar_y - 62.0f};
-    constexpr float rr = 32.0f;
-    DrawRing(rc, rr, rr + 2.0f, 0.0f, 360.0f, 48,
-             theme::with_alpha(theme::PHOS_LOW, 200));
-    DrawRing(rc, rr, rr + 2.0f, -90.0f,
-             -90.0f + 360.0f * static_cast<float>(frac), 48, theme::PHOS);
-    ui::text_center(rc.x, rc.y - 10.0f,
-                    TextFormat("%.0f", frac * 100.0), 17.0f, theme::BONE, 0.5f,
-                    ui::Weight::Medium);
-    ui::text_center(rc.x, rc.y + 12.0f, "%", 9.0f, theme::STEEL_DIM, 1.0f);
+    ui::text(x0, bar_y + 14.0f,
+             TextFormat("CARGANDO DATOS DE MISION  /  %.0f%%", frac * 100.0),
+             13.0f, theme::PHOS_MID, 1.6f, ui::Weight::Medium);
+    // Solo la tarea en curso, a la derecha: cinco lineas de historial eran
+    // ruido de depuracion para quien solo espera.
+    if (!tasks_.empty() && !finished_ && done_ > 0) {
+        ui::text_right(x1, bar_y + 14.0f, tasks_[done_ - 1].label.c_str(), 11.0f,
+                       theme::AMBER, 1.2f);
+    }
 
     if (finished_ && (static_cast<int>(GetTime() * 2.5) % 2) == 0)
-        ui::text_center(static_cast<float>(w) * 0.5f,
-                        static_cast<float>(h) - 56.0f,
+        ui::text_center(W * 0.5f, bar_y - 44.0f,
                         "PULSA UNA TECLA O HAZ CLIC PARA CONTINUAR", 13.0f,
                         theme::PHOS, 2.2f, ui::Weight::SemiBold);
 }
@@ -343,12 +405,55 @@ void Menu::handle_keys() {
 }
 
 void Menu::draw(const WireMesh& jet, Su57Model& model, int w, int h) {
-    screen_bg(w, h);
+    // El video se intenta abrir una sola vez: si faltan los fotogramas se
+    // vuelve al gradiente de siempre sin reintentar la busqueda cada cuadro.
+    if (!g_menu_video_tried) {
+        g_menu_video_tried = true;
+        g_menu_video[0].open("su57");
+        g_menu_video[1].open("f22");
+        g_vid_cur = g_vid_prev = (aircraft == 1) ? 1 : 0;
+    }
+    // Si falta el video del aparato elegido se usa el otro antes que nada.
+    int want = (aircraft == 1) ? 1 : 0;
+    if (!g_menu_video[want].ready()) want = 1 - want;
+    const bool vid = g_menu_video[want].ready();
+    if (vid) {
+        if (want != g_vid_cur) {
+            g_vid_prev = g_vid_cur;
+            g_vid_cur = want;
+            g_vid_fade = 0.0f;
+        }
+        // 0.5 s: lo bastante lento para leerse como fundido y lo bastante
+        // corto para que el menu no parezca ir con retraso.
+        g_vid_fade = std::min(1.0f, g_vid_fade + GetFrameTime() / 0.5f);
+        const double now = GetTime();
+        if (g_vid_fade < 1.0f) {
+            g_menu_video[g_vid_prev].update(now);
+            g_menu_video[g_vid_prev].draw(w, h);
+        }
+        g_menu_video[g_vid_cur].update(now);
+        g_menu_video[g_vid_cur].draw(
+            w, h, static_cast<unsigned char>(g_vid_fade * 255.0f));
+        DrawRectangle(0, 0, w, h, Color{4, 6, 10, 46});
+        // Sombra lateral: la lista de opciones vive pegada a la izquierda y
+        // el cielo de la foto es claro. El degradado muere antes de llegar al
+        // avion para no apagarlo, y una viñeta inferior asienta la barra de
+        // estado.
+        DrawRectangleGradientH(0, 0, static_cast<int>(w * 0.62f), h,
+                               Color{4, 6, 10, 232}, Color{4, 6, 10, 0});
+        DrawRectangleGradientV(0, h - 140, w, 140, Color{4, 6, 10, 0},
+                               Color{4, 6, 10, 170});
+    } else {
+        screen_bg(w, h);
+    }
     const Vector2 mouse = GetMousePosition();
 
     // --- Jet, a la derecha ------------------------------------------------
     // En su propia textura con fondo transparente: asi flota sobre el
-    // degradado en vez de quedar dentro de un rectangulo negro.
+    // degradado en vez de quedar dentro de un rectangulo negro. Con el video
+    // de fondo se omite: el video ya trae su propio Su-57 y dos aviones
+    // superpuestos se leerian como un error.
+    if (!vid) {
     const float dest_x = static_cast<float>(w) * 0.40f;
     const float dest_w = static_cast<float>(w) - dest_x;
     const int rw = std::max(320, std::min(820, static_cast<int>(dest_w)));
@@ -388,6 +493,7 @@ void Menu::draw(const WireMesh& jet, Su57Model& model, int w, int h) {
                              -static_cast<float>(rh)},
                    Rectangle{dest_x, 0.0f, dest_w, static_cast<float>(h)},
                    Vector2{0.0f, 0.0f}, 0.0f, WHITE);
+    }  // !vid
 
     // --- Encabezado + selector de aeronave (Su-57 Felon / F-22 Raptor) ----
     const bool is_f22 = (aircraft == 1);
@@ -439,12 +545,7 @@ void Menu::draw(const WireMesh& jet, Su57Model& model, int w, int h) {
         const bool disabled = (i == CONTINUE_SAVE && !saved.valid);
         const bool act = (i == sel) && !disabled;
         const bool hover = !disabled && CheckCollisionPointRec(mouse, r);
-        if (act || hover) {
-            ui::glass(r, act ? 0.55f : 0.30f, 3.0f);
-            DrawRectangle(static_cast<int>(r.x), static_cast<int>(r.y) + 4, 2,
-                          static_cast<int>(r.height) - 8,
-                          act ? theme::AMBER : theme::with_alpha(theme::AMBER, 90));
-        }
+        ui::row_highlight(r, act, hover);
         const Color cl = disabled ? theme::STEEL_DIM
                        : (act ? (i == CONTINUE_SAVE ? theme::PHOS : theme::BONE)
                               : (hover ? theme::BONE : theme::STEEL));
@@ -504,7 +605,8 @@ void Menu::draw(const WireMesh& jet, Su57Model& model, int w, int h) {
              9.5f, theme::STEEL, 1.4f);
     ui::text_right(static_cast<float>(w) - 56.0f,
                    static_cast<float>(h) - 38.0f,
-                   "v0.7   /   CABINA SU-57   /   240 HZ", 9.5f,
+                   (aircraft == 1 ? "v0.7   /   CABINA F-22   /   240 HZ"
+                                   : "v0.7   /   CABINA SU-57   /   240 HZ"), 9.5f,
                    theme::STEEL, 1.6f);
 }
 
@@ -570,10 +672,11 @@ void Settings::build() {
                 if (std::abs(T[k].w - c.width) < std::abs(T[i].w - c.width)) i = k;
             const R r = T[wrap(i + d, 5)];
             c.width = r.w; c.height = r.h;
-            SetWindowSize(c.width, c.height);
+            // En macOS Retina, SetWindowSize en caliente desplaza el viewport
+            // y deja una banda negra. Se guarda y se aplica al reiniciar.
             w();
         },
-        "Se aplica al momento. La ventana se puede redimensionar a mano."});
+        "Se aplica al reiniciar. La ventana se puede redimensionar a mano."});
 
     rows_.push_back({
         "PANTALLA COMPLETA",
@@ -1015,7 +1118,7 @@ void Settings::draw(int w, int h) const {
     for (int t = 0; t < ng; ++t) {
         const Rectangle r = tab_rect(t, ng, w);
         const bool act = (t == tab_);
-        const Color c = act ? theme::BONE : theme::STEEL;
+        const Color c = act ? theme::AMBER : theme::STEEL;
         ui::text_center(r.x + r.width * 0.5f, r.y + 15.0f, groups_[t].title,
                         11.0f, c, 1.8f,
                         act ? ui::Weight::SemiBold : ui::Weight::Regular);
@@ -1045,19 +1148,48 @@ void Settings::draw(int w, int h) const {
         const Rectangle r = row_rect(i, w);
         const bool act = (i == sel);
         const bool hover = CheckCollisionPointRec(m, r);
-        if (act)
-            DrawRectangleRec(r, theme::rgb(255, 255, 255, 14));
-        else if (hover)
-            DrawRectangleRec(r, theme::rgb(255, 255, 255, 6));
-        if (act)
-            DrawRectangle(static_cast<int>(r.x), static_cast<int>(r.y) + 4, 2,
-                          static_cast<int>(r.height) - 8, theme::AMBER);
+        ui::row_highlight(r, act, hover);
         ui::text(r.x + 20.0f, r.y + 12.0f, rows_[i].label, 14.5f,
                  act ? theme::BONE : theme::STEEL, 0.8f);
         const std::string v = rows_[i].value();
-        ui::text_right(r.x + r.width - 20.0f, r.y + 11.0f, v.c_str(), 14.0f,
-                       act ? theme::AMBER : theme::PHOS_MID, 0.6f,
-                       ui::Weight::Medium);
+        const float vr = r.x + r.width - 20.0f;
+        const float vcy = r.y + r.height * 0.5f - 3.0f;
+        bool on = false;
+        if (bool_state(v, on)) {
+            // Interruptor: la lectura de un golpe, sin leer la palabra.
+            const float tw = 38.0f, th = 18.0f;
+            const Rectangle tr{vr - tw, vcy - th * 0.5f, tw, th};
+            const Color accent = act ? theme::AMBER : theme::PHOS_MID;
+            DrawRectangleRounded(tr, 1.0f, 12,
+                                 on ? theme::with_alpha(accent, 70)
+                                    : Color{255, 255, 255, 14});
+            DrawRectangleRoundedLines(tr, 1.0f, 12, 1.0f,
+                                      on ? accent : theme::HAIRLINE_HI);
+            const float kx = on ? tr.x + tw - th * 0.5f : tr.x + th * 0.5f;
+            DrawCircleV(Vector2{kx, vcy}, th * 0.5f - 3.5f,
+                        on ? accent : theme::STEEL_DIM);
+        } else {
+            // Chip con el valor. Las flechas solo aparecen en la fila activa:
+            // avisan de que izquierda/derecha cambian el valor.
+            const float cw = ui::width(v.c_str(), 14.0f, 0.6f, ui::Weight::Medium) + 28.0f;
+            const Rectangle chip{vr - cw, vcy - 14.0f, cw, 28.0f};
+            const Color accent = act ? theme::AMBER : theme::PHOS_MID;
+            DrawRectangleRounded(chip, 0.25f, 8, Color{255, 255, 255, 10});
+            DrawRectangleRoundedLines(chip, 0.25f, 8, 1.0f,
+                                      act ? theme::with_alpha(accent, 190)
+                                          : theme::HAIRLINE);
+            ui::text_center(chip.x + cw * 0.5f, chip.y + 5.0f, v.c_str(), 14.0f,
+                            accent, 0.6f, ui::Weight::Medium);
+            if (act) {
+                for (int sdir : {-1, 1}) {
+                    const float ax = sdir < 0 ? chip.x - 12.0f : chip.x + cw + 12.0f;
+                    DrawLineEx(Vector2{ax + sdir * -3.0f, vcy - 5.0f},
+                               Vector2{ax + sdir * 3.0f, vcy}, 1.5f, accent);
+                    DrawLineEx(Vector2{ax + sdir * 3.0f, vcy},
+                               Vector2{ax + sdir * -3.0f, vcy + 5.0f}, 1.5f, accent);
+                }
+            }
+        }
         ui::hline(r.x + 20.0f, r.x + r.width - 20.0f, r.y + r.height,
                   theme::HAIRLINE);
     }
@@ -1177,12 +1309,7 @@ void PauseMenu::draw(const Simulator& sim, int w, int h) const {
         const Rectangle r = item_rect(i, w, h);
         const bool act = (i == sel);
         const bool hover = CheckCollisionPointRec(mouse, r);
-        if (act || hover) {
-            ui::glass(r, act ? 0.65f : 0.35f, 3.0f);
-            DrawRectangle(static_cast<int>(r.x), static_cast<int>(r.y) + 4, 2,
-                          static_cast<int>(r.height) - 8,
-                          act ? theme::AMBER : theme::with_alpha(theme::AMBER, 90));
-        }
+        ui::row_highlight(r, act, hover);
         const Color col = (i == QUIT_APP && act) ? theme::RED_
                         : (act ? theme::BONE : (hover ? theme::BONE : theme::STEEL));
         ui::text(r.x + 18.0f, r.y + 6.0f, PAUSE_LABEL[i], 17.0f, col, 1.6f,
@@ -1296,10 +1423,7 @@ void MultiplayerScreen::draw(int w, int h) const {
         const bool act = (i == sel);
         const bool hover = CheckCollisionPointRec(mouse, r);
         ui::glass(r, act ? 0.68f : (hover ? 0.45f : 0.28f), 4.0f);
-        if (act) {
-            DrawRectangle(static_cast<int>(r.x), static_cast<int>(r.y) + 5, 3,
-                          static_cast<int>(r.height) - 10, theme::AMBER);
-        }
+        ui::row_highlight(r, act, false);
         const int jitter = static_cast<int>(std::sin(t_ * 1.7 + i * 2.1) * 3.0);
         const int ping = std::max(8, sv.base_ping + jitter);
         const Color pcol = (ping < 40) ? theme::PHOS : (ping < 75 ? theme::AMBER : theme::RED_);

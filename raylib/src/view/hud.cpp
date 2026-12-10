@@ -577,7 +577,9 @@ void sline(Vector2 a, Vector2 b, float thick, Color c) {
 // sino en una caja de cristal con chevrones, que es la lectura primaria y la
 // unica que necesita marco.
 void tape(float x, float cy, double value, double step, const char* label,
-          const char* unit) {
+          const char* unit, float below = 150.0f) {
+    // `below` recorta solo la mitad inferior: la cinta SPD no puede bajar al
+    // marco del radar, que ocupa la esquina inferior izquierda.
     constexpr float H = 150.0f;
     constexpr float PX_PER_STEP = 24.0f;
     const int COUNT = static_cast<int>(H / PX_PER_STEP);
@@ -586,22 +588,39 @@ void tape(float x, float cy, double value, double step, const char* label,
     ui::text_center(x - 30.0f, cy - H - 22.0f, label, 10.0f, theme::PHOS_DIM,
                     1.6f, ui::Weight::SemiBold);
 
-    ui::vline(x, cy - H, cy + H, theme::with_alpha(theme::PHOS_DIM, 150));
+    // Franja de cristal tenue bajo los numeros de la regla: sobre nieve o
+    // cielo blanco la menta tiene la misma luminancia que el fondo y la
+    // sombra de un pixel no la rescata. Un solo rectangulo por cinta.
+    // Velo plano, sin borde ni sombra: con ui::glass la franja se leia como
+    // una losa gris pegada al cielo.
+    DrawRectangleRec(Rectangle{x - 46.0f, cy - H - 6.0f, 50.0f, H + below + 12.0f},
+                     Color{4, 6, 10, 36});
+    ui::vline(x, cy - H, cy + below, theme::with_alpha(theme::PHOS_DIM, 150));
+
+    // Banda que ocupan la caja de lectura y su unidad. Los numeros de la
+    // regla que caen dentro se omiten: antes asomaban por detras ("800"
+    // sobre el valor, "700" sobre "KM/H") y competian con la lectura
+    // primaria, que es la unica que debe ganar ahi.
+    const float bh = 24.0f;
+    const float hide_top = cy - bh * 0.5f - 7.0f;
+    const float hide_bot = cy + bh * 0.5f + 20.0f;
 
     const double base = std::round(value / step) * step;
     for (int k = -COUNT; k <= COUNT; ++k) {
         const double v = base + k * step;
         const float py = cy - static_cast<float>((v - value) / step) * PX_PER_STEP;
-        if (std::fabs(py - cy) > H) continue;
+        if (py < cy - H || py > cy + below) continue;
         const bool major = (std::llround(v / step) % 2) == 0;
         const float L = major ? 10.0f : 5.0f;
         ui::hline(x - L, x, py,
                   major ? theme::with_alpha(theme::PHOS, 190)
                         : theme::with_alpha(theme::PHOS_DIM, 170));
-        if (major) {
+        if (major && (py < hide_top || py > hide_bot)) {
             const std::string s = f1("%.0f", v);
-            ui::text_right(x - 14.0f, py - 4.0f, s.c_str(), 9.0f,
-                           theme::PHOS_MID);
+            // Centrado por altura de mayuscula: el numero queda a la altura
+            // de su marca y no medio pixel por encima.
+            ui::text_right_vmid(x - 14.0f, py, s.c_str(), 9.0f,
+                                theme::PHOS_MID);
         }
     }
 
@@ -610,11 +629,10 @@ void tape(float x, float cy, double value, double step, const char* label,
     // es la zona que el ojo ya peina.
     const std::string val = f1("%.0f", value);
     const float bw = ui::width(val.c_str(), 17.0f, 0.5f) + 20.0f;
-    const float bh = 24.0f;
     const float bx = x - bw - 14.0f;
     const Rectangle box{bx, cy - bh * 0.5f, bw, bh};
-    ui::glass(box, 0.55f, 3.0f);
-    ui::outline(box, theme::with_alpha(theme::PHOS, 180), 3.0f);
+    ui::glass(box, theme::A_READOUT, theme::R_READOUT);
+    ui::outline(box, theme::with_alpha(theme::PHOS, 180), theme::R_READOUT);
     ui::text_center(bx + bw * 0.5f, cy - bh * 0.5f + 5.0f, val.c_str(), 17.0f,
                     theme::BONE, 0.5f, ui::Weight::Medium);
     // Chevrones fuera de la caja: marcan la ventana sin cerrarla.
@@ -658,8 +676,8 @@ void heading_tape(double yaw, Rectangle view) {
     const std::string box = f1("%03.0f", hdg);
     const float bw = ui::width(box.c_str(), 16.0f, 1.0f) + 62.0f;
     const Rectangle r{cx - bw * 0.5f, y0, bw, 22.0f};
-    ui::glass(r, 0.55f, 3.0f);
-    ui::outline(r, theme::with_alpha(theme::PHOS_DIM, 190), 3.0f);
+    ui::glass(r, theme::A_READOUT, theme::R_READOUT);
+    ui::outline(r, theme::with_alpha(theme::PHOS_DIM, 190), theme::R_READOUT);
     ui::text(static_cast<float>(r.x) + 10.0f, y0 + 4.0f, "HDG", 8.0f,
              theme::PHOS_DIM, 1.4f, ui::Weight::SemiBold);
     ui::text_right(static_cast<float>(r.x + r.width) - 10.0f, y0 + 1.0f,
@@ -1026,9 +1044,14 @@ void Hud::tapes(const Telemetry& t, const UnitSystem& u, Rectangle view) {
     // sistema de unidades.
     // La cinta de velocidad queda debajo del panel lateral cuando esta
     // abierto: dibujarla es gastar pixeles para manchar el cristal.
-    if (!show_panel)
+    if (!show_panel) {
+        // El marco del radar arranca ~270 px sobre el borde inferior; se
+        // corta la cinta un poco antes en vez de dibujarla encima.
+        const float below = std::clamp(
+            view.y + view.height - 290.0f - cy, 40.0f, 150.0f);
         tape(view.x + 92.0f, cy, u.spd(t.cas), nice_step(u.spd(10.3)), "SPD",
-             upper(u.speed_l).c_str());
+             upper(u.speed_l).c_str(), below);
+    }
     tape(view.x + view.width - 92.0f, cy, u.alt(t.altitude),
          nice_step(u.alt(61.0)), "ALT", upper(u.alt_l).c_str());
     heading_tape(t.yaw, view);
@@ -1063,11 +1086,26 @@ void Hud::cockpit_panel(const Simulator& sim, Rectangle view) {
         {"COMB", f1("%3.0f %%", t.fuel / CFG.fuel_capacity * 100.0),
          theme::PHOS}};
     if (!show_panel) {
-        float bx = view.x + 26.0f, by = view.y + 24.0f;
+        // Cristal detras del bloque: era el unico grupo de datos sin fondo, y
+        // sobre cielo de mediodia o nieve la sombra de un pixel no basta para
+        // sostener cinco lineas de texto pequeno. El ancho sale del valor
+        // mas largo para que "MIL 100% [SHIFT]" no se salga del marco.
+        float vw = 0.0f;
+        for (const BRow& r : left)
+            vw = std::max(vw, ui::width(r.val.c_str(), 14.0f, 0.6f,
+                                        ui::Weight::Medium));
+        // Tope alineado con la tarjeta de mision y ancho limitado para que
+        // quede un hueco de cristal antes de la columna tactica (x + 206).
+        const Rectangle lb{view.x + 14.0f, view.y + 22.0f,
+                           std::clamp(76.0f + vw, 150.0f, 186.0f), 132.0f};
+        ui::glass(lb, theme::A_PANEL, theme::R_PANEL);
+        float bx = view.x + 26.0f, by = view.y + 32.0f;
         for (const BRow& r : left) {
-            ui::text(bx, by, r.tag, 9.0f, theme::STEEL_DIM, 1.4f,
+            // Etiqueta en STEEL y no STEEL_DIM: sobre cristal el gris oscuro
+            // casi desaparecia. Sigue por debajo del valor en tamano y brillo.
+            ui::text(bx, by + 1.0f, r.tag, 9.0f, theme::STEEL, 1.4f,
                      ui::Weight::SemiBold);
-            ui::text(bx + 62.0f, by - 2.0f, r.val.c_str(), 14.0f, r.c, 0.6f,
+            ui::text(bx + 52.0f, by - 2.0f, r.val.c_str(), 14.0f, r.c, 0.6f,
                      ui::Weight::Medium);
             by += 19.0f;
         }
@@ -1079,8 +1117,8 @@ void Hud::cockpit_panel(const Simulator& sim, Rectangle view) {
         int alive_b = 0;
         for (const Bandit& b : w0.bandits) if (b.alive) ++alive_b;
         const Rectangle sc_box{right - 224.0f, view.y + 60.0f, 208.0f, 44.0f};
-        ui::glass(sc_box, 0.56f, 4.0f);
-        ui::outline(sc_box, theme::HAIRLINE, 4.0f);
+        ui::glass(sc_box, theme::A_PANEL, theme::R_PANEL);
+        ui::outline(sc_box, theme::HAIRLINE, theme::R_PANEL);
         ui::text(sc_box.x + 12.0f, sc_box.y + 6.0f,
                  TextFormat("OLA %d   HOSTILES %d", w0.wave, alive_b),
                  9.5f, theme::AMBER, 1.2f, ui::Weight::SemiBold);
@@ -1095,10 +1133,12 @@ void Hud::cockpit_panel(const Simulator& sim, Rectangle view) {
     const std::string thr = ab
         ? f1("AB  %3.0f%%", t.ab * 100.0)
         : f1("THR %3.0f%%", sim.controls.throttle * 100.0);
-    ui::text_center(tx, cy + 144.0f, thr.c_str(), 11.0f,
+    // Por debajo del final de la cinta (cy + 150) y no dentro: a 144 el
+    // ultimo numero de la regla de altitud caia encima de THR.
+    ui::text_center(tx, cy + 162.0f, thr.c_str(), 11.0f,
                     ab ? theme::RED_ : theme::PHOS_MID, 1.2f,
                     ui::Weight::SemiBold);
-    ui::text_center(tx, cy + 162.0f,
+    ui::text_center(tx, cy + 180.0f,
                     f1("VS %+5.0f", u.vs(t.vs)).c_str(), 9.5f, theme::PHOS_DIM, 1.0f);
 
     // Modo de camara y teclas de consulta: arriba, bajo la columna de datos,
@@ -1106,7 +1146,7 @@ void Hud::cockpit_panel(const Simulator& sim, Rectangle view) {
     if (!show_panel) {
         const std::string cam_lbl =
             std::string("CAM [") + FlightCamera::NAMES[sim.cam.mode] + "]  F1";
-        ui::text(view.x + 26.0f, view.y + 124.0f, cam_lbl.c_str(), 8.5f,
+        ui::text(view.x + 26.0f, view.y + 132.0f, cam_lbl.c_str(), 8.5f,
                  theme::STEEL_DIM, 1.2f);
     }
 
@@ -1256,12 +1296,9 @@ void Hud::cockpit_panel(const Simulator& sim, Rectangle view) {
         const HintItem* list = has_gp ? gp_h : kb_h;
         // Medir ancho exacto antes de dibujar para centrar sin desfase
         auto item_w = [&](const HintItem& it) -> float {
-            const bool face = has_gp && it.k[1] == 0
-                && (it.k[0] == 'A' || it.k[0] == 'B' || it.k[0] == 'X' || it.k[0] == 'Y');
-            const float kw = face
-                ? 19.0f
-                : std::max(19.0f, ui::width(it.k, 10.0f, 0.8f, ui::Weight::SemiBold)
-                                  + (has_gp ? 14.0f : 11.0f));
+            // Mismo calculo que usa hint() al dibujar: con iconos el ancho es
+            // el del cuadrado, y duplicar la formula aqui lo desalineaba.
+            const float kw = ui::prompt_width(it.k, has_gp, 10.0f);
             return kw + 6.0f + ui::width(it.a, 10.0f, 1.2f, ui::Weight::Medium);
         };
         float total_w = 0.0f;
@@ -1392,8 +1429,10 @@ void Hud::draw(const Simulator& sim, int screen_w, int screen_h) {
     // parte de la simbologia de vuelo, es cristaleria de la aplicacion.
     const Rectangle b = sim.settings_button();
     const bool hover = CheckCollisionPointRec(GetMousePosition(), b);
-    ui::glass(b, hover ? 0.85f : 0.55f, 3.0f);
-    ui::outline(b, hover ? theme::AMBER : theme::HAIRLINE, 3.0f);
+    // Mismo cristal que los paneles: es un boton de la aplicacion, no una
+    // lectura de vuelo, y no debe parecer otra caja de dato.
+    ui::glass(b, hover ? 0.85f : theme::A_PANEL, theme::R_PANEL);
+    ui::outline(b, hover ? theme::AMBER : theme::HAIRLINE, theme::R_PANEL);
     ui::text_center(b.x + b.width * 0.5f, b.y + 6.0f, "AJUSTES  O", 10.0f,
                     hover ? theme::AMBER : theme::STEEL, 1.4f,
                     ui::Weight::SemiBold);

@@ -158,7 +158,10 @@ void WorldMap::draw(const Terrain& terrain, const Telemetry& tel,
     // Velo muy tenue: rebaja el contraste del mundo lo justo para que el
     // reflejo se lea, sin llegar a ocultarlo. Con 232 de alfa, como antes,
     // esto no era un reflejo sino una pantalla opaca.
-    DrawRectangleRec(view, Color{2, 6, 4, 92});
+    // 150 y no 92: con el velo flojo, las montanas del mundo 3D se mezclaban
+    // con el relieve del mapa y las etiquetas de bases quedaban ilegibles.
+    // Sigue lejos del 232 que lo volvia una pantalla opaca.
+    DrawRectangleRec(view, Color{2, 6, 4, 150});
 
     // Mezcla ADITIVA, que es como se compone un reflejo de verdad: la luz del
     // proyector se SUMA a la que llega del exterior. Por eso el mapa se ve
@@ -295,7 +298,7 @@ void WorldMap::draw(const Terrain& terrain, const Telemetry& tel,
 
     // --- Cartela -----------------------------------------------------------
     const Rectangle head{box.x, box.y - 54.0f, side, 48.0f};
-    ui::glass(head, 0.62f, 4.0f);
+    ui::glass(head, theme::A_PANEL, theme::R_PANEL);
     ui::brackets(head, 12.0f, theme::with_alpha(theme::PHOS, 110));
     ui::text(box.x + 16.0f, box.y - 44.0f, "MAPA DEL ESCENARIO", 15.0f,
              theme::PHOS, 2.2f, ui::Weight::SemiBold);

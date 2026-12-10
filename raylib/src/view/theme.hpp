@@ -59,6 +59,27 @@ constexpr Color HAIRLINE    = rgb(255, 255, 255, 22);
 constexpr Color HAIRLINE_HI = rgb(255, 255, 255, 52);
 constexpr Color SHADE       = rgb(0, 0, 0, 90);
 
+// --- Cristal: tres niveles y no uno por pantalla -----------------------------
+// Cada panel elegia su radio (3, 4, 5, 6) y su alfa (0.55 a 0.66) a ojo, y
+// juntos en cabina parecian de tres programas distintos. Tres escalones
+// bastan: lectura (caja pequena de dato), panel (bloque de informacion) y
+// tarjeta modal (pide atencion y tapa el mundo).
+// Esquinas casi rectas: las referencias (menu de hangar, pantallas de carga)
+// usan marcos de linea fina, no botones de movil. Con 5-8 px de radio los
+// paneles parecian una app; con 2-4 parecen instrumentos.
+constexpr float R_READOUT = 2.0f;
+constexpr float R_PANEL   = 3.0f;
+constexpr float R_CARD    = 4.0f;
+
+// Cualquier radio pedido se lleva al escalon mas cercano. Asi glass() y
+// outline() coinciden siempre, y un panel nuevo no puede inventar un radio.
+constexpr float snap_radius(float r) {
+    return r <= 3.0f ? R_READOUT : (r <= 6.0f ? R_PANEL : R_CARD);
+}
+constexpr float A_READOUT = 0.60f;   // deja ver la regla, separa el numero
+constexpr float A_PANEL   = 0.66f;   // texto pequeno legible sobre nieve
+constexpr float A_CARD    = 0.90f;
+
 // --- Vectores de fuerza (deben distinguirse sobre cielo y sobre negro) -----
 constexpr Color C_LIFT    = rgb(107, 255, 196);  // sustentacion
 constexpr Color C_DRAG    = rgb(255, 106, 94);   // resistencia
