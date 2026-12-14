@@ -85,6 +85,8 @@ struct DiscoveredSession {
     std::string address;          // IP de quien contesta
     std::uint16_t port = 0;
     bool in_game = false;
+    int players = 1;              // pilotos dentro (el anfitrion cuenta)
+    int max_players = 2;
     double seen = 0.0;            // reloj local del ultimo anuncio
 };
 
@@ -164,6 +166,13 @@ public:
     void set_in_game(bool v) { in_game_ = v; }
     bool in_game() const { return in_game_; }
 
+
+    // Version del protocolo del ultimo paquete ajeno (mismo juego, otra
+    // compilacion) visto en los ultimos segundos; 0 si no hay. Sin esto, un
+    // Mac y un Windows con builds distintas simplemente "no se encuentran" y
+    // nadie sabe por que.
+    int foreign_version() const;
+    static int protocol_version();
 
     NetRole role() const { return role_; }
     bool is_host() const { return role_ == NetRole::HOST; }
@@ -257,7 +266,9 @@ private:
     double last_scan_ = 0.0;
     std::vector<std::uint32_t> bcast_;   // broadcast dirigido por interfaz
     double bcast_at_ = 0.0;
-    double last_announce_ = 0.0;         // ultimo anuncio periodico del anfitrion
+    double last_announce_ = 0.0;
+    int foreign_version_ = 0;
+    double foreign_at_ = 0.0;         // ultimo anuncio periodico del anfitrion
 };
 
 }  // namespace su57

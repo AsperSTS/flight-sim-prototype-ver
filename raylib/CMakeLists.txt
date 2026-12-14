@@ -24,6 +24,12 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build Raylib as static libraries" FORCE)
 
 project(su57-sim)
 
+# Icono del .exe: un .rc compilado dentro del ejecutable. Hay que pedir el
+# lenguaje RC explicitamente; project() sin LANGUAGES no siempre lo activa.
+if(WIN32)
+	enable_language(RC)
+endif()
+
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # --- Windows / MSVC ---------------------------------------------------------
@@ -71,6 +77,11 @@ else()
 endif()
 
 target_sources("${CMAKE_PROJECT_NAME}" PRIVATE ${MY_SOURCES} )
+if(WIN32)
+	target_sources("${CMAKE_PROJECT_NAME}" PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/icono.rc")
+	set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/icono.rc" PROPERTIES
+		OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/resources/ui/logo.ico")
+endif()
 
 
 if(MSVC) # If using the VS compiler...

@@ -1436,52 +1436,159 @@ void PauseMenu::draw(const Simulator& sim, int w, int h) const {
 }
 
 // ==========================================================================
-// Multijugador: crear sala o unirse, y de ahi al vuelo.
+// Multijugador: dos pestanas (CREAR SALA / UNIRSE) y de ahi al vuelo.
 //
 // El lobby no simula nada: abre un socket UDP y ensena su estado real. Lo que
-// se ve -- "esperando rival", la IP propia, la del rival -- sale de la sesion
-// de red, no de un temporizador decorativo.
-// Filas a la izquierda, estado y salas a la derecha. Todo se calcula a partir
-// del tamano de la ventana: antes las filas tenian una separacion fija de 54
-// pixeles y los campos posiciones absolutas, y en cuanto la ventana cambiaba
-// de tamano el contenido se salia o se montaba.
-Rectangle MultiplayerScreen::row_rect(int i, int w, int h) const {
-    const float margin = std::max(28.0f, static_cast<float>(w) * 0.04f);
-    const float top = 132.0f;
-    const float avail = static_cast<float>(h) - top - 70.0f;
-    const float pitch = std::max(38.0f, std::min(56.0f, avail / static_cast<float>(ROWS)));
-    const float colw = std::min(560.0f, (static_cast<float>(w) - margin * 3.0f) * 0.52f);
-    return Rectangle{margin, top + static_cast<float>(i) * pitch, colw, pitch - 6.0f};
+// se ve -- "esperando rival", la IP propia, las salas, los jugadores -- sale
+// de la sesion de red, no de un temporizador decorativo.
+// Todo se calcula a partir del tamano de la ventana, y el dibujo y el raton
+// usan los mismos rectangulos (`layout`), asi lo que se ve es lo que responde.
+namespace {
+
+constexpr float MP_TAB_Y = 132.0f;
+constexpr float MP_TAB_H = 40.0f;
+constexpr float CONTENT_TOP = 188.0f;
+constexpr float CARD_PITCH = 56.0f;
+constexpr float FORM_PITCH = 40.0f;
+
+Color mode_color(NetMode m) {
+    return m == NetMode::COOP ? theme::PHOS : (m == NetMode::VERSUS ? theme::RED_ : theme::AMBER);
 }
 
-Rectangle MultiplayerScreen::side_rect(int w, int h) const {
-    const Rectangle first = row_rect(0, w, h);
-    const float x = first.x + first.width + std::max(24.0f, static_cast<float>(w) * 0.03f);
-    return Rectangle{x, first.y, static_cast<float>(w) - x - first.x,
-                     static_cast<float>(h) - first.y - 70.0f};
+// Casillas de jugador: llena = ocupada.
+void player_pips(float right, float cy, int n, int max_n, Color c) {
+    for (int i = max_n - 1; i >= 0; --i) {
+        const float x = right - 8.0f - static_cast<float>(max_n - 1 - i) * 18.0f;
+        if (i < n) DrawCircleV({x, cy}, 6.0f, c);
+        else DrawCircleLines(static_cast<int>(x), static_cast<int>(cy), 6.0f,
+                             theme::with_alpha(theme::STEEL_DIM, 200));
+    }
 }
 
-int MultiplayerScreen::visible_sessions(int h) const {
-    const float room = side_rect(1280, h).height - 150.0f - 36.0f;
-    return std::max(1, std::min(6, static_cast<int>(room / 34.0f)));
+#if defined(__APPLE__)
+// El cortafuegos de macOS con "bloquear todas las conexiones entrantes" tira
+// el UDP que llega sin haberlo pedido: justo lo que pasa cuando el OTRO crea
+// la sala. Se lee una vez al abrir el lobby para avisar con la causa real en
+// vez de dejar al jugador con un "buscando" eterno.
+bool macos_bloquea_todo() {
+    FILE* f = popen("/usr/libexec/ApplicationFirewall/socketfilterfw --getblockall 2>/dev/null", "r");
+    if (f == nullptr) return false;
+    char buf[256];
+    std::string out;
+    while (std::fgets(buf, sizeof(buf), f) != nullptr) out += buf;
+    pclose(f);
+    return out.find("is blocking all") != std::string::npos
+        && out.find("not blocking") == std::string::npos
+        && out.find("DISABLED") == std::string::npos;
+}
+#endif
+
+}  // namespace
+
+// Cuantas salas caben en la lista segun el alto de la ventana.
+int MultiplayerScreen::session_slots(int h) const {
+    const float bottom = static_cast<float>(h) - 70.0f;
+    // nombre + etiqueta + hueco + 4 filas manuales (IP, PUERTO, UNIRSE, VOLVER)
+    const float fixed = FORM_PITCH + 28.0f + 8.0f + 4.0f * FORM_PITCH;
+    const int n = static_cast<int>((bottom - CONTENT_TOP - fixed) / CARD_PITCH);
+    return std::max(1, std::min(5, n));
 }
 
-Rectangle MultiplayerScreen::session_rect(int i, int w, int h) const {
-    const Rectangle s = side_rect(w, h);
-    return Rectangle{s.x + 8.0f, s.y + 150.0f + 36.0f + static_cast<float>(i) * 34.0f,
-                     s.width - 16.0f, 30.0f};
+std::vector<MultiplayerScreen::Item> MultiplayerScreen::items(int h) const {
+    std::vector<Item> v;
+    v.push_back({K_TAB, 0});
+    if (tab == Tab::CREATE) {
+        v.push_back({K_NAME, 0});
+        v.push_back({K_MODE, 0});
+        v.push_back({K_PORT, 0});
+        v.push_back({K_HOST, 0});
+        v.push_back({K_FLY, 0});
+        v.push_back({K_BACK, 0});
+    } else {
+        v.push_back({K_NAME, 0});
+        const int n = std::min<int>(static_cast<int>(found_.size()), session_slots(h));
+        for (int i = 0; i < n; ++i) v.push_back({K_SESSION, i});
+        v.push_back({K_IP, 0});
+        v.push_back({K_PORT, 0});
+        v.push_back({K_JOIN, 0});
+        v.push_back({K_BACK, 0});
+    }
+    return v;
 }
 
-bool MultiplayerScreen::row_enabled(int i) const {
+MultiplayerScreen::Layout MultiplayerScreen::layout(int w, int h) const {
+    Layout L;
+    const float W = static_cast<float>(w), H = static_cast<float>(h);
+    const float margin = std::max(28.0f, W * 0.04f);
+    const float colw = std::min(620.0f, (W - margin * 3.0f) * 0.56f);
+    const float gap = std::max(24.0f, W * 0.03f);
+    const float bottom = H - 70.0f;
+    L.tab[0] = Rectangle{margin, MP_TAB_Y, colw * 0.5f - 3.0f, MP_TAB_H};
+    L.tab[1] = Rectangle{margin + colw * 0.5f + 3.0f, MP_TAB_Y, colw * 0.5f - 3.0f, MP_TAB_H};
+    L.right = Rectangle{margin + colw + gap, MP_TAB_Y, W - (margin + colw + gap) - margin,
+                        bottom - MP_TAB_Y};
+    L.slots = session_slots(h);
+    const auto its = items(h);
+    L.r.assign(its.size(), Rectangle{});
+    float y = CONTENT_TOP;
+    if (tab == Tab::CREATE) {
+        const float pitch = std::min(56.0f, (bottom - CONTENT_TOP) / 6.0f);
+        for (std::size_t i = 0; i < its.size(); ++i) {
+            if (its[i].kind == K_TAB) { L.r[i] = Rectangle{margin, MP_TAB_Y, colw, MP_TAB_H}; continue; }
+            L.r[i] = Rectangle{margin, y, colw, pitch - 6.0f};
+            y += pitch;
+        }
+    } else {
+        for (std::size_t i = 0; i < its.size(); ++i) {
+            const Item& it = its[i];
+            if (it.kind == K_TAB) { L.r[i] = Rectangle{margin, MP_TAB_Y, colw, MP_TAB_H}; continue; }
+            if (it.kind == K_NAME) {
+                L.r[i] = Rectangle{margin, y, colw, FORM_PITCH - 6.0f};
+                y += FORM_PITCH;
+                L.list_label_y = y + 4.0f;
+                y += 28.0f;
+                L.list = Rectangle{margin, y, colw, static_cast<float>(L.slots) * CARD_PITCH - 6.0f};
+                continue;
+            }
+            if (it.kind == K_SESSION) {
+                L.r[i] = Rectangle{margin, L.list.y + static_cast<float>(it.index) * CARD_PITCH,
+                                   colw, CARD_PITCH - 6.0f};
+                continue;
+            }
+            if (it.kind == K_IP) y = L.list.y + static_cast<float>(L.slots) * CARD_PITCH + 8.0f;
+            L.r[i] = Rectangle{margin, y, colw, FORM_PITCH - 6.0f};
+            y += FORM_PITCH;
+        }
+    }
+    return L;
+}
+
+bool MultiplayerScreen::item_enabled(const Item& it) const {
     const bool es_host = (net != nullptr && net->is_host());
-    switch (i) {
-    case R_NAME: case R_IP: case R_PORT: return offline();
-    case R_HOST: return net == nullptr || net->role() != NetRole::CLIENT;
-    case R_JOIN: return net == nullptr || net->role() != NetRole::HOST;
-    case R_MODE: return !ready();
-    case R_FLY:  return ready() && es_host;
+    switch (it.kind) {
+    case K_NAME: case K_IP: case K_PORT: return offline();
+    case K_MODE: return !ready();
+    case K_FLY: return ready() && es_host;
+    case K_SESSION: {
+        if (!offline() || it.index >= static_cast<int>(found_.size())) return false;
+        const DiscoveredSession& s = found_[static_cast<std::size_t>(it.index)];
+        return !s.in_game && s.players < s.max_players;
+    }
     default: return true;
     }
+}
+
+void MultiplayerScreen::clamp_sel(int h) {
+    const int n = static_cast<int>(items(h).size());
+    if (sel >= n) sel = n - 1;
+    if (sel < 0) sel = 0;
+}
+
+void MultiplayerScreen::select_kind(Kind k, int h) {
+    const auto its = items(h);
+    for (std::size_t i = 0; i < its.size(); ++i)
+        if (its[i].kind == k) { sel = static_cast<int>(i); return; }
+    sel = 0;
 }
 
 void MultiplayerScreen::cycle_mode(int dir) {
@@ -1498,26 +1605,44 @@ std::uint16_t MultiplayerScreen::current_port() const {
     return static_cast<std::uint16_t>(std::max(1024, std::min(65535, p)));
 }
 
-void MultiplayerScreen::reset() {
+void MultiplayerScreen::set_tab(Tab t, int h) {
+    if (t == tab) return;
+    if (!offline()) {
+        msg_ = "SAL DE LA SALA ANTES DE CAMBIAR DE PESTANA.";
+        return;
+    }
+    // Cerrar el socket al salir de UNIRSE: el puerto solo esta abierto
+    // mientras se busca de verdad.
     if (net != nullptr) net->close();
-    sel = R_HOST;
-    close = false;
-    start_flight = false;
-    scan_acc_ = 0.0;
+    tab = t;
     msg_.clear();
     found_.clear();
+    scan_acc_ = 10.0;               // sondeo inmediato al entrar en UNIRSE
+    select_kind(t == Tab::CREATE ? K_HOST : K_NAME, h);
+    if (t == Tab::JOIN && !found_.empty()) select_kind(K_SESSION, h);
+}
+
+void MultiplayerScreen::reset() {
+    if (net != nullptr) net->close();
+    tab = Tab::CREATE;
+    sel = 0;
+    close = false;
+    start_flight = false;
+    scan_acc_ = 10.0;
+    msg_.clear();
+    found_.clear();
+    has_target_ = false;
     osk_ = Osk{};
     osk_row_ = -1;
-    // El sondeo abre un socket y lo deja escuchando anuncios mientras el
-    // lobby este en pantalla. Se pide permiso antes de abrirlo y se cierra
-    // al salir: el puerto no queda vivo con el juego en el menu.
+#if defined(__APPLE__)
+    fw_block_ = macos_bloquea_todo();
+#endif
+    // Aviso de permisos antes de abrir nada: la primera vez por ejecucion.
     if (!permiso_visto_) {
         permiso_visto_ = true;
         permiso_modal = true;
-        permiso_host = false;
-    } else if (net != nullptr) {
-        net->scan(current_port());
     }
+    select_kind(K_HOST, std::max(GetScreenHeight(), 720));
 }
 
 void MultiplayerScreen::update(double dt) {
@@ -1526,8 +1651,7 @@ void MultiplayerScreen::update(double dt) {
     if (net == nullptr) return;
     if (net->role() == NetRole::CLIENT && !net->connected()) wait_t_ += dt;
     else wait_t_ = 0.0;
-    // Mientras el aviso de permisos este en pantalla no se abre nada: el
-    // usuario tiene que aceptar primero.
+    // Mientras el aviso de permisos este en pantalla no se abre nada.
     if (permiso_modal) return;
     net->poll();
     // El anfitrion decide cuando se despega; el invitado lo recibe como un
@@ -1538,12 +1662,19 @@ void MultiplayerScreen::update(double dt) {
             if (e.kind == NetEvent::START) start_flight = true;
         if (net->remote_ready()) start_flight = true;
     }
-    // Con una sesion abierta no se escanea: el socket ya esta hablando con
-    // el rival y los anuncios solo meterian ruido.
+    // Un rival que se va deja la sesion a medias (el socket sigue abierto):
+    // el invitado vuelve a la lista y el anfitrion a "esperando rival".
+    if (net->just_disconnected() && net->role() == NetRole::CLIENT) {
+        msg_ = "EL ANFITRION SE DESCONECTO.";
+        net->close();
+        has_target_ = false;
+        scan_acc_ = 10.0;
+    }
     if (net->role() != NetRole::OFFLINE) {
         found_.clear();
         return;
     }
+    if (tab != Tab::JOIN) return;
     scan_acc_ += dt;
     if (scan_acc_ >= 1.5) {
         scan_acc_ = 0.0;
@@ -1553,12 +1684,18 @@ void MultiplayerScreen::update(double dt) {
 }
 
 void MultiplayerScreen::join_session(const DiscoveredSession& s) {
-    if (net == nullptr || s.in_game) return;
+    if (net == nullptr || s.in_game || s.players >= s.max_players) return;
     ip = s.address;
     port_text = std::to_string(static_cast<int>(s.port));
+    target_ = s;
+    has_target_ = true;
     net->set_name(name);
     msg_.clear();
-    net->join(ip, s.port);
+    wait_t_ = 0.0;
+    if (!net->join(ip, s.port)) {
+        msg_ = "NO SE PUDO ABRIR LA CONEXION: " + net->status();
+        has_target_ = false;
+    }
 }
 
 // Solo el anfitrion despega: su evento START arrastra al invitado. Dos
@@ -1574,72 +1711,69 @@ void MultiplayerScreen::begin_flight_if_host() {
 void MultiplayerScreen::begin_host() {
     if (net == nullptr) return;
     msg_.clear();
-    const int port = current_port();
     net->set_name(name);
     net->set_mode(mode);
-    net->host(static_cast<std::uint16_t>(port));
+    if (!net->host(current_port())) {
+        msg_ = "NO SE PUDO CREAR LA SALA: " + net->status() + ". PRUEBA OTRO PUERTO.";
+    }
 }
 
 void MultiplayerScreen::begin_join() {
     if (net == nullptr) return;
     if (ip.empty()) {
-        msg_ = "ESCRIBE LA IP DEL ANFITRION (FILA IP) O ELIGE UNA SALA DE LA LISTA.";
-        sel = R_IP;
+        msg_ = "ESCRIBE LA IP DEL ANFITRION O ELIGE UNA SALA DE LA LISTA.";
         return;
     }
     msg_.clear();
-    const int port = current_port();
+    has_target_ = false;
+    wait_t_ = 0.0;
     net->set_name(name);
-    net->join(ip, static_cast<std::uint16_t>(port));
+    if (!net->join(ip, current_port()))
+        msg_ = "NO SE PUDO CONECTAR: " + net->status();
 }
 
-void MultiplayerScreen::open_editor(int row, int first_char) {
-    osk_row_ = row;
-    if (row == R_NAME) osk_.open("NOMBRE DEL PILOTO", name, Osk::Kind::NAME);
-    else if (row == R_IP) osk_.open("IP DEL ANFITRION", ip, Osk::Kind::IP);
+void MultiplayerScreen::open_editor(Kind k, int first_char) {
+    osk_row_ = static_cast<int>(k);
+    if (k == K_NAME) osk_.open("NOMBRE DEL PILOTO", name, Osk::Kind::NAME);
+    else if (k == K_IP) osk_.open("IP DEL ANFITRION", ip, Osk::Kind::IP);
     else osk_.open("PUERTO", port_text, Osk::Kind::PORT);
     if (first_char > 0) osk_.type_char(first_char);
 }
 
-void MultiplayerScreen::activate(int row, bool by_mouse) {
-    sel = row;
-    if (!row_enabled(row)) return;
-    switch (row) {
-    case R_NAME: case R_IP: case R_PORT: open_editor(row); break;
-    case R_HOST:
+void MultiplayerScreen::activate(const Item& it, int h) {
+    if (!item_enabled(it)) return;
+    switch (it.kind) {
+    case K_TAB: set_tab(tab == Tab::CREATE ? Tab::JOIN : Tab::CREATE, h); break;
+    case K_NAME: case K_IP: case K_PORT: open_editor(it.kind); break;
+    case K_HOST:
         // Segunda pulsacion con la sala abierta = cerrarla.
         if (net != nullptr && net->role() == NetRole::HOST) net->close();
         else begin_host();
         break;
-    case R_JOIN:
-        if (net != nullptr && net->role() == NetRole::CLIENT) net->close();
+    case K_SESSION:
+        if (it.index < static_cast<int>(found_.size()))
+            join_session(found_[static_cast<std::size_t>(it.index)]);
+        break;
+    case K_JOIN:
+        if (net != nullptr && net->role() == NetRole::CLIENT) { net->close(); has_target_ = false; }
         else begin_join();
         break;
-    case R_MODE: cycle_mode(+1); break;
-    case R_FLY: begin_flight_if_host(); break;
-    case R_BACK: close = true; break;
+    case K_MODE: cycle_mode(+1); break;
+    case K_FLY: begin_flight_if_host(); break;
+    case K_BACK: close = true; break;
     }
-    (void)by_mouse;
 }
 
 void MultiplayerScreen::handle_keys() {
     const bool gp = IsGamepadAvailable(0);
     const int w = GetScreenWidth(), h = GetScreenHeight();
 
-    // Aviso de permisos antes de abrir el puerto. Se ensena una vez por
-    // ejecucion: el sistema operativo preguntara por su cuenta la primera
-    // vez que llegue trafico, y aqui se explica que va a pasar.
     if (permiso_modal) {
         const bool aceptar = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)
             || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ESCAPE)
             || IsMouseButtonPressed(MOUSE_BUTTON_LEFT)
             || (gp && uin::pad_pressed(GAMEPAD_BUTTON_RIGHT_FACE_DOWN));
-        if (aceptar) {
-            permiso_modal = false;
-            if (permiso_host) begin_host();
-            else if (net != nullptr) net->scan(current_port());
-            permiso_host = false;
-        }
+        if (aceptar) permiso_modal = false;
         return;
     }
 
@@ -1648,13 +1782,10 @@ void MultiplayerScreen::handle_keys() {
     if (osk_.finished) {
         osk_.finished = false;
         if (osk_.accepted) {
-            if (osk_row_ == R_NAME) {
-                name = osk_.text().empty() ? std::string("PILOTO") : osk_.text();
-            } else if (osk_row_ == R_IP) {
-                ip = osk_.text();
-            } else if (osk_row_ == R_PORT) {
+            if (osk_row_ == K_NAME) name = osk_.text().empty() ? std::string("PILOTO") : osk_.text();
+            else if (osk_row_ == K_IP) ip = osk_.text();
+            else if (osk_row_ == K_PORT)
                 port_text = osk_.text().empty() ? std::string("45871") : osk_.text();
-            }
             msg_.clear();
         }
         osk_row_ = -1;
@@ -1662,11 +1793,20 @@ void MultiplayerScreen::handle_keys() {
     }
     if (osk_.active()) return;
 
+    clamp_sel(h);
     if (IsKeyPressed(KEY_ESCAPE) || (gp && uin::pad_pressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))) {
         close = true;
         return;
     }
 
+    // Pestanas: LB/RB, RePag/AvPag, o izquierda/derecha sobre la barra.
+    if (IsKeyPressed(KEY_PAGE_UP) || (gp && uin::pad_pressed(GAMEPAD_BUTTON_LEFT_TRIGGER_1)))
+        set_tab(Tab::CREATE, h);
+    if (IsKeyPressed(KEY_PAGE_DOWN) || (gp && uin::pad_pressed(GAMEPAD_BUTTON_RIGHT_TRIGGER_1)))
+        set_tab(Tab::JOIN, h);
+
+    auto its = items(h);
+    const int n = static_cast<int>(its.size());
     // W/S no navegan aqui: en las filas de texto son letras y empiezan a
     // escribir. Flechas, TAB y cruceta/stick mueven la seleccion.
     int step = 0;
@@ -1674,17 +1814,23 @@ void MultiplayerScreen::handle_keys() {
     if (uin::key(KEY_DOWN) || uin::pad_pressed(GAMEPAD_BUTTON_LEFT_FACE_DOWN)) step = 1;
     if (IsKeyPressed(KEY_TAB))
         step = (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) ? -1 : 1;
-    if (step != 0) sel = (sel + step + ROWS) % ROWS;
+    if (step != 0) sel = (sel + step + n) % n;
 
-    if (sel == R_MODE) {
-        if (uin::key(KEY_LEFT) || uin::pad_pressed(GAMEPAD_BUTTON_LEFT_FACE_LEFT)) cycle_mode(-1);
-        if (uin::key(KEY_RIGHT) || uin::pad_pressed(GAMEPAD_BUTTON_LEFT_FACE_RIGHT)) cycle_mode(+1);
+    const Item cur = its[static_cast<std::size_t>(sel)];
+    const bool left = uin::key(KEY_LEFT) || uin::pad_pressed(GAMEPAD_BUTTON_LEFT_FACE_LEFT);
+    const bool right = uin::key(KEY_RIGHT) || uin::pad_pressed(GAMEPAD_BUTTON_LEFT_FACE_RIGHT);
+    if (cur.kind == K_MODE) {
+        if (left) cycle_mode(-1);
+        if (right) cycle_mode(+1);
+    } else if (cur.kind == K_TAB) {
+        if (left) set_tab(Tab::CREATE, h);
+        if (right) set_tab(Tab::JOIN, h);
     }
 
     // Empezar a teclear sobre una fila de texto abre el editor con esa letra.
-    if (is_text_row(sel) && row_enabled(sel)) {
+    if (is_text_kind(cur.kind) && item_enabled(cur)) {
         const int ch = GetCharPressed();
-        if (ch > 32) { open_editor(sel, ch); return; }
+        if (ch > 32) { open_editor(cur.kind, ch); return; }
         while (GetCharPressed() > 0) {}
     } else {
         while (GetCharPressed() > 0) {}
@@ -1693,206 +1839,410 @@ void MultiplayerScreen::handle_keys() {
     const bool enter = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)
         || IsKeyPressed(KEY_SPACE)
         || (gp && uin::pad_pressed(GAMEPAD_BUTTON_RIGHT_FACE_DOWN));
-    if (enter) { activate(sel, false); return; }
+    if (enter) { activate(cur, h); return; }
 
-    // Raton: seguir el puntero solo si se mueve; clic activa la fila.
+    // Raton: seguir el puntero solo si se mueve; clic activa.
+    const Layout L = layout(w, h);
     const Vector2 m = GetMousePosition();
-    for (int i = 0; i < ROWS; ++i) {
-        if (!CheckCollisionPointRec(m, row_rect(i, w, h))) continue;
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        for (int t = 0; t < 2; ++t)
+            if (CheckCollisionPointRec(m, L.tab[t])) {
+                sel = 0;
+                set_tab(t == 0 ? Tab::CREATE : Tab::JOIN, h);
+                return;
+            }
+    }
+    for (int i = 1; i < n; ++i) {
+        if (!CheckCollisionPointRec(m, L.r[static_cast<std::size_t>(i)])) continue;
         if (uin::mouse_moved()) sel = i;
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) activate(i, true);
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { sel = i; activate(its[static_cast<std::size_t>(i)], h); }
         return;
     }
-    const int vis = visible_sessions(h);
-    for (std::size_t i = 0; i < found_.size() && static_cast<int>(i) < vis; ++i) {
-        if (!CheckCollisionPointRec(m, session_rect(static_cast<int>(i), w, h))) continue;
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !found_[i].in_game)
-            join_session(found_[i]);
-        break;
+}
+
+// --------------------------------------------------------------------------
+void MultiplayerScreen::draw_tabs(const Layout& L, bool focus) const {
+    const Vector2 mouse = GetMousePosition();
+    static const char* const NAMES[2] = {"CREAR SALA", "UNIRSE"};
+    for (int t = 0; t < 2; ++t) {
+        const bool on = (static_cast<int>(tab) == t);
+        const bool hover = CheckCollisionPointRec(mouse, L.tab[t]);
+        ui::glass(L.tab[t], on ? 0.70f : (hover ? 0.42f : 0.24f), 4.0f);
+        if (on) DrawRectangle(static_cast<int>(L.tab[t].x), static_cast<int>(L.tab[t].y + L.tab[t].height - 3.0f),
+                              static_cast<int>(L.tab[t].width), 3, theme::AMBER);
+        ui::text_center(L.tab[t].x + L.tab[t].width * 0.5f, L.tab[t].y + 14.0f, NAMES[t], 14.0f,
+                        on ? theme::BONE : theme::STEEL, 1.6f, ui::Weight::SemiBold);
     }
+    if (focus)
+        ui::outline(Rectangle{L.tab[0].x - 2.0f, L.tab[0].y - 2.0f,
+                              L.tab[1].x + L.tab[1].width - L.tab[0].x + 4.0f, MP_TAB_H + 4.0f},
+                    theme::PHOS, 5.0f, 2.0f);
+}
+
+void MultiplayerScreen::draw_item(const Item& it, Rectangle r, bool act, bool hover) const {
+    const bool on = item_enabled(it);
+    ui::glass(r, act ? 0.68f : (hover ? 0.45f : 0.28f), 4.0f);
+    ui::row_highlight(r, act, false);
+    const bool es_host = (net != nullptr && net->is_host());
+    const NetMode shown = (net != nullptr && net->role() == NetRole::CLIENT) ? net->mode() : mode;
+
+    const char* label = "";
+    std::string value;
+    Color vc = theme::BONE;
+    bool field = false;
+    switch (it.kind) {
+    case K_NAME: label = "NOMBRE DEL PILOTO"; value = name; field = true; break;
+    case K_MODE: label = "MODO DE JUEGO"; break;
+    case K_PORT: label = "PUERTO"; value = port_text; field = true; break;
+    case K_HOST: label = es_host ? "CERRAR SALA" : "ABRIR SALA"; break;
+    case K_FLY: label = "DESPEGAR"; break;
+    case K_IP:
+        label = "IP DEL ANFITRION";
+        value = ip.empty() ? "OPCIONAL: ESCRIBE LA IP" : ip; field = true;
+        if (ip.empty()) vc = theme::STEEL_DIM;
+        break;
+    case K_JOIN:
+        label = (net != nullptr && net->role() == NetRole::CLIENT) ? "SALIR DE LA SALA" : "UNIRSE POR IP";
+        break;
+    default: label = "VOLVER"; break;
+    }
+    const Color lc = !on ? theme::STEEL_DIM : (act ? theme::BONE : theme::STEEL);
+    ui::text_vmid(r.x + 18.0f, r.y + r.height * 0.5f, label, 14.0f, lc, 1.2f,
+                  act ? ui::Weight::SemiBold : ui::Weight::Medium);
+    if (field) {
+        const float fw = std::min(250.0f, r.width * 0.5f);
+        const Rectangle fr{r.x + r.width - fw - 12.0f, r.y + 5.0f, fw, r.height - 10.0f};
+        DrawRectangleRec(fr, theme::with_alpha(theme::VOID_, on ? 170 : 90));
+        ui::outline(fr, act && on ? theme::PHOS : theme::with_alpha(theme::PHOS_DIM, on ? 160 : 60), 2.0f);
+        ui::text_vmid(fr.x + 10.0f, fr.y + fr.height * 0.5f, value.c_str(), 13.0f,
+                      on ? vc : theme::STEEL_DIM, 1.0f, ui::Weight::Medium);
+    } else if (it.kind == K_MODE) {
+        ui::text_right_vmid(r.x + r.width - 16.0f, r.y + r.height * 0.5f,
+                            TextFormat("<  %s  >", net_mode_name(shown)), 14.0f,
+                            on ? mode_color(shown) : theme::STEEL_DIM, 1.4f, ui::Weight::SemiBold);
+    }
+}
+
+void MultiplayerScreen::draw_session_card(const DiscoveredSession& s, Rectangle r, bool act,
+                                          bool hover) const {
+    const bool full = s.in_game || s.players >= s.max_players;
+    ui::glass(r, act ? 0.68f : (hover ? 0.45f : 0.30f), 4.0f);
+    ui::row_highlight(r, act, false);
+    DrawRectangle(static_cast<int>(r.x), static_cast<int>(r.y + 6.0f), 3,
+                  static_cast<int>(r.height - 12.0f), full ? theme::STEEL_DIM : mode_color(s.mode));
+    ui::text(r.x + 18.0f, r.y + 9.0f, s.name.c_str(), 14.0f,
+             full ? theme::STEEL_DIM : theme::BONE, 1.0f, ui::Weight::SemiBold);
+    ui::text(r.x + 18.0f, r.y + 31.0f,
+             TextFormat("%s   %s:%d", net_mode_name(s.mode), s.address.c_str(),
+                        static_cast<int>(s.port)),
+             10.0f, full ? theme::STEEL_DIM : mode_color(s.mode), 0.8f, ui::Weight::Medium);
+    player_pips(r.x + r.width - 110.0f, r.y + r.height * 0.5f, s.players, s.max_players,
+                full ? theme::STEEL_DIM : theme::PHOS);
+    ui::text_right_vmid(r.x + r.width - 14.0f, r.y + r.height * 0.5f,
+                        s.in_game ? "EN PARTIDA" : (full ? "LLENA" : "LIBRE"), 10.0f,
+                        full ? theme::RED_ : theme::PHOS, 1.0f, ui::Weight::SemiBold);
+}
+
+void MultiplayerScreen::draw_warnings(float x, float y, float w) const {
+    std::string txt;
+    const int fv = (net != nullptr) ? net->foreign_version() : 0;
+    if (fv != 0)
+        txt = "HAY UN JUGADOR EN LA RED CON OTRA VERSION DEL JUEGO (PROTOCOLO " + std::to_string(fv)
+              + ", EL TUYO ES " + std::to_string(NetSession::protocol_version())
+              + "). ACTUALIZAD LOS DOS A LA MISMA COMPILACION.";
+    else if (fw_block_)
+        txt = "EL CORTAFUEGOS DE macOS BLOQUEA TODO LO ENTRANTE: NO LLEGARAN SALAS NI RIVALES. "
+              "AJUSTES > RED > CORTAFUEGOS > OPCIONES: DESACTIVA 'BLOQUEAR TODAS LAS CONEXIONES ENTRANTES'.";
+#if defined(_WIN32)
+    else txt = "SI WINDOWS PREGUNTA, PERMITE EL JUEGO EN REDES PRIVADAS Y PUBLICAS.";
+#elif defined(__APPLE__)
+    else txt = "SI macOS PIDE PERMISO DE RED PARA LA APP, ACEPTA.";
+#endif
+    if (txt.empty()) return;
+    const auto lines = ui::wrap(txt.c_str(), 9.0f, w, 0.5f);
+    for (std::size_t k = 0; k < lines.size() && k < 4; ++k)
+        ui::text(x, y + static_cast<float>(k) * 13.0f, lines[k].c_str(), 9.0f,
+                 (fw_block_ || fv != 0) ? theme::RED_ : theme::AMBER, 0.5f);
+}
+
+void MultiplayerScreen::draw_create_panel(const Layout& L) const {
+    const Rectangle P = L.right;
+    ui::glass(P, 0.40f, 4.0f);
+    ui::outline(P, theme::with_alpha(theme::PHOS, 70), 4.0f);
+    const float x = P.x + 22.0f, iw = P.width - 44.0f;
+    float y = P.y + 16.0f;
+    const bool es_host = (net != nullptr && net->is_host());
+    const bool connected = ready();
+    ui::text(x, y, "TU SALA", 9.5f, theme::AMBER, 1.8f, ui::Weight::SemiBold);
+    y += 22.0f;
+    ui::text(x, y, name.c_str(), 20.0f, theme::BONE, 1.2f, ui::Weight::SemiBold);
+    const std::string st = es_host ? net->status() : std::string("SALA CERRADA");
+    ui::text_right(P.x + P.width - 22.0f, y + 4.0f, st.c_str(), 11.0f,
+                   connected ? theme::PHOS : (es_host ? theme::AMBER : theme::STEEL), 1.0f,
+                   ui::Weight::SemiBold);
+    y += 36.0f;
+    ui::hline(x, x + iw, y, theme::HAIRLINE);
+    y += 12.0f;
+
+    const NetMode m = mode;
+    ui::text(x, y, "MODO", 9.0f, theme::STEEL_DIM, 1.4f, ui::Weight::SemiBold);
+    ui::text(x + 70.0f, y - 2.0f, net_mode_name(m), 14.0f, mode_color(m), 1.2f, ui::Weight::SemiBold);
+    y += 22.0f;
+    for (const std::string& ln : ui::wrap(net_mode_desc(m), 10.5f, iw, 0.4f)) {
+        ui::text(x, y, ln.c_str(), 10.5f, theme::STEEL, 0.4f);
+        y += 15.0f;
+    }
+    y += 10.0f;
+
+    ui::text(x, y, "JUGADORES", 9.0f, theme::STEEL_DIM, 1.4f, ui::Weight::SemiBold);
+    ui::text_right(P.x + P.width - 22.0f, y, TextFormat("%d / 2", es_host ? (connected ? 2 : 1) : 0),
+                   10.5f, theme::BONE, 1.0f, ui::Weight::SemiBold);
+    y += 20.0f;
+    for (int i = 0; i < 2; ++i) {
+        const Rectangle sr{x, y, iw, 32.0f};
+        ui::glass(sr, 0.30f, 3.0f);
+        std::string nm, tag;
+        Color dot = theme::STEEL_DIM, tc = theme::STEEL_DIM;
+        if (i == 0) {
+            nm = name; tag = "ANFITRION"; dot = es_host ? theme::PHOS : theme::STEEL_DIM;
+            tc = theme::STEEL;
+        } else if (connected) {
+            nm = net->remote_name(); dot = theme::PHOS; tc = theme::PHOS;
+            const double ms = net->ping_ms();
+            tag = ms < 0.0 ? std::string("-- ms") : std::string(TextFormat("%.0f ms", ms));
+        } else if (es_host) {
+            const int d = static_cast<int>(t_ * 2.5) % 4;
+            nm = "ESPERANDO RIVAL" + std::string(static_cast<std::size_t>(d), '.');
+            dot = theme::AMBER; tc = theme::AMBER;
+        } else {
+            nm = "VACIO";
+        }
+        DrawCircleV({sr.x + 16.0f, sr.y + sr.height * 0.5f}, 5.0f, dot);
+        ui::text_vmid(sr.x + 32.0f, sr.y + sr.height * 0.5f, nm.c_str(), 12.0f,
+                      (i == 1 && !connected) ? theme::STEEL : theme::BONE, 0.8f, ui::Weight::Medium);
+        if (!tag.empty())
+            ui::text_right_vmid(sr.x + sr.width - 12.0f, sr.y + sr.height * 0.5f, tag.c_str(), 9.5f,
+                                tc, 0.8f, ui::Weight::SemiBold);
+        y += 38.0f;
+    }
+    y += 6.0f;
+
+    if (!msg_.empty()) {
+        for (const std::string& ln : ui::wrap(msg_.c_str(), 10.0f, iw, 0.5f)) {
+            ui::text(x, y, ln.c_str(), 10.0f, theme::RED_, 0.5f);
+            y += 14.0f;
+        }
+    } else if (es_host) {
+        ui::text(x, y, TextFormat("TU IP: %s   PUERTO: %d", net->local_address().c_str(),
+                                  static_cast<int>(net->port())), 11.5f, theme::CYAN_, 1.0f);
+        ui::text(x, y + 20.0f, connected ? "RIVAL CONECTADO: ELIGE DESPEGAR." :
+                 "LA SALA YA SE VE EN LA RED LOCAL. TAMBIEN PUEDES DARLE TU IP.", 9.5f,
+                 connected ? theme::PHOS : theme::STEEL, 0.6f, ui::Weight::SemiBold);
+    } else {
+        ui::text(x, y, "ABRIR SALA abre el puerto UDP y la anuncia por la red local.", 10.0f,
+                 theme::STEEL, 0.5f);
+    }
+    draw_warnings(x, P.y + P.height - 58.0f, iw);
+}
+
+void MultiplayerScreen::draw_join_panel(const Layout& L, int sel_session) const {
+    const Rectangle P = L.right;
+    ui::glass(P, 0.40f, 4.0f);
+    ui::outline(P, theme::with_alpha(theme::PHOS, 70), 4.0f);
+    const float x = P.x + 22.0f, iw = P.width - 44.0f;
+    float y = P.y + 16.0f;
+    const bool client = (net != nullptr && net->role() == NetRole::CLIENT);
+    const bool connected = ready();
+
+    if (client) {
+        ui::text(x, y, "CONEXION", 9.5f, theme::AMBER, 1.8f, ui::Weight::SemiBold);
+        y += 22.0f;
+        const std::string who = connected ? net->remote_name()
+            : (has_target_ ? target_.name : std::string("ANFITRION"));
+        ui::text(x, y, who.c_str(), 20.0f, theme::BONE, 1.2f, ui::Weight::SemiBold);
+        ui::text_right(P.x + P.width - 22.0f, y + 4.0f, net->status().c_str(), 11.0f,
+                       connected ? theme::PHOS : theme::AMBER, 1.0f, ui::Weight::SemiBold);
+        y += 36.0f;
+        ui::hline(x, x + iw, y, theme::HAIRLINE);
+        y += 12.0f;
+        const NetMode m = connected ? net->mode() : (has_target_ ? target_.mode : mode);
+        ui::text(x, y, "MODO", 9.0f, theme::STEEL_DIM, 1.4f, ui::Weight::SemiBold);
+        ui::text(x + 70.0f, y - 2.0f, net_mode_name(m), 14.0f, mode_color(m), 1.2f, ui::Weight::SemiBold);
+        y += 22.0f;
+        for (const std::string& ln : ui::wrap(net_mode_desc(m), 10.5f, iw, 0.4f)) {
+            ui::text(x, y, ln.c_str(), 10.5f, theme::STEEL, 0.4f);
+            y += 15.0f;
+        }
+        y += 8.0f;
+        ui::text(x, y, TextFormat("ANFITRION: %s", net->peer_address().c_str()), 11.0f,
+                 theme::CYAN_, 0.8f);
+        y += 22.0f;
+        if (connected) {
+            const double ms = net->ping_ms();
+            ui::text(x, y, TextFormat("JUGADORES 2 / 2   PING %s",
+                                      ms < 0.0 ? "-- ms" : TextFormat("%.0f ms", ms)),
+                     11.0f, theme::PHOS, 0.8f, ui::Weight::SemiBold);
+            ui::text(x, y + 22.0f, "CONECTADO. ESPERANDO A QUE EL ANFITRION DESPEGUE.", 10.0f,
+                     theme::BONE, 0.6f, ui::Weight::SemiBold);
+        } else if (wait_t_ > 6.0) {
+            ui::text(x, y, "NO SE PUDO CONECTAR. REVISA:", 10.0f, theme::RED_, 0.8f,
+                     ui::Weight::SemiBold);
+            static const char* const TIPS[] = {
+                "1) Misma red Wi-Fi/cable que el anfitrion.",
+                "2) Que la sala siga abierta (el anfitrion no la cerro).",
+                "3) Cortafuegos del anfitrion: debe permitir el juego.",
+                "4) Si hay VPN o red de invitados, desactivala."};
+            for (int k = 0; k < 4; ++k)
+                ui::text(x, y + 18.0f + static_cast<float>(k) * 14.0f, TIPS[k], 9.5f,
+                         theme::STEEL, 0.4f);
+        } else {
+            const int d = static_cast<int>(t_ * 2.5) % 4;
+            ui::text(x, y, TextFormat("CONECTANDO%s", std::string(static_cast<std::size_t>(d), '.').c_str()),
+                     11.0f, theme::AMBER, 1.0f, ui::Weight::SemiBold);
+        }
+    } else if (sel_session >= 0 && sel_session < static_cast<int>(found_.size())) {
+        const DiscoveredSession& s = found_[static_cast<std::size_t>(sel_session)];
+        const bool full = s.in_game || s.players >= s.max_players;
+        ui::text(x, y, "DETALLE DE LA SALA", 9.5f, theme::AMBER, 1.8f, ui::Weight::SemiBold);
+        y += 22.0f;
+        ui::text(x, y, s.name.c_str(), 20.0f, theme::BONE, 1.2f, ui::Weight::SemiBold);
+        ui::text_right(P.x + P.width - 22.0f, y + 4.0f,
+                       s.in_game ? "EN PARTIDA" : (full ? "LLENA" : "LIBRE"), 11.0f,
+                       full ? theme::RED_ : theme::PHOS, 1.0f, ui::Weight::SemiBold);
+        y += 36.0f;
+        ui::hline(x, x + iw, y, theme::HAIRLINE);
+        y += 12.0f;
+        ui::text(x, y, "MODO", 9.0f, theme::STEEL_DIM, 1.4f, ui::Weight::SemiBold);
+        ui::text(x + 70.0f, y - 2.0f, net_mode_name(s.mode), 14.0f, mode_color(s.mode), 1.2f,
+                 ui::Weight::SemiBold);
+        y += 22.0f;
+        for (const std::string& ln : ui::wrap(net_mode_desc(s.mode), 10.5f, iw, 0.4f)) {
+            ui::text(x, y, ln.c_str(), 10.5f, theme::STEEL, 0.4f);
+            y += 15.0f;
+        }
+        y += 10.0f;
+        ui::text(x, y, "JUGADORES", 9.0f, theme::STEEL_DIM, 1.4f, ui::Weight::SemiBold);
+        ui::text_right(P.x + P.width - 22.0f, y,
+                       TextFormat("%d / %d", s.players, s.max_players), 10.5f, theme::BONE, 1.0f,
+                       ui::Weight::SemiBold);
+        y += 20.0f;
+        for (int i = 0; i < s.max_players && i < 2; ++i) {
+            const Rectangle sr{x, y, iw, 32.0f};
+            ui::glass(sr, 0.30f, 3.0f);
+            const bool occ = i < s.players;
+            DrawCircleV({sr.x + 16.0f, sr.y + sr.height * 0.5f}, 5.0f,
+                        occ ? theme::PHOS : theme::STEEL_DIM);
+            const char* nm = (i == 0) ? s.name.c_str() : (occ ? "RIVAL" : "LIBRE PARA TI");
+            ui::text_vmid(sr.x + 32.0f, sr.y + sr.height * 0.5f, nm, 12.0f,
+                          occ ? theme::BONE : theme::STEEL, 0.8f, ui::Weight::Medium);
+            if (i == 0)
+                ui::text_right_vmid(sr.x + sr.width - 12.0f, sr.y + sr.height * 0.5f, "ANFITRION",
+                                    9.5f, theme::STEEL, 0.8f, ui::Weight::SemiBold);
+            y += 38.0f;
+        }
+        y += 6.0f;
+        ui::text(x, y, TextFormat("DIRECCION  %s:%d", s.address.c_str(), static_cast<int>(s.port)),
+                 11.0f, theme::CYAN_, 0.8f);
+        if (!full)
+            ui::text(x, y + 22.0f, "ENTER / A / CLIC PARA UNIRTE", 10.0f, theme::PHOS, 1.0f,
+                     ui::Weight::SemiBold);
+    } else {
+        ui::text(x, y, "SALAS DE LA RED", 9.5f, theme::AMBER, 1.8f, ui::Weight::SemiBold);
+        y += 26.0f;
+        const char* help = found_.empty()
+            ? "No hay salas visibles. Pide al otro piloto que abra una desde CREAR SALA, o escribe su IP en la fila de abajo y pulsa UNIRSE POR IP."
+            : "Elige una sala de la lista para ver su modo y sus jugadores.";
+        for (const std::string& ln : ui::wrap(help, 10.5f, iw, 0.4f)) {
+            ui::text(x, y, ln.c_str(), 10.5f, theme::STEEL, 0.4f);
+            y += 15.0f;
+        }
+        y += 8.0f;
+        if (net != nullptr)
+            ui::text(x, y, TextFormat("TU IP EN ESTA RED: %s", net->local_address().c_str()), 10.5f,
+                     theme::CYAN_, 0.8f);
+    }
+    if (!msg_.empty() && !client) {
+        float my = P.y + P.height - 92.0f;
+        for (const std::string& ln : ui::wrap(msg_.c_str(), 10.0f, iw, 0.5f)) {
+            ui::text(x, my, ln.c_str(), 10.0f, theme::RED_, 0.5f);
+            my += 14.0f;
+        }
+    }
+    draw_warnings(x, P.y + P.height - 58.0f, iw);
 }
 
 void MultiplayerScreen::draw(int w, int h) {
     screen_bg(w, h);
-    const bool connected = ready();
-    const bool es_host = (net != nullptr && net->is_host());
+    clamp_sel(h);
     const Vector2 mouse = GetMousePosition();
-    // El invitado ve el modo que eligio el anfitrion, no el suyo.
-    const NetMode shown_mode = (net != nullptr && net->role() == NetRole::CLIENT)
-                                   ? net->mode() : mode;
+    const Layout L = layout(w, h);
+    const auto its = items(h);
+    const float left = L.tab[0].x;
+    const float rightx = L.right.x + L.right.width;
 
-    const Rectangle r0 = row_rect(0, w, h);
-    const Rectangle side = side_rect(w, h);
-    const float right = side.x + side.width;
-    ui::text(r0.x, 54.0f, "MULTIJUGADOR", 28.0f, theme::BONE, 2.8f, ui::Weight::SemiBold);
-    ui::text(r0.x, 92.0f, "RED LOCAL: DUELO, COOPERATIVO O ENEMIGOS", 10.5f, theme::AMBER,
-             1.8f, ui::Weight::SemiBold);
-    ui::hline(r0.x, right, 120.0f, theme::HAIRLINE);
+    ui::text(left, 54.0f, "MULTIJUGADOR", 28.0f, theme::BONE, 2.8f, ui::Weight::SemiBold);
+    ui::text(left, 92.0f, "RED LOCAL  |  2 PILOTOS  |  DUELO, COOPERATIVO O ENEMIGOS", 10.5f,
+             theme::AMBER, 1.8f, ui::Weight::SemiBold);
+    ui::hline(left, rightx, 120.0f, theme::HAIRLINE);
 
-    for (int i = 0; i < ROWS; ++i) {
-        const Rectangle r = row_rect(i, w, h);
-        const bool act = (i == sel);
-        const bool hover = CheckCollisionPointRec(mouse, r);
-        const bool on = row_enabled(i);
-        ui::glass(r, act ? 0.68f : (hover ? 0.45f : 0.28f), 4.0f);
-        ui::row_highlight(r, act, false);
+    draw_tabs(L, !its.empty() && its[static_cast<std::size_t>(sel)].kind == K_TAB);
 
-        const char* label = "";
-        std::string value;
-        Color vc = theme::BONE;
-        bool field = false;
-        switch (i) {
-        case R_NAME: label = "NOMBRE DEL PILOTO"; value = name; field = true; break;
-        case R_HOST:
-            label = (net != nullptr && net->role() == NetRole::HOST) ? "CERRAR SALA" : "CREAR SALA";
-            break;
-        case R_IP: label = "IP DEL ANFITRION";
-            value = ip.empty() ? "ESCRIBE LA IP" : ip; field = true;
-            if (ip.empty()) vc = theme::STEEL_DIM;
-            break;
-        case R_PORT: label = "PUERTO"; value = port_text; field = true; break;
-        case R_JOIN:
-            label = (net != nullptr && net->role() == NetRole::CLIENT) ? "SALIR DE LA SALA" : "UNIRSE";
-            break;
-        case R_MODE: label = "MODO"; break;
-        case R_FLY: label = "DESPEGAR"; break;
-        default: label = "VOLVER"; break;
-        }
-        const Color lc = !on ? theme::STEEL_DIM : (act ? theme::BONE : theme::STEEL);
-        ui::text_vmid(r.x + 18.0f, r.y + r.height * 0.5f, label, 14.0f, lc, 1.2f,
-                      act ? ui::Weight::SemiBold : ui::Weight::Medium);
-
-        if (field) {
-            // Caja de texto: se lee como un campo editable aun sin foco.
-            const float fw = std::min(250.0f, r.width * 0.5f);
-            const Rectangle fr{r.x + r.width - fw - 12.0f, r.y + 5.0f, fw, r.height - 10.0f};
-            DrawRectangleRec(fr, theme::with_alpha(theme::VOID_, on ? 170 : 90));
-            ui::outline(fr, act && on ? theme::PHOS : theme::with_alpha(theme::PHOS_DIM, on ? 160 : 60), 2.0f);
-            ui::text_vmid(fr.x + 10.0f, fr.y + fr.height * 0.5f, value.c_str(), 13.0f,
-                          on ? vc : theme::STEEL_DIM, 1.0f, ui::Weight::Medium);
-            if (act && on)
-                ui::text_right_vmid(fr.x - 8.0f, r.y + r.height * 0.5f, "ENTER = EDITAR", 8.5f,
-                                    theme::STEEL_DIM, 0.8f);
-        } else if (i == R_MODE) {
-            const Color mc = (shown_mode == NetMode::COOP) ? theme::PHOS
-                           : (shown_mode == NetMode::VERSUS ? theme::RED_ : theme::AMBER);
-            ui::text_right_vmid(r.x + r.width - 16.0f, r.y + r.height * 0.5f,
-                                TextFormat("<  %s  >", net_mode_name(shown_mode)), 14.0f,
-                                on ? mc : theme::STEEL_DIM, 1.4f, ui::Weight::SemiBold);
+    if (tab == Tab::JOIN) {
+        const bool client = (net != nullptr && net->role() == NetRole::CLIENT);
+        ui::text(left, L.list_label_y + 4.0f,
+                 client ? "SALA ELEGIDA" : "SALAS EN LA RED", 9.5f, theme::AMBER, 1.8f,
+                 ui::Weight::SemiBold);
+        if (!client)
+            ui::text_right(left + L.tab[0].width * 2.0f + 6.0f, L.list_label_y + 4.0f,
+                           TextFormat("%d ENCONTRADAS", static_cast<int>(found_.size())), 9.0f,
+                           theme::STEEL_DIM, 1.0f, ui::Weight::SemiBold);
+        if (client) {
+            const Rectangle c{L.list.x, L.list.y, L.list.width, CARD_PITCH - 6.0f};
+            ui::glass(c, 0.45f, 4.0f);
+            ui::outline(c, theme::with_alpha(theme::PHOS, 120), 4.0f);
+            ui::text_vmid(c.x + 18.0f, c.y + c.height * 0.5f,
+                          ready() ? "CONECTADO A LA SALA" : "CONECTANDO A LA SALA", 13.0f,
+                          ready() ? theme::PHOS : theme::AMBER, 1.2f, ui::Weight::SemiBold);
+        } else if (found_.empty()) {
+            const int dots = static_cast<int>(t_ * 3.0) % 4;
+            std::string espera = "BUSCANDO SALAS";
+            for (int i = 0; i < dots; ++i) espera += ".";
+            ui::glass(Rectangle{L.list.x, L.list.y, L.list.width, CARD_PITCH - 6.0f}, 0.22f, 4.0f);
+            ui::text_vmid(L.list.x + 18.0f, L.list.y + (CARD_PITCH - 6.0f) * 0.5f, espera.c_str(),
+                          11.0f, theme::STEEL, 0.8f);
         }
     }
 
-    // --- Columna derecha: estado y salas ----------------------------------
-    const Rectangle info{side.x, side.y, side.width, 138.0f};
-    ui::glass(info, 0.44f, 4.0f);
-    ui::outline(info, theme::with_alpha(theme::PHOS, 90), 4.0f);
-    ui::text(info.x + 18.0f, info.y + 12.0f, "ESTADO DE LA SESION", 9.5f, theme::AMBER, 1.8f,
-             ui::Weight::SemiBold);
-    const std::string st = (net == nullptr) ? "SIN RED" : net->status();
-    const Color stc = connected ? theme::PHOS
-        : (net != nullptr && net->active() ? theme::AMBER : theme::STEEL);
-    ui::text(info.x + 18.0f, info.y + 34.0f, st.c_str(), 15.0f, stc, 1.2f, ui::Weight::SemiBold);
-    if (!msg_.empty()) {
-        const auto lines = ui::wrap(msg_.c_str(), 10.0f, info.width - 36.0f, 0.6f);
-        for (std::size_t k = 0; k < lines.size() && k < 3; ++k)
-            ui::text(info.x + 18.0f, info.y + 62.0f + static_cast<float>(k) * 14.0f,
-                     lines[k].c_str(), 10.0f, theme::RED_, 0.6f);
-    } else if (net != nullptr && net->is_host()) {
-        ui::text(info.x + 18.0f, info.y + 62.0f,
-                 TextFormat("TU IP: %s   PUERTO: %d", net->local_address().c_str(),
-                            static_cast<int>(net->port())),
-                 11.5f, theme::CYAN_, 1.0f);
-        ui::text(info.x + 18.0f, info.y + 84.0f, "DILE ESA IP AL OTRO PILOTO.", 9.0f,
-                 theme::STEEL, 0.7f);
-#if defined(_WIN32)
-        ui::text(info.x + 18.0f, info.y + 104.0f,
-                 "SI WINDOWS PREGUNTA, PERMITE EL PUERTO UDP EN REDES PRIVADAS Y PUBLICAS.",
-                 8.5f, theme::AMBER, 0.6f);
-#else
-        ui::text(info.x + 18.0f, info.y + 104.0f,
-                 "SI macOS PIDE PERMISO DE RED PARA LA APP, ACEPTA.", 8.5f, theme::AMBER, 0.6f);
-#endif
-    } else if (net != nullptr && net->role() == NetRole::CLIENT) {
-        ui::text(info.x + 18.0f, info.y + 62.0f,
-                 TextFormat("ANFITRION: %s   PUERTO: %d", net->peer_address().c_str(),
-                            static_cast<int>(net->port())),
-                 11.5f, theme::CYAN_, 1.0f);
-        if (!connected && wait_t_ > 5.0) {
-            // Sin respuesta: casi siempre es el cortafuegos del anfitrion o
-            // una IP/puerto equivocados. Se dice lo que hay que revisar.
-            ui::text(info.x + 18.0f, info.y + 84.0f, "SIN RESPUESTA DEL ANFITRION. REVISA:", 9.5f,
-                     theme::RED_, 0.8f, ui::Weight::SemiBold);
-            ui::text(info.x + 18.0f, info.y + 100.0f,
-                     "1) IP y puerto iguales a los que muestra el anfitrion.", 9.0f, theme::STEEL, 0.5f);
-            ui::text(info.x + 18.0f, info.y + 114.0f,
-                     "2) Misma red Wi-Fi. 3) El anfitrion permitio el juego en su cortafuegos.", 9.0f,
-                     theme::STEEL, 0.5f);
+    int sel_session = -1;
+    for (std::size_t i = 1; i < its.size(); ++i) {
+        const Item& it = its[i];
+        const bool act = (static_cast<int>(i) == sel);
+        const bool hover = CheckCollisionPointRec(mouse, L.r[i]);
+        if (it.kind == K_SESSION) {
+            if (it.index < static_cast<int>(found_.size()))
+                draw_session_card(found_[static_cast<std::size_t>(it.index)], L.r[i], act, hover);
+            if (act || (hover && sel_session < 0)) sel_session = it.index;
+        } else {
+            draw_item(it, L.r[i], act, hover);
         }
-    } else {
-        ui::text(info.x + 18.0f, info.y + 62.0f,
-                 "Sondeando la red local. Pulsa CREAR SALA o elige una sala.", 10.5f,
-                 theme::STEEL, 0.6f);
-        if (net != nullptr)
-            ui::text(info.x + 18.0f, info.y + 84.0f,
-                     TextFormat("TU IP EN ESTA RED: %s", net->local_address().c_str()), 10.5f,
-                     theme::CYAN_, 0.8f);
     }
-    if (connected) {
-        const double ms = net->ping_ms();
-        char lat[32];
-        if (ms < 0.0) std::snprintf(lat, sizeof(lat), "-- ms");
-        else std::snprintf(lat, sizeof(lat), "%.0f ms", ms);
-        ui::text_right(info.x + info.width - 18.0f, info.y + 34.0f,
-                       TextFormat("%s   %s", net->remote_name().c_str(), lat), 11.0f,
-                       theme::PHOS_MID, 1.0f);
-    }
-    if (connected && es_host)
-        ui::text(info.x + 18.0f, info.y + 118.0f, "RIVAL CONECTADO: ELIGE DESPEGAR.", 9.5f,
-                 theme::PHOS, 1.0f, ui::Weight::SemiBold);
+    // Sin salas elegidas, el detalle muestra la primera para no quedar vacio.
+    if (sel_session < 0 && !found_.empty() && its[static_cast<std::size_t>(sel)].kind == K_SESSION)
+        sel_session = 0;
 
-    const int vis = visible_sessions(h);
-    const Rectangle sp{side.x, side.y + 150.0f, side.width, 36.0f + static_cast<float>(vis) * 34.0f};
-    ui::glass(sp, 0.34f, 4.0f);
-    ui::hline(sp.x, sp.x + sp.width, sp.y + 26.0f, theme::HAIRLINE);
-    ui::text(sp.x + 18.0f, sp.y + 8.0f, "SALAS EN LA RED (CLIC PARA UNIRTE)", 9.5f, theme::AMBER,
-             1.8f, ui::Weight::SemiBold);
-    const bool escaneando = (net != nullptr) && (net->role() == NetRole::OFFLINE);
-    if (found_.empty()) {
-        const int dots = static_cast<int>(t_ * 3.0) % 4;
-        std::string espera = "BUSCANDO";
-        for (int i = 0; i < dots; ++i) espera += ".";
-        ui::text(sp.x + 18.0f, sp.y + 46.0f, escaneando ? espera.c_str() : "SIN BUSQUEDA ACTIVA",
-                 10.5f, theme::STEEL, 0.8f);
-    } else {
-        for (std::size_t i = 0; i < found_.size() && static_cast<int>(i) < vis; ++i) {
-            const DiscoveredSession& s = found_[i];
-            const Rectangle r = session_rect(static_cast<int>(i), w, h);
-            if (CheckCollisionPointRec(mouse, r) && !s.in_game) ui::row_highlight(r, true, false);
-            ui::text_vmid(r.x + 12.0f, r.y + r.height * 0.5f, s.name.c_str(), 12.0f,
-                          s.in_game ? theme::STEEL_DIM : theme::BONE, 1.0f, ui::Weight::SemiBold);
-            ui::text_vmid(r.x + r.width * 0.36f, r.y + r.height * 0.5f,
-                          TextFormat("%s:%d", s.address.c_str(), static_cast<int>(s.port)), 10.5f,
-                          theme::CYAN_, 0.8f);
-            ui::text_vmid(r.x + r.width * 0.68f, r.y + r.height * 0.5f, net_mode_name(s.mode), 9.5f,
-                          s.mode == NetMode::VERSUS ? theme::RED_
-                              : (s.mode == NetMode::COOP ? theme::PHOS : theme::AMBER),
-                          1.0f, ui::Weight::SemiBold);
-            ui::text_right_vmid(r.x + r.width - 12.0f, r.y + r.height * 0.5f,
-                                s.in_game ? "EN PARTIDA" : "LIBRE", 9.5f,
-                                s.in_game ? theme::RED_ : theme::PHOS, 1.0f, ui::Weight::SemiBold);
-        }
-    }
+    if (tab == Tab::CREATE) draw_create_panel(L);
+    else draw_join_panel(L, sel_session);
 
     const float fy = static_cast<float>(h) - 52.0f;
-    ui::hline(r0.x, right, fy, theme::HAIRLINE);
+    ui::hline(left, rightx, fy, theme::HAIRLINE);
     {
         const bool gp = IsGamepadAvailable(0);
         const std::vector<ui::Hint> hs = gp
-            ? std::vector<ui::Hint>{{{"DPAD"}, "ELEGIR"}, {{"A"}, "ACEPTAR / ESCRIBIR"},
-                                    {{"B"}, "VOLVER"}}
-            : std::vector<ui::Hint>{{{"UP", "DOWN"}, "ELEGIR"}, {{"ENTER"}, "ACEPTAR / ESCRIBIR"},
-                                    {{"TAB"}, "SIGUIENTE"}, {{"ESC"}, "VOLVER"}};
-        ui::hint_bar_center(static_cast<float>(w) * 0.5f, fy + 10.0f, hs, IsGamepadAvailable(0));
+            ? std::vector<ui::Hint>{{{"DPAD"}, "ELEGIR"}, {{"A"}, "ACEPTAR"},
+                                    {{"LB", "RB"}, "PESTANA"}, {{"B"}, "VOLVER"}}
+            : std::vector<ui::Hint>{{{"UP", "DOWN"}, "ELEGIR"}, {{"ENTER"}, "ACEPTAR"},
+                                    {{"LEFT", "RIGHT"}, "PESTANA / MODO"}, {{"ESC"}, "VOLVER"}};
+        ui::hint_bar_center(static_cast<float>(w) * 0.5f, fy + 10.0f, hs, gp);
     }
 
     // Aviso de permisos. Explica por que el sistema va a preguntar y deja
@@ -1922,9 +2272,8 @@ void MultiplayerScreen::draw(int w, int h) {
         ui::text_center(cx, mbox.y + 112.0f, "SI macOS PIDE PERMISO PARA LA APP, ACEPTA.", 11.0f,
                         theme::AMBER, 1.2f, ui::Weight::SemiBold);
 #endif
-        ui::text_center(cx, mbox.y + 168.0f,
-                        permiso_host ? "[ENTER / CLIC]  CREAR LA SALA" : "[ENTER / CLIC]  CONTINUAR",
-                        10.5f, theme::PHOS, 1.6f, ui::Weight::SemiBold);
+        ui::text_center(cx, mbox.y + 168.0f, "[ENTER / CLIC]  CONTINUAR", 10.5f, theme::PHOS, 1.6f,
+                        ui::Weight::SemiBold);
     }
 
     osk_.draw(w, h);

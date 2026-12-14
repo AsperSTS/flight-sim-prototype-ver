@@ -124,29 +124,33 @@ public:
 };
 
 // --------------------------------------------------------------------------
-// Pantalla de multijugador: crear sala o unirse a la de otro piloto.
+// Pantalla de multijugador, en dos pestanas: CREAR SALA y UNIRSE.
 //
 // La sesion de red de verdad vive en el `Simulator` (`net`), y esta pantalla
 // solo la abre, la consulta y la cierra. Asi el vuelo y el lobby no tienen
 // dos sockets que se pisen: cuando se empieza a volar, el mismo socket pasa a
 // mandar estados sin reconectar.
+//
+// Todo es navegable con mando: cada pestana es una lista de "items" que se
+// recorre con arriba/abajo, y la lista de salas descubiertas es parte de esa
+// misma lista (cada sala es un item), asi que no hace falta raton ni teclado.
 class MultiplayerScreen {
 public:
     NetSession* net = nullptr;   // la sesion la posee el simulador
 
-    // Una fila = una sola cosa. Antes IP y puerto compartian fila con UNIRSE
-    // y el nombre con CREAR SALA, y nadie encontraba donde escribir.
-    enum Row { R_NAME, R_HOST, R_IP, R_PORT, R_JOIN, R_MODE, R_FLY, R_BACK, ROWS };
+    enum class Tab { CREATE = 0, JOIN = 1 };
+    enum Kind { K_TAB, K_NAME, K_MODE, K_PORT, K_HOST, K_FLY, K_SESSION, K_IP, K_JOIN, K_BACK };
+    struct Item { Kind kind; int index; };
 
-    int sel = R_HOST;
+    Tab tab = Tab::CREATE;
+    int sel = 0;                 // posicion dentro de items()
     NetMode mode = NetMode::COOP;
     std::string name = "PILOTO";
     std::string ip;              // vacia hasta que se escriba la del anfitrion
     std::string port_text = "45871";
     bool close = false;
     bool start_flight = false;   // el bucle principal arranca el vuelo
-    bool permiso_modal = false;  // aviso de puerto antes de crear sala
-    bool permiso_host = false;   // que hacer al aceptar el aviso
+    bool permiso_modal = false;  // aviso de puerto antes de abrir la red
 
     void reset();
     void update(double dt);
@@ -154,30 +158,50 @@ public:
     void draw(int w, int h);
 
 private:
+    struct Layout {
+        std::vector<Rectangle> r;    // un rectangulo por item
+        Rectangle tab[2]{};
+        Rectangle list{};            // zona de salas (pestana UNIRSE)
+        Rectangle right{};           // panel de detalle
+        float list_label_y = 0.0f;
+        int slots = 1;
+    };
+
     double t_ = 0.0;
     double scan_acc_ = 0.0;
     bool permiso_visto_ = false;   // el aviso de permisos sale una vez
+    bool fw_block_ = false;        // macOS: "bloquear todas las conexiones entrantes"
     std::vector<DiscoveredSession> found_;
+    DiscoveredSession target_;     // sala a la que se intenta entrar
+    bool has_target_ = false;
     Osk osk_;
-    int osk_row_ = -1;             // fila a la que pertenece el teclado abierto
+    int osk_row_ = -1;             // item (Kind) al que pertenece el teclado abierto
     std::string msg_;              // ultimo aviso local (IP vacia, etc.)
     double wait_t_ = 0.0;          // segundos intentando unirse sin respuesta
     bool ready() const { return net != nullptr && net->connected(); }
     bool offline() const { return net == nullptr || net->role() == NetRole::OFFLINE; }
-    bool row_enabled(int i) const;
-    bool is_text_row(int i) const { return i == R_NAME || i == R_IP || i == R_PORT; }
+    int session_slots(int h) const;
+    std::vector<Item> items(int h) const;
+    Layout layout(int w, int h) const;
+    void clamp_sel(int h);
+    void select_kind(Kind k, int h);
+    bool item_enabled(const Item& it) const;
+    static bool is_text_kind(Kind k) { return k == K_NAME || k == K_IP || k == K_PORT; }
     std::uint16_t current_port() const;
+    void set_tab(Tab t, int h);
     void join_session(const DiscoveredSession& s);
-    void activate(int row, bool by_mouse);
-    void open_editor(int row, int first_char = 0);
-    Rectangle row_rect(int i, int w, int h) const;
-    Rectangle side_rect(int w, int h) const;
-    Rectangle session_rect(int i, int w, int h) const;
-    int visible_sessions(int h) const;
+    void activate(const Item& it, int h);
+    void open_editor(Kind k, int first_char = 0);
     void cycle_mode(int dir);
     void begin_host();
     void begin_flight_if_host();
     void begin_join();
+    void draw_tabs(const Layout& L, bool focus) const;
+    void draw_item(const Item& it, Rectangle r, bool act, bool hover) const;
+    void draw_session_card(const DiscoveredSession& s, Rectangle r, bool act, bool hover) const;
+    void draw_create_panel(const Layout& L) const;
+    void draw_join_panel(const Layout& L, int sel_session) const;
+    void draw_warnings(float x, float y, float w) const;
 };
 
 // --------------------------------------------------------------------------

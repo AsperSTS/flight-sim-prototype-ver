@@ -27,7 +27,7 @@ jobs:
         run: |
           for f in models/su57/su57_albedo.png models/su57/cockpit_albedo.png \
                    models/su57/cockpit_emissive.png models/f22/f22_albedo.png \
-                   textures/terrain/grass.png; do
+                   textures/terrain/grass.png ui/logo.ico ui/logo.png; do
             test -f "raylib/resources/$f" || { echo "FALTA raylib/resources/$f"; exit 1; }
           done
 

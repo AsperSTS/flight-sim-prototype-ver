@@ -38,7 +38,7 @@ using SockLen = socklen_t;
 #endif
 
 constexpr std::uint32_t MAGIC = 0x5335374E;   // "S57N"
-constexpr std::uint16_t VERSION = 4;
+constexpr std::uint16_t VERSION = 5;
 constexpr double TIMEOUT = 6.0;               // sin paquetes: conexion perdida
 constexpr double STATE_PERIOD = 1.0 / 30.0;
 
@@ -90,6 +90,8 @@ struct PktAnnounce {
     std::uint16_t port;      // puerto de juego del anfitrion
     std::uint8_t in_game;    // 1 = ya esta jugando
     std::uint8_t mode;       // NetMode de la sala
+    std::uint8_t players;    // pilotos dentro, anfitrion incluido
+    std::uint8_t max_players;
     char name[20];
 };
 // Bots y defensas del anfitrion. Tamano fijo por entrada: se manda solo la
@@ -226,6 +228,12 @@ NetSession::NetSession() {
 
 NetSession::~NetSession() { close(); }
 
+int NetSession::protocol_version() { return VERSION; }
+
+int NetSession::foreign_version() const {
+    return (foreign_version_ != 0 && clock_now() - foreign_at_ < 8.0) ? foreign_version_ : 0;
+}
+
 bool NetSession::active() const { return sock_ != ~static_cast<std::uintptr_t>(0); }
 
 bool NetSession::open_socket() {
@@ -264,6 +272,7 @@ bool NetSession::open_socket() {
 
 bool NetSession::host(std::uint16_t port) {
     close();
+    local_addr_.clear();     // la red pudo cambiar desde la ultima vez
     if (!open_socket()) return false;
     auto s = static_cast<decltype(socket(AF_INET, SOCK_DGRAM, 0))>(sock_);
 
@@ -328,6 +337,7 @@ bool NetSession::join(const std::string& ip, std::uint16_t port) {
 void NetSession::scan(std::uint16_t port, bool include_local) {
     if (role_ == NetRole::HOST || role_ == NetRole::CLIENT) return;
     const bool fresh = !active();
+    if (fresh) local_addr_.clear();
     if (!open_socket()) return;
     // El socket del sondeo se ata al puerto de juego (compartido) para oir los
     // anuncios que el anfitrion difunde solo: si el cortafuegos del anfitrion
@@ -507,6 +517,8 @@ bool NetSession::poll() {
         a.port = htons(port_);
         a.in_game = (connected_ || in_game_) ? 1u : 0u;
         a.mode = static_cast<std::uint8_t>(mode_);
+        a.players = connected_ ? 2u : 1u;
+        a.max_players = 2u;
         std::snprintf(a.name, sizeof(a.name), "%s", name_.c_str());
         for (std::uint32_t t : bcast_)
             send_to(t, htons(port_), &a, static_cast<int>(sizeof(a)));
@@ -524,7 +536,12 @@ bool NetSession::poll() {
         if (n < static_cast<int>(sizeof(PktHead))) continue;
         PktHead h{};
         std::memcpy(&h, buf, sizeof(h));
-        if (h.magic != MAGIC || h.version != VERSION) continue;
+        if (h.magic != MAGIC) continue;
+        if (h.version != VERSION) {
+            foreign_version_ = h.version;
+            foreign_at_ = now;
+            continue;
+        }
 
         // Sondeo de salas: lo contesta cualquier anfitrion, incluso uno
         // conectado (para que los demas sepan que la sala existe y esta
@@ -539,6 +556,8 @@ bool NetSession::poll() {
                 a.port = htons(port_);
                 a.in_game = (connected_ || in_game_) ? 1u : 0u;
                 a.mode = static_cast<std::uint8_t>(mode_);
+                a.players = connected_ ? 2u : 1u;
+                a.max_players = 2u;
                 std::snprintf(a.name, sizeof(a.name), "%s", name_.c_str());
                 send_to(from.sin_addr.s_addr, from.sin_port, &a,
                         static_cast<int>(sizeof(a)));
@@ -562,6 +581,8 @@ bool NetSession::poll() {
                 s.name = (a.name[0] != '\0') ? a.name : s.name;
                 s.in_game = a.in_game != 0;
                 s.mode = static_cast<NetMode>(std::min<int>(a.mode, 2));
+                s.players = std::max<int>(1, a.players);
+                s.max_players = std::max<int>(2, a.max_players);
                 s.seen = now;
                 found = true;
                 break;
@@ -573,6 +594,8 @@ bool NetSession::poll() {
                 s.port = game_port;
                 s.in_game = a.in_game != 0;
                 s.mode = static_cast<NetMode>(std::min<int>(a.mode, 2));
+                s.players = std::max<int>(1, a.players);
+                s.max_players = std::max<int>(2, a.max_players);
                 s.seen = now;
                 sessions_.push_back(s);
             }
@@ -580,6 +603,15 @@ bool NetSession::poll() {
             continue;
         }
 
+        // El anfitrion puede tener varias interfaces (Wi-Fi, Ethernet, VPN) y
+        // contestar desde una IP distinta a la que se marco: el sistema elige
+        // la de origen por ruta. El invitado lo tiraba como "paquete ajeno" y
+        // la conexion no terminaba nunca. Si la bienvenida llega al puerto
+        // esperado, se adopta la IP desde la que contesta.
+        if (role_ == NetRole::CLIENT && !connected_ && has_peer_ && h.type == PKT_WELCOME
+            && from.sin_port == peer_port_ && from.sin_addr.s_addr != peer_addr_) {
+            peer_addr_ = from.sin_addr.s_addr;
+        }
         if (!is_peer(from.sin_addr.s_addr, from.sin_port)) {
             // Solo se acepta al rival ya conocido, salvo el saludo inicial
             // del host, que es justamente el que lo da a conocer.

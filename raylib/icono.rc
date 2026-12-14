@@ -1,0 +1,25 @@
+// Recursos de Windows: el icono del .exe (el que ve el Explorador, la barra
+// de tareas y Alt+Tab). El icono de la ventana en marcha lo pone main.cpp
+// desde ui/logo.png; este es el del archivo en si.
+// El nombre "1" hace que Windows lo tome como icono principal.
+1 ICON "resources/ui/logo.ico"
+
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "FileDescription", "maz-simulator"
+      VALUE "ProductName", "maz-simulator"
+      VALUE "OriginalFilename", "maz-simulator.exe"
+      VALUE "FileVersion", "1.0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0409, 1200
+  END
+END
