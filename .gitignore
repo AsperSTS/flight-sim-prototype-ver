@@ -43,3 +43,11 @@ test-results/sounds/*.wav
 # El grafo de conocimiento se versiona a proposito (repositorio privado)
 graphify-out/cache/
 graphify-out/20*/
+
+# Local
+graphify-out/
+test-results/
+AGENTS.md
+CLAUDE.md
+.claude/
+.env*
